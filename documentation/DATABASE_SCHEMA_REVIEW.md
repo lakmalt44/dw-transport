@@ -255,7 +255,7 @@ erDiagram
   5. `Ja-Ela Garden` (`category: private_garden_site`)
 
 #### 2.6 Table: `stock_tanks`
-- **Purpose**: Internal yard holding tanks buffering sludge prior to secondary transport. Capacities are completely editable via Admin Web and Admin Mobile (never hardcoded).
+- **Purpose**: Internal yard holding tanks buffering sludge prior to secondary transport. Capacities are completely editable via Admin Web and Admin Mobile (never hardcoded). Supports capacity increases, decreases with safety headroom checks, and full historical capacity audit trails.
 
 | Column Name | PostgreSQL Type | Constraints | Default | Description |
 |---|---|---|---|---|
@@ -264,6 +264,9 @@ erDiagram
 | `tank_name` | `VARCHAR(150)` | NOT NULL | None | e.g. "Main Yard Primary Sludge Buffer Tank #1" |
 | `yard_location` | `VARCHAR(150)` | NOT NULL | `'Main Depot - Ekala/Nugegoda'`| Physical depot location |
 | `max_capacity_liters` | `INTEGER` | NOT NULL, CHECK (`max_capacity_liters > 0`) | None | Max tank volume (Editable by Admin; Never hardcoded) |
+| `previous_max_capacity_liters`| `INTEGER` | NULL, CHECK (`previous_max_capacity_liters > 0`) | NULL | Capacity recorded prior to latest edit |
+| `capacity_last_changed_at`| `TIMESTAMPTZ`| NULL | NULL | Timestamp of last capacity adjustment |
+| `capacity_changed_by_id`| `UUID` | NULL, FK -> `profiles(id)` | NULL | Admin who changed capacity |
 | `current_stock_liters` | `INTEGER` | NOT NULL, CHECK (`current_stock_liters >= 0`) | `0` | Current sludge inventory |
 | `warning_threshold_pct`| `NUMERIC(5, 2)`| NOT NULL, CHECK (`warning_threshold_pct BETWEEN 50 AND 95`) | `85.00` | High-level alarm threshold % |
 | `operational_status` | `VARCHAR(25)` | NOT NULL, CHECK (`operational_status IN ('active', 'maintenance', 'decommissioned')`) | `'active'` | Operating status |
@@ -271,8 +274,10 @@ erDiagram
 | `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
 | `updated_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
 
-- **Validation Constraints**:
+- **Validation & Guard Constraints**:
   - `CHECK (current_stock_liters <= max_capacity_liters)`
+  - **Capacity Downsizing Guard**: A database trigger prevents an administrator from reducing `max_capacity_liters` below the existing `current_stock_liters` unless an audited stock decrease or decanting movement is recorded first.
+  - Every capacity alteration logs previous and new values in `stock_tanks.previous_max_capacity_liters` and emits an immutable entry to `audit_logs` (`action = 'CAPACITY_UPDATE'`).
 
 #### 2.7 Table: `stock_adjustments`
 - **Purpose**: Audited ledger tracking every manual balance adjustment (increase or decrease) made to a stock tank by an administrator.
@@ -295,34 +300,38 @@ erDiagram
 - **Integrity Trigger Check**:
   - `new_stock_liters` must equal `previous_stock_liters + adjustment_liters` (if increase) or `previous_stock_liters - adjustment_liters` (if decrease).
   - `new_stock_liters` cannot exceed `stock_tanks.max_capacity_liters`.
+  - Stock adjustments record physical inventory calibration only; they **never** create customer bookings, jobs, invoices, or revenue.
 
 #### 2.8 Table: `waste_movements`
-- **Purpose**: Comprehensive ledger tracking every physical sludge movement between bowsers, internal stock tanks, and external disposal destinations. Supports load splitting and prevents double counting.
+- **Purpose**: Comprehensive ledger tracking every physical sludge movement between bowsers, internal stock tanks, and external disposal destinations. Supports multi-unloading across destinations, load splitting between external sites and tanks, gate pass / meter photos, and double-counting prevention.
 
 | Column Name | PostgreSQL Type | Constraints | Default | Description |
 |---|---|---|---|---|
 | `id` | `UUID` | PK | `gen_random_uuid()` | Unique movement ID |
 | `movement_number` | `VARCHAR(30)` | UNIQUE, NOT NULL | None | Sequence (e.g. `WST-MOV-2026-00142`) |
 | `movement_type` | `VARCHAR(40)` | NOT NULL, CHECK (`movement_type IN ('bowser_to_external_site', 'bowser_to_stock_tank', 'stock_tank_to_external_site', 'stock_tank_to_stock_tank')`) | None | Movement pathway |
-| `job_id` | `UUID` | NULL, FK -> `jobs(id)` ON DELETE SET NULL | None | Linked operational customer job (if applicable) |
-| `vehicle_id` | `UUID` | NULL, FK -> `vehicles(id)` ON DELETE SET NULL | None | Bowser vehicle performing haulage |
-| `driver_id` | `UUID` | NULL, FK -> `profiles(id)` ON DELETE SET NULL | None | Driver performing transport |
-| `source_stock_tank_id` | `UUID` | NULL, FK -> `stock_tanks(id)` ON DELETE RESTRICT | None | Source tank (if movement starts from yard tank) |
-| `destination_stock_tank_id`| `UUID` | NULL, FK -> `stock_tanks(id)` ON DELETE RESTRICT | None | Dest tank (if discharging into yard tank) |
-| `destination_disposal_site_id`| `UUID`| NULL, FK -> `disposal_sites(id)` ON DELETE RESTRICT | None | External disposal site |
-| `volume_liters` | `INTEGER` | NOT NULL, CHECK (`volume_liters > 0`) | None | Actual physical volume moved in litres |
+| `job_id` | `UUID` | NULL, FK -> `jobs(id)` ON DELETE SET NULL | None | Linked customer job (NULL for bulk tank-to-site dispatches) |
+| `source_type` | `VARCHAR(30)` | NOT NULL, CHECK (`source_type IN ('vehicle', 'stock_tank')`) | None | Origin entity classification |
+| `vehicle_id` | `UUID` | NULL, FK -> `vehicles(id)` ON DELETE SET NULL | None | Transporting bowser vehicle |
+| `source_stock_tank_id` | `UUID` | NULL, FK -> `stock_tanks(id)` ON DELETE RESTRICT | None | Source tank (if origin is yard stock tank) |
+| `destination_type` | `VARCHAR(30)` | NOT NULL, CHECK (`destination_type IN ('disposal_site', 'stock_tank')`) | None | Destination entity classification |
+| `destination_stock_tank_id`| `UUID` | NULL, FK -> `stock_tanks(id)` ON DELETE RESTRICT | None | Dest tank (if discharging into yard stock tank) |
+| `destination_disposal_site_id`| `UUID`| NULL, FK -> `disposal_sites(id)` ON DELETE RESTRICT | None | External disposal facility |
+| `driver_id` | `UUID` | NULL, FK -> `profiles(id)` ON DELETE SET NULL | None | Bowser operator executing haulage/unloading |
+| `volume_liters` | `INTEGER` | NOT NULL, CHECK (`volume_liters > 0`) | None | Physical sludge volume moved in litres |
 | `measurement_method` | `VARCHAR(40)` | NOT NULL, CHECK (`measurement_method IN ('fractional_quarter', 'fractional_half', 'fractional_three_quarter', 'fractional_full', 'flow_meter', 'sight_tube_gauge', 'disposal_weighbridge_slip', 'manual_dipstick')`) | `'fractional_full'` | Measurement origin |
-| `movement_timestamp` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp of transfer |
-| `gate_ticket_photo_url`| `TEXT` | NULL | None | Disposal ticket, weighbridge slip, or tank level photo |
-| `notes` | `TEXT` | NULL | None | Operational notes |
-| `recorded_by_id` | `UUID` | NOT NULL, FK -> `profiles(id)` ON DELETE RESTRICT | None | Driver or Manager recording transfer |
+| `movement_timestamp` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp of physical transfer |
+| `gate_ticket_photo_url`| `TEXT` | NULL | None | Disposal gate pass / weighbridge paper slip photo |
+| `disposal_meter_photo_url`| `TEXT` | NULL | None | Flow meter / discharge gauge photo |
+| `notes` | `TEXT` | NULL | None | Operational remarks |
+| `recorded_by_id` | `UUID` | NOT NULL, FK -> `profiles(id)` ON DELETE RESTRICT | None | Driver or Manager logging movement |
 | `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
 
 - **Pathway Routing Constraints**:
-  - If `bowser_to_external_site`: `vehicle_id`, `driver_id`, and `destination_disposal_site_id` must be NOT NULL.
-  - If `bowser_to_stock_tank`: `vehicle_id`, `driver_id`, and `destination_stock_tank_id` must be NOT NULL.
-  - If `stock_tank_to_external_site`: `source_stock_tank_id` and `destination_disposal_site_id` must be NOT NULL.
-  - If `stock_tank_to_stock_tank`: `source_stock_tank_id` and `destination_stock_tank_id` must be NOT NULL (and cannot be the same tank).
+  - If `bowser_to_external_site`: `source_type = 'vehicle'`, `vehicle_id`, `driver_id`, `destination_type = 'disposal_site'`, and `destination_disposal_site_id` must be NOT NULL.
+  - If `bowser_to_stock_tank`: `source_type = 'vehicle'`, `vehicle_id`, `driver_id`, `destination_type = 'stock_tank'`, and `destination_stock_tank_id` must be NOT NULL.
+  - If `stock_tank_to_external_site`: `source_type = 'stock_tank'`, `source_stock_tank_id`, `destination_type = 'disposal_site'`, and `destination_disposal_site_id` must be NOT NULL.
+  - If `stock_tank_to_stock_tank`: `source_type = 'stock_tank'`, `source_stock_tank_id`, `destination_type = 'stock_tank'`, and `destination_stock_tank_id` must be NOT NULL (and source != destination).
 
 ---
 
@@ -1039,32 +1048,164 @@ erDiagram
 
 ## 4. Waste Movement Ledger & Stock Tank Integrity Engine
 
-### 4.1 Four Pathways of Waste Movement
-Table `waste_movements` provides a unified operational log for all sludge movement:
-1. **Bowser to External Disposal Site**: Direct discharge from vehicle into a municipal or private plant (e.g. Water Board Raddolugama or Ja-Ela Garden).
-2. **Bowser to Internal Yard Stock Tank**: Offloading sludge at DW Transport yard buffer tanks to release bowsers for rapid return to suction operations.
-3. **Stock Tank to External Disposal Site**: Heavy long-haul transport transferring accumulated sludge from yard holding tanks to municipal treatment facilities.
-4. **Stock Tank to Another Stock Tank**: Yard transfers between primary reception tanks and secondary filtration/settling tanks.
+### 4.1 Strict Separation: Physical Waste Volume vs. Business Revenue
+A fundamental financial and operational principle of the DW Transport Management System is the **absolute separation of physical sludge volume from business revenue**:
 
-### 4.2 Load Splitting & Double-Counting Prevention
-- **Splitting a Single Job Load**: A 6,000L bowser job load can be split across multiple movements (e.g. Movement 1: 3,000L discharged at Yard Tank #1; Movement 2: 3,000L hauled to Ekala Plant).
-- **Anti-Double-Counting Architecture**:
-  - Customer job revenue and volume metrics are derived exclusively from `jobs.actual_waste_liters` and `invoices`.
-  - Yard stock tank inflows (`bowser_to_stock_tank`) and outflows (`stock_tank_to_external_site`) are categorized under separate ledger movement types.
-  - When sludge moves from a stock tank to an external site, it is linked to `source_stock_tank_id` and flagged as a secondary bulk disposal movement, ensuring the initial suction volume is never tallied twice in business turnover.
+1. **Physical Volume is Not Revenue**:
+   - `jobs.actual_waste_liters` and `waste_movements.volume_liters` represent **strictly physical waste volume** measured in litres.
+   - Under no circumstances is physical waste volume multiplied by a flat multiplier to fabricate or report business turnover.
+   - Internal waste movements (`waste_movements`) and stock adjustments (`stock_adjustments`) represent physical mass transfers and **generate ZERO business revenue and ZERO invoices**.
 
-### 4.3 Stock Tank Operational Invariants & UI Metrics
-The database enforces strict tank inventory constraints:
-1. **Non-Negativity Constraint**: `current_stock_liters >= 0`. Outflow movements that would cause a tank balance to drop below zero are aborted by database triggers.
-2. **Headroom Constraint**: `current_stock_liters <= max_capacity_liters`. Inflow movements exceeding available capacity are rejected.
-3. **Capacity Downsizing Guard**: `max_capacity_liters` cannot be reduced below `current_stock_liters` without first recording a valid decanting or outflow movement.
-4. **Reconciliation Formula**:
-   $$\text{Current Stock} = \sum(\text{Inflows}) - \sum(\text{Outflows}) + \sum(\text{Adjustments})$$
-5. **Real-Time UI View Metrics**:
-   - `current_stock_liters`
-   - `max_capacity_liters`
-   - `available_space_liters` ($= \text{max\_capacity} - \text{current\_stock}$)
-   - `percentage_filled` ($= (\text{current\_stock} / \text{max\_capacity}) \times 100$)
+2. **Source of Business Revenue**:
+   - Commercial business revenue is derived **exclusively** from approved customer invoices (`invoices.total_amount_lkr`) and itemized service charges (`invoice_items.total_lkr`).
+   - Line items capture contracted billing components:
+     - `base_suction_fee`: Base fee agreed for the bowser service tier.
+     - `distance_surcharge`: Surcharge for travel beyond the standard zone radius.
+     - `extra_hose_charge`: Surcharge for deploying hose extensions beyond the standard length.
+     - `emergency_surcharge`: Fee for urgent same-day or night overflows.
+     - `municipal_dump_fee`: Contractual gate pass fee pass-through (if billed to client).
+   - Commercial discounts (`invoices.discount_lkr`) are explicitly subtracted from gross subtotal.
+
+3. **Field & Report Separation Matrix**:
+   The database maintains distinct, unentangled fields across separate tables:
+
+| Reporting Dimension | Database Field / Source | Business Meaning |
+|---|---|---|
+| **Actual Waste Volume** | `jobs.actual_waste_liters`, `waste_movements.volume_liters` | Physical sludge pumped & dumped (Litres) |
+| **Job Service Charge** | `jobs.final_agreed_price_lkr`, `invoice_items (base_suction_fee)` | Base contracted service price (LKR) |
+| **Additional Charges** | `invoice_items (distance, extra hose, emergency, gate fee)` | Surcharges incurred during trip (LKR) |
+| **Discounts** | `invoices.discount_lkr` | Authorized managerial price concessions (LKR) |
+| **Invoice Total (Turnover)**| `invoices.total_amount_lkr` | Statutory and operational gross revenue (LKR) |
+| **Actual Payments Received**| `invoices.cleared_paid_amount_lkr`, `payments.total_amount_lkr`| Cash and cleared bank collections (LKR) |
+| **Outstanding Customer Balance**| `invoices.balance_due_lkr` | Open accounts receivable balance (LKR) |
+
+---
+
+### 4.2 Comprehensive Admin Stock Tank Controls (Admin Web & Admin Mobile)
+To ensure full operational flexibility at the Ekala/Nugegoda yards, both **Admin Web** and **Admin Mobile** provide full management capabilities over internal stock tanks:
+
+1. **Adding Stock Tanks**: Administrators can register new holding tanks dynamically (`tank_code`, `tank_name`, `yard_location`, `max_capacity_liters`, `warning_threshold_pct`). Capacities are never hardcoded.
+2. **Editing Tank Details**: Updating tank names, depot locations, alarm thresholds (e.g. 85%), operational statuses (`active`, `maintenance`, `decommissioned`), and technical notes.
+3. **Increasing Maximum Tank Capacity**: When a tank is expanded or retrofitted, admins can increase `max_capacity_liters`.
+4. **Decreasing Maximum Tank Capacity**: When a tank is derated or inspected, admins can decrease `max_capacity_liters`. Database triggers enforce a **Capacity Downsizing Guard**: `NEW.max_capacity_liters >= OLD.current_stock_liters`. If the current stock exceeds the proposed lower capacity, the update is blocked until decanting occurs.
+5. **Increasing Current Stock via Audited Adjustments**: Manual inventory increases logged in `stock_adjustments` (`adjustment_type = 'increase'`) with mandatory justification and supporting photo proof.
+6. **Decreasing Current Stock via Audited Adjustments**: Manual inventory decreases logged in `stock_adjustments` (`adjustment_type = 'decrease'`) with mandatory justification.
+7. **Viewing Stock Movement History**: Chronological, searchable feed of all sludge transfers entering or leaving each tank.
+8. **Viewing Stock Adjustment History**: Audit log of all manual adjustments showing previous balance, change magnitude, reason, and authorizing admin.
+9. **Viewing Capacity Change History**: Complete timeline of tank capacity changes tracked via `stock_tanks.previous_max_capacity_liters`, `capacity_last_changed_at`, and immutable `audit_logs` entries (`action = 'CAPACITY_UPDATE'`).
+
+---
+
+### 4.3 Invariant Stock Balance Calculation & Anti-Double-Counting Architecture
+The system enforces a strict mathematical invariant for stock tank inventory:
+
+$$\begin{aligned}
+\text{Current Stock Balance} = &\ \text{Opening Stock} \\
+&+ \text{Stock Inflows from Jobs}\ (\text{bowser\_to\_stock\_tank}) \\
+&- \text{Waste Dispatched to Disposal Sites}\ (\text{stock\_tank\_to\_external\_site}) \\
+&+ \text{Stock Increases from Adjustments}\ (\text{stock\_adjustments increase}) \\
+&- \text{Stock Decreases from Adjustments}\ (\text{stock\_adjustments decrease})
+\end{aligned}$$
+
+#### Anti-Double-Counting Architecture:
+To prevent double-counting of physical waste volume between customer job suction and secondary transfers:
+1. **Direct Customer Job to Disposal Plant** (`bowser_to_external_site`):
+   - Sludge is hauled straight from customer septic tank to municipal plant (e.g. Water Board Ekala).
+   - `jobs.actual_waste_liters` records the customer service volume (counted **once** in customer volume reports).
+   - This waste **never enters** `stock_tanks` and does not affect yard stock balances.
+2. **Customer Job to Yard Stock Tank** (`bowser_to_stock_tank`):
+   - Sludge is offloaded at depot yard buffer tanks.
+   - `jobs.actual_waste_liters` records the customer service volume (counted **once** in customer volume reports).
+   - `stock_tanks.current_stock_liters` increases by the delivered volume.
+3. **Yard Stock Tank to External Disposal Plant** (`stock_tank_to_external_site`):
+   - Sludge accumulated in holding tanks is subsequently pumped into a bulk hauler and transported to a municipal plant.
+   - In `waste_movements`, this movement is flagged as an **internal bulk disposal transfer** (`job_id = NULL`).
+   - It decrements `stock_tanks.current_stock_liters`.
+   - It **does NOT** create a customer job, does not increment customer service volume, and generates **ZERO revenue**.
+4. **Yard Tank to Yard Tank Transfer** (`stock_tank_to_stock_tank`):
+   - Transfer between primary reception tank and secondary settling tank.
+   - Decrements source tank, increments destination tank; net depot stock change is zero. Generates **ZERO revenue**.
+5. **Audited Stock Adjustments** (`stock_adjustments`):
+   - Recorded strictly for calibration (dipstick checks, sludge settling, water drainage).
+   - **Never create artificial jobs, bookings, customer invoices, or revenue**.
+
+---
+
+### 4.4 Waste Movement Reconciliation & Multi-Unloading Scenarios
+Table `waste_movements` natively accommodates complex real-world field logistics:
+
+1. **Multi-Unloading Across Multiple Disposal Destinations**:
+   - A single job suction (e.g. 6,000L from a factory in Katunayake) can be split across multiple disposal sites:
+     - Movement 1 (`movement_type = 'bowser_to_external_site'`): 3,000L discharged at Water Board Ekala Plant.
+     - Movement 2 (`movement_type = 'bowser_to_external_site'`): 3,000L discharged at Udugampola Garden.
+   - Both records link to the same `job_id`. The sum of movement volumes equals `jobs.actual_waste_liters`.
+2. **Partial Unloading to External Site and Partial to Stock Tank**:
+   - A bowser discharges part of its load at a municipal facility and decants the remainder into a yard buffer tank:
+     - Movement 1 (`bowser_to_external_site`): 3,500L discharged at Water Board Raddolugama Plant.
+     - Movement 2 (`bowser_to_stock_tank`): 2,500L discharged into Yard Stock Tank #1.
+   - Both records link to the same `job_id`. Tank #1 inventory increases by 2,500L.
+3. **Stock Tank Unloading to External Sites**:
+   - Yard holding tanks are emptied during scheduled bulk discharge runs:
+     - Movement (`stock_tank_to_external_site`): 12,000L transferred from Stock Tank #1 to Madampitiya Pumping Station.
+     - `job_id` is `NULL`, `source_type = 'stock_tank'`, `source_stock_tank_id = STK-01`, `destination_type = 'disposal_site'`, `destination_disposal_site_id = DSP-MAD-03`.
+4. **Mandatory 8-Point Movement Tracking Metadata**:
+   Every record in `waste_movements` captures:
+   - **Unique Movement ID**: `waste_movements.id` (UUID) & formatted sequence `movement_number` (e.g. `WST-MOV-2026-00142`).
+   - **Linked Job ID**: `job_id` (UUID NULL, foreign key to `jobs(id)`).
+   - **Source Type & ID**: `source_type` (`'vehicle'` or `'stock_tank'`) with `vehicle_id` or `source_stock_tank_id`.
+   - **Destination Type & ID**: `destination_type` (`'disposal_site'` or `'stock_tank'`) with `destination_disposal_site_id` or `destination_stock_tank_id`.
+   - **Vehicle ID**: `vehicle_id` (foreign key to `vehicles(id)`).
+   - **Driver ID**: `driver_id` (foreign key to `profiles(id)`).
+   - **Actual Volume in Litres**: `volume_liters` (positive integer).
+   - **Timestamp**: `movement_timestamp` (timestamptz with time zone).
+   - **Photographic Verification Proof**: `gate_ticket_photo_url` (physical gate pass / weighbridge ticket) and `disposal_meter_photo_url` (flow meter / sight tube photo).
+
+---
+
+### 4.5 Driver Mobile & Admin Real-Time Operational Workflows
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Driver as Bowser Driver (Android App)
+    participant Edge as Supabase Edge / PostgreSQL
+    actor Admin as Administrator (Web & Mobile)
+
+    Note over Driver,Admin: Scenario: Job Completion & Split Discharge
+    Driver->>Edge: Record Discharge 1 (3,000L @ Ekala Plant + Gate Ticket Photo)
+    Edge->>Edge: Insert waste_movements (bowser_to_external_site)
+    Edge-->>Admin: Realtime Event: Bowser Unloaded at Ekala Plant
+    
+    Driver->>Edge: Record Discharge 2 (3,000L @ Stock Tank #1 + Meter Photo)
+    Edge->>Edge: Insert waste_movements (bowser_to_stock_tank)
+    Edge->>Edge: Update stock_tanks: current_stock += 3,000L
+    Edge-->>Admin: Realtime Broadcast: Stock Tank #1 Balance Updated
+
+    Note over Admin: Admin Live Monitoring & Controls
+    Admin->>Edge: View Real-Time Stock Dashboard (Current Litres, Headroom, % Fill)
+    Admin->>Edge: Update Tank #1 Max Capacity (e.g. 20,000L -> 25,000L)
+    Edge->>Edge: Audit Log: CAPACITY_UPDATE logged
+    Admin->>Edge: Execute Audited Stock Adjustment (-200L Dipstick calibration)
+    Edge->>Edge: Insert stock_adjustments & update current_stock
+```
+
+1. **Driver Android Mobile App Workflow**:
+   - **Discharge Location Selector**: Upon suction completion, the driver opens the Unloading Screen and selects the destination from active options:
+     - Registered Municipal / Garden Disposal Sites (Water Board Raddolugama, Ekala, Madampitiya, Udugampola, Ja-Ela).
+     - Depot Stock Tanks (Stock Tank #1, Stock Tank #2).
+   - **Volume Input**: Driver taps fractional volume buttons (`1/4`, `1/2`, `3/4`, `Full`) or inputs precise custom litres (e.g. 4,500 L).
+   - **Sequential Multi-Unloading**: If splitting a load, the app allows logging multiple sequential movements until the entire hauled volume is accounted for.
+   - **Camera Proof Ingestion**: App enforces camera capture of the printed disposal gate slip or flow meter display, compressed and uploaded directly to Supabase Storage bucket `waste-movement-proofs`.
+   - **Offline Resilience**: If the driver is in a low-connectivity disposal zone, discharge records and photos are staged locally in the app's SQLite database and automatically synced to Supabase when connectivity is re-established.
+
+2. **Admin Web & Admin Mobile Workflow**:
+   - **Live Stock Dashboard**: Real-time visual gauge widgets displaying `current_stock_liters`, `max_capacity_liters`, `available_space_liters`, and `percentage_filled` across all yard tanks.
+   - **Automated High-Level Alarms**: Visual banner and push notifications triggered when any tank crosses `warning_threshold_pct` (default 85%).
+   - **Real-Time Movement Feed**: Powered by Supabase Realtime WebSocket subscriptions on `waste_movements`. As soon as a driver unloads, the admin dashboard updates instantaneously.
+   - **Full Management Controls**:
+     - One-click dialogs to edit tank parameters or update maximum capacity.
+     - Dedicated adjustment modal to log audited increases or decreases with mandatory reason entry.
+     - Filterable audit history tabs displaying movement histories, adjustment logs, and capacity update timelines.
 
 ---
 
@@ -1170,11 +1311,17 @@ The schema natively generates three suites of executive reports:
 
 ## 8. Assumptions & Confirmed Business Settings
 
-### 8.1 Confirmed Business Settings
-1. **VAT Registration Status**: Formally confirmed as **NOT REGISTERED**. All VAT invoicing remains disabled by default.
-2. **Initial Disposal Destinations**: Configured for Water Board Raddolugama Plant, Water Board Ekala Plant, Madampitiya Pumping Station, Udugampola Garden, and Ja-Ela Garden. Manageable by Administrators.
-3. **Stock Tank Capacity**: Non-hardcoded, fully editable by Administrator.
-4. **Expense Document Policy**: Multi-document support with explicit logging of missing documents (zero fabrication).
+### 8.1 Confirmed Business Settings & Final Logic Validations
+1. **Physical Waste Volume Strictly Separated from Revenue**: Confirmed that `jobs.actual_waste_liters` and `waste_movements.volume_liters` represent physical mass only. Business turnover is derived exclusively from `invoices` and `invoice_items`. Waste movements and stock adjustments generate zero revenue.
+2. **Comprehensive Admin Stock Tank Controls**: Confirmed that both Admin Web and Admin Mobile support adding tanks, editing details, increasing/decreasing max capacity (with shrinkage guard), audited stock adjustments (increase/decrease), and viewing movement, adjustment, and capacity update histories.
+3. **Exact Stock Balance Invariant**: Confirmed calculation formula:
+   $$\text{Current Stock Balance} = \text{Opening Stock} + \text{Inflows from Jobs} - \text{Dispatches to Disposal Sites} + \text{Adjustment Increases} - \text{Adjustment Decreases}$$
+   Anti-double-counting verified across direct job disposal, yard buffering, bulk secondary dispatch, and tank transfers. Stock adjustments never create artificial jobs or revenue.
+4. **Waste Movement Reconciliation**: Confirmed multi-unloading across disposal sites, split unloading between external sites and yard stock tanks, secondary tank-to-site bulk dispatches, and full 8-point metadata tracking with gate pass and flow meter photo proofs.
+5. **Admin and Driver Workflows**: Confirmed Driver Android App logging of discharge destinations and volumes (with offline SQLite caching), and Admin Web / Admin Mobile real-time stock dashboards with live Supabase Realtime event streaming.
+6. **VAT Registration Status**: Formally confirmed as **NOT REGISTERED**. All VAT invoicing remains disabled by default.
+7. **Initial Disposal Destinations**: Configured for Water Board Raddolugama Plant, Water Board Ekala Plant, Madampitiya Pumping Station, Udugampola Garden, and Ja-Ela Garden. Manageable by Administrators.
+8. **Expense Document Policy**: Multi-document support with explicit logging of missing documents (zero fabrication).
 
 ### 8.2 Questions for Business Owner & Qualified Accountant Confirmation
 1. **WHT / AIT Certificates**: Confirm whether DW Transport receives withholding tax certificates from commercial bank fixed deposits to credit against quarterly self-assessment installments.
@@ -1191,13 +1338,13 @@ The schema natively generates three suites of executive reports:
 | **3** | `customers` | 2. CRM & Debtors | Household & corporate client directory (TIN, VAT, credit terms) |
 | **4** | `vehicles` | 3. Fleet & Yard Assets | Bowser fleet, tank capacity, hose reach, access lane class |
 | **5** | `disposal_sites` | 3. Fleet & Yard Assets | Wastewater plants (Raddolugama, Ekala, Madampitiya, Udugampola, Ja-Ela) |
-| **6** | `stock_tanks` | 3. Fleet & Yard Assets | Yard holding tanks with editable non-hardcoded capacity |
-| **7** | `stock_adjustments` | 3. Fleet & Yard Assets | Audited manual tank stock corrections (increase/decrease) |
-| **8** | `waste_movements` | 3. Fleet & Yard Assets | Sludge movement ledger (Bowser/Tank/Site flows, load splitting) |
+| **6** | `stock_tanks` | 3. Fleet & Yard Assets | Yard holding tanks with editable capacity, downsizing guard & capacity audit trail |
+| **7** | `stock_adjustments` | 3. Fleet & Yard Assets | Audited manual tank stock corrections (increase/decrease, zero revenue impact) |
+| **8** | `waste_movements` | 3. Fleet & Yard Assets | Sludge movement ledger (Bowser/Tank/Site flows, load splitting, gate/meter proofs) |
 | **9** | `service_zones` | 4. Pricing & Tariffs | Sri Lankan geographic operational logistics zones |
 | **10** | `pricing_rules` | 4. Pricing & Tariffs | Configurable tariffs by zone, capacity tier, and extra hose |
 | **11** | `bookings` | 5. Bookings & Field Ops | Inbound customer requests (fractional loads & custom litres) |
-| **12** | `jobs` | 5. Bookings & Field Ops | Trip orders, driver dispatch, dual price tracking, load overrides |
+| **12** | `jobs` | 5. Bookings & Field Ops | Trip orders, driver dispatch, dual price tracking, load volume overrides |
 | **13** | `job_stages` | 5. Bookings & Field Ops | Timestamped GPS milestones and photographic suction/dump logs |
 | **14** | `invoices` | 6. Billing & Allocations | Formal invoices (VAT disabled while unregistered, tracking balances) |
 | **15** | `invoice_items` | 6. Billing & Allocations | Itemized charges: base suction, distance, extra hose, dump fee |
