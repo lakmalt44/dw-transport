@@ -1,0 +1,2 @@
+# packages/business-logic
+Directory reserved for shared domain algorithms, pricing formulas (LKR), tax calculations, and status transitions.

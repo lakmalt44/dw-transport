@@ -1,0 +1,26 @@
+{
+  "name": "dw-transport-management-system",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Cloud-based Gully Bowser & Transport Service Management System for DW Transport (Sri Lanka)",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "lint": "echo \"Linting workspace...\"",
+    "build": "echo \"Building workspace...\""
+  },
+  "keywords": [
+    "dw-transport",
+    "gully-bowser",
+    "sludge-management",
+    "sri-lanka",
+    "nextjs",
+    "react-native",
+    "expo",
+    "supabase"
+  ],
+  "author": "DW Transport",
+  "license": "UNLICENSED"
+}

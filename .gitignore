@@ -1,0 +1,60 @@
+# Node.js dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Production and build outputs
+.next/
+out/
+build/
+dist/
+dist-ssr/
+*.egg-info/
+
+# Expo and React Native
+.expo/
+web-build/
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.orig.*
+
+# Android / iOS builds (when native folders are generated)
+apps/*/android/app/build/
+apps/*/android/.gradle/
+apps/*/ios/Pods/
+apps/*/ios/build/
+
+# Testing and coverage
+coverage/
+*.lcov
+.nyc_output
+
+# Environment variable files (KEEP SECRETS OUT OF GIT)
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+*.env
+
+# Supabase local environment
+.supabase/
+supabase/.temp/
+
+# Logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# OS and IDE files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json

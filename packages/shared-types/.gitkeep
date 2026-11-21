@@ -1,0 +1,2 @@
+# packages/shared-types
+Directory reserved for shared TypeScript interfaces, enums, DTOs, and validation schemas.

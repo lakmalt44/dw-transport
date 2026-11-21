@@ -1,0 +1,2 @@
+# supabase/migrations
+Directory reserved for Supabase PostgreSQL schema migrations (.sql files).
