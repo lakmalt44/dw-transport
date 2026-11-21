@@ -1,29 +1,64 @@
 # DW Transport Management System — Cloud Database Design Review (Phase 2)
-## Incorporating Advanced Payment Management, Multi-Job Allocations & Financial Accounting Rules
+## Enterprise Multi-Platform Architecture, Payment Engine, Tax Management & Statutory Reporting
 
 ---
 
-## 1. Executive Summary & Architecture Evolution
+## 1. Executive Summary & Legal Compliance Framework
 
-This document presents the detailed, production-grade cloud database schema design for the **DW Transport Management System (Gully Bowser Services)** using **Supabase PostgreSQL**.
+This document defines the comprehensive cloud database schema design for the **DW Transport Management System (Gully Bowser Services)** using **Supabase PostgreSQL**.
 
-Following stakeholder feedback and direct requirements from business leadership, the financial and payment subsystems have been upgraded to support both **Individual Job Payments** (including partial payments) and **Multi-Job Payment Allocations** (e.g. corporate clients issuing a single LKR 100,000 cheque settling multiple past trips).
-
-### 1.1 Summary of Architectural Upgrades
-
-| Domain Area | Initial Architecture | Enhanced Architecture in this Review |
-|---|---|---|
-| **Payment Receipt vs. Job Linkage** | 1:1 or 1:N direct foreign key from `payments` to `invoices`. | Decoupled into `payments` (the monetary receipt / instrument) and `payment_allocations` (line-by-line distribution to jobs/invoices). |
-| **Multi-Job Settlement** | Not supported; required manual splitting of receipts. | Supported natively: a single payment (cash, transfer, or cheque) can be allocated across multiple jobs of the same customer. |
-| **Partial Payments & Unallocated Funds**| Required exact invoice settlement. | Supports partial job payments and tracks unallocated payment balances (e.g., advance customer deposits) for future job allocations. |
-| **Cheque Management Lifecycle**| Static text field for cheque status. | Rigorous state machine (`received` -> `deposited` -> `cleared` / `bounced`) with deposit dates, clearance dates, and bounce reversal mechanics. |
-| **Accrual vs. Cash Accounting**| Conflated job dates with collection dates. | Strict separation: Job scheduled date (`jobs.scheduled_date`) vs. Invoice issuance date (`invoices.issued_at`) vs. Actual payment received date (`payments.payment_date`) vs. Cheque clearance date (`payments.cheque_clearance_date`). |
-| **Financial Immutability**| Standard soft deletes. | Strict immutable accounting: zero hard deletes permitted on financial tables; corrections handled via auditable reversal allocations. |
-| **Executive Financial Reports**| Ad-hoc query concept. | Explicit schema support for 7 dedicated operational and financial reports (accrual revenue, cash collections, aging, unallocated balances, cheque pipeline, cash flow). |
+Following direct stakeholder instructions, this specification introduces a dedicated **Tax Management and Statutory Financial Reporting Module** alongside the previously established **Operational Dispatch** and **Advanced Multi-Job Payment Allocation** engines.
 
 ---
 
-## 2. Complete Relational Database Schema Specification (19 Tables)
+### 1.1 Important Legal Requirement: The Zero-Omission Principle
+
+> [!IMPORTANT]
+> **Strict Legal and Statutory Mandate**:
+> The DW Transport Management System must maintain **complete, immutable, and 100% accurate records** of all actual business jobs, customer invoices, and received payments.
+> 
+> Under no circumstances does the system permit users or administrators to hide, delete, omit, or falsify completed jobs, revenue, or collected payments to reduce reported taxable income.
+> 
+> The objective of the Tax Management module is to calculate **legitimate business profit** and prepare **defensible, accurate tax filings** for the Department of Inland Revenue (Sri Lanka) by properly tracking legally allowable deductions, capital allowances, and verified business expenses.
+
+---
+
+### 1.2 Two Distinct Reporting Paradigms
+
+The financial architecture strictly distinguishes between two reporting perspectives:
+
+```mermaid
+flowchart TD
+    RawData["100% Unaltered Operational Ledger\n(Jobs, Invoices, Payments, Fuel, Expenses, Payroll)"]
+    
+    subgraph MgmtReports["A. Business Management Reports (Internal Operating Performance)"]
+        M1["Completed Jobs & Operating Gross Revenue"]
+        M2["Customer Invoicing & Receivables Ledger"]
+        M3["Cash Collections by Payment Method"]
+        M4["All Actual Business Expenses (Cash & Accrued)"]
+        M5["Monthly & Annual Operational Profit & Loss"]
+    end
+    
+    subgraph TaxReports["B. Statutory Tax Preparation Reports (Sri Lankan Inland Revenue Act No. 24 of 2017)"]
+        T1["Statutory Business Income Relevant to Tax"]
+        T2["Legally Allowable Business Expenses"]
+        T3["Non-Deductible Expenses Segregation (Fines, Private Use)"]
+        T4["Capital Asset Register & Capital Allowance Schedule"]
+        T5["Tax Computation Working Paper (Adjustments & Add-Backs)"]
+        T6["Tax-Year Summary with Configurable Brackets & Relief"]
+        T7["Formal Accountant Review & Verification Sign-Off"]
+    end
+    
+    RawData --> MgmtReports
+    RawData --> TaxReports
+```
+
+1. **Business Management Reports**: Reflect the raw commercial reality of DW Transport—every job completed, actual gross revenue, outstanding customer debts, all operating cash outflows, and monthly/annual commercial profit or loss.
+2. **Tax Preparation Reports**: Computed on the statutory **Sri Lankan Tax Year (1 April to 31 March)**. These reports take commercial profit as a starting point and apply legitimate statutory adjustments: adding back non-deductible expenses (e.g. police fines, accounting depreciation, private usage) and deducting statutory capital allowances on commercial vehicles and machinery.
+
+---
+
+## 2. Complete Relational Database Schema Specification (24 Tables)
 
 ```mermaid
 erDiagram
@@ -33,6 +68,7 @@ erDiagram
     PROFILES ||--o{ CREW_SETTLEMENTS : "earns"
     PROFILES ||--o{ PAYMENTS : "collects_or_verifies"
     PROFILES ||--o{ PAYMENT_ALLOCATIONS : "allocates"
+    PROFILES ||--o{ TAX_ADJUSTMENTS : "accountant_reviews"
     CUSTOMERS ||--o{ BOOKINGS : "places"
     CUSTOMERS ||--o{ INVOICES : "billed_to"
     CUSTOMERS ||--o{ PAYMENTS : "remits"
@@ -41,6 +77,7 @@ erDiagram
     VEHICLES ||--o{ JOBS : "assigned_to"
     VEHICLES ||--o{ FUEL_LOGS : "consumes"
     VEHICLES ||--o{ EXPENSES : "incurs"
+    VEHICLES ||--o| CAPITAL_ASSETS : "capitalized_as"
     DISPOSAL_SITES ||--o{ JOBS : "sludge_dumped_at"
     BOOKINGS ||--o| JOBS : "converts_to"
     JOBS ||--o{ JOB_STAGES : "tracks_milestones"
@@ -48,6 +85,10 @@ erDiagram
     INVOICES ||--o{ INVOICE_ITEMS : "contains"
     INVOICES ||--o{ PAYMENT_ALLOCATIONS : "settled_by"
     PAYMENTS ||--o{ PAYMENT_ALLOCATIONS : "distributes_funds_to"
+    EXPENSE_CATEGORIES ||--o{ EXPENSES : "classifies"
+    TAX_YEAR_CONFIGS ||--o{ CAPITAL_ALLOWANCE_SCHEDULES : "governs_period"
+    TAX_YEAR_CONFIGS ||--o{ TAX_ADJUSTMENTS : "applies_to"
+    CAPITAL_ASSETS ||--o{ CAPITAL_ALLOWANCE_SCHEDULES : "depreciates"
     COMPENSATION_RULES ||--o{ CREW_SETTLEMENTS : "determines_pay"
     PROFILES ||--o{ AUDIT_LOGS : "performed_by"
 ```
@@ -56,12 +97,13 @@ erDiagram
 
 ### 2.1 Table: `profiles`
 - **Purpose**: Extends Supabase `auth.users` with company-specific employee information, roles, and localized contact details.
-- **Relationships**: 1:1 with `auth.users(id)`; 1:N with `jobs`, `cash_handovers`, `payments`, `payment_allocations`, `crew_settlements`.
+- **Roles**: `admin` (Owner), `manager` (Operations), `accountant` (Tax/Audit), `driver`, `helper`.
+- **Relationships**: 1:1 with `auth.users(id)`; 1:N with operational, financial, and tax tables.
 
 | Column Name | PostgreSQL Type | Constraints | Default | Description |
 |---|---|---|---|---|
 | `id` | `UUID` | PK, FK -> `auth.users(id)` ON DELETE CASCADE | None | User UUID matching Supabase Auth |
-| `role` | `VARCHAR(20)` | NOT NULL, CHECK (`role IN ('admin', 'manager', 'driver', 'helper')`) | `'driver'` | User system authorization role |
+| `role` | `VARCHAR(20)` | NOT NULL, CHECK (`role IN ('admin', 'manager', 'accountant', 'driver', 'helper')`) | `'driver'` | User system authorization role |
 | `full_name` | `VARCHAR(150)` | NOT NULL | None | Full legal employee name |
 | `display_name` | `VARCHAR(100)` | NULL | None | Familiar name for dispatch board |
 | `phone_number` | `VARCHAR(20)` | UNIQUE, NOT NULL | None | Sri Lankan mobile number (e.g. `+94771234567`) |
@@ -69,10 +111,17 @@ erDiagram
 | `nic_number` | `VARCHAR(20)` | UNIQUE, NOT NULL | None | Sri Lankan National Identity Card number |
 | `driving_license_number` | `VARCHAR(30)` | UNIQUE, NULL | None | Required for drivers; Heavy vehicle endorsement |
 | `driving_license_expiry` | `DATE` | NULL | None | Required for drivers |
+| `professional_membership_no`| `VARCHAR(50)` | NULL | None | CA Sri Lanka / CIMA / AAT number for Accountants |
 | `preferred_language` | `VARCHAR(5)` | NOT NULL, CHECK (`preferred_language IN ('si', 'en')`) | `'si'` | Preferred UI language (`si`=Sinhala, `en`=English) |
 | `is_active` | `BOOLEAN` | NOT NULL | `TRUE` | Active employment switch |
 | `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
 | `updated_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
+
+- **Indexes & Unique Constraints**:
+  - `UNIQUE (phone_number)`
+  - `UNIQUE (nic_number)`
+  - `UNIQUE (driving_license_number)`
+  - `INDEX idx_profiles_role (role)`
 
 ---
 
@@ -86,7 +135,7 @@ erDiagram
 | `customer_code` | `VARCHAR(25)` | UNIQUE, NOT NULL | None | Formatted sequence (e.g. `CUST-00245`) |
 | `customer_type` | `VARCHAR(20)` | NOT NULL, CHECK (`customer_type IN ('household', 'company', 'government')`) | `'household'` | Customer classification |
 | `full_name` | `VARCHAR(200)` | NOT NULL | None | Individual name or Registered Business name |
-| `tin_number` | `VARCHAR(30)` | NULL | None | Taxpayer Identification Number (for companies) |
+| `tin_number` | `VARCHAR(30)` | NULL | None | Taxpayer Identification Number (TIN) |
 | `vat_registration_number`| `VARCHAR(30)` | NULL | None | VAT registration number (for VAT invoices) |
 | `contact_person_name` | `VARCHAR(150)` | NULL | None | Primary contact person for corporate accounts |
 | `contact_person_designation` | `VARCHAR(100)` | NULL | None | e.g. Factory Manager, Maintenance Officer |
@@ -107,11 +156,17 @@ erDiagram
 | `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Registration timestamp |
 | `updated_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Last modified timestamp |
 
+- **Indexes & Unique Constraints**:
+  - `UNIQUE (customer_code)`
+  - `INDEX idx_customers_phone (phone_primary)`
+  - `INDEX idx_customers_city (city)`
+  - `INDEX idx_customers_type (customer_type)`
+
 ---
 
 ### 2.3 Table: `vehicles`
 - **Purpose**: Gully bowser fleet assets, capacity ratings, suction hose configurations, and legal compliance tracking.
-- **Relationships**: 1:N with `jobs`, `fuel_logs`, `expenses`.
+- **Relationships**: 1:N with `jobs`, `fuel_logs`, `expenses`; 1:1 with `capital_assets`.
 
 | Column Name | PostgreSQL Type | Constraints | Default | Description |
 |---|---|---|---|---|
@@ -173,7 +228,7 @@ erDiagram
 ---
 
 ### 2.6 Table: `pricing_rules`
-- **Purpose**: Configurable, administrator-managed tariff engine removing hardcoded prices from the codebase.
+- **Purpose**: Configurable tariff engine removing hardcoded prices from the codebase.
 - **Relationships**: N:1 with `service_zones(id)`; 1:N with `jobs(pricing_rule_id)`.
 
 | Column Name | PostgreSQL Type | Constraints | Default | Description |
@@ -339,7 +394,7 @@ erDiagram
 ---
 
 ### 2.12 Table: `payments` (Actual Payment Receipts)
-- **Purpose**: Master ledger of physical and electronic monetary receipts (money received from a customer via cash, bank transfer, or cheque). Tracks total received, allocated amount, unallocated balance, and complete cheque clearing lifecycle.
+- **Purpose**: Master ledger of physical and electronic monetary receipts (money received from a customer via cash, bank transfer, or cheque).
 - **Relationships**: N:1 with `customers(id)`; N:1 with `profiles(collected_by_id)`; N:1 with `profiles(verified_by_id)`; 1:N with `payment_allocations`.
 
 | Column Name | PostgreSQL Type | Constraints | Default | Description |
@@ -373,18 +428,10 @@ erDiagram
 | `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
 | `updated_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
 
-- **Indexes & Unique Constraints**:
-  - `UNIQUE (receipt_number)`
-  - `INDEX idx_payments_customer (customer_id)`
-  - `INDEX idx_payments_date (payment_date)`
-  - `INDEX idx_payments_method (payment_method)`
-  - `INDEX idx_payments_cheque_status (cheque_status)`
-  - `INDEX idx_payments_unallocated (unallocated_amount_lkr) WHERE unallocated_amount_lkr > 0`
-
 ---
 
 ### 2.13 Table: `payment_allocations` (Bridge Between Payments & Jobs)
-- **Purpose**: Handles both **Individual Job Payments** (many allocations to one job) and **Multi-Job Bulk Payments** (one payment allocated across several jobs of the same customer). Enforces strict invariants and immutable audit tracking.
+- **Purpose**: Handles both **Individual Job Payments** (many allocations to one job) and **Multi-Job Bulk Payments** (one payment allocated across several jobs of the same customer).
 - **Relationships**: N:1 with `payments(id)`; N:1 with `jobs(id)`; N:1 with `invoices(id)`; N:1 with `profiles(allocated_by_id)`.
 
 | Column Name | PostgreSQL Type | Constraints | Default | Description |
@@ -407,12 +454,6 @@ erDiagram
 | `notes` | `TEXT` | NULL | None | General remarks |
 | `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
 | `updated_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
-
-- **Indexes & Unique Constraints**:
-  - `UNIQUE (allocation_number)`
-  - `INDEX idx_allocations_payment (payment_id, status)`
-  - `INDEX idx_allocations_invoice (invoice_id, status)`
-  - `INDEX idx_allocations_job (job_id, status)`
 
 ---
 
@@ -466,30 +507,185 @@ erDiagram
 
 ---
 
-### 2.16 Table: `expenses`
-- **Purpose**: Operational expense auditing covering emergency repairs, tyre punctures, vacuum pump oil, municipal dump gate fees, highway tolls, spot police fines, and crew refreshments.
-- **Relationships**: N:1 with `vehicles(id)`, `jobs(id)`, `profiles(recorded_by_id)`, `profiles(approved_by_id)`.
+### 2.16 Table: `expense_categories` (Configurable Chart of Expenses)
+- **Purpose**: Administrator- and Accountant-configurable taxonomy of business expense types, governing accounting classification and baseline tax deductibility.
+- **Relationships**: 1:N with `expenses`.
+
+| Column Name | PostgreSQL Type | Constraints | Default | Description |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | `gen_random_uuid()` | Unique category ID |
+| `category_code` | `VARCHAR(50)` | UNIQUE, NOT NULL | None | e.g. `DIESEL_FUEL`, `DRIVER_SALARY`, `ENGINE_OVERHAUL`, `PUNCTURE_REPAIR` |
+| `name_en` | `VARCHAR(150)` | NOT NULL | None | Category name in English |
+| `name_si` | `VARCHAR(150)` | NOT NULL | None | Category name in Sinhala (සිංහල) |
+| `default_tax_treatment`| `VARCHAR(40)` | NOT NULL, CHECK (`default_tax_treatment IN ('potentially_deductible', 'non_deductible', 'capital_expenditure', 'capital_allowance_eligible', 'requires_accountant_review')`) | `'requires_accountant_review'` | Baseline statutory tax classification |
+| `requires_vehicle_link`| `BOOLEAN` | NOT NULL | `FALSE` | Enforces that an expense in this category must reference a vehicle |
+| `description` | `TEXT` | NULL | None | Detailed guidance for bookkeepers and managers |
+| `is_active` | `BOOLEAN` | NOT NULL | `TRUE` | Active category toggle |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
+| `updated_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
+
+- **Default System Categories Included**:
+  1. `DIESEL_FUEL`: Diesel and fuel (Deductible).
+  2. `DRIVER_SALARY`: Bowser driver salaries and load allowances (Deductible).
+  3. `HELPER_SALARY`: Bowser helper salaries and load allowances (Deductible).
+  4. `VEHICLE_REPAIR_ROUTINE`: Routine minor mechanical repairs (Deductible).
+  5. `ENGINE_OVERHAUL`: Major engine rebuilds / life extension (Capital expenditure / Capital allowance eligible).
+  6. `TYRES_PUNCTURES`: Tyres, tubes, and puncture repairs (Deductible).
+  7. `VEHICLE_MAINTENANCE`: General fleet servicing and inspections (Deductible).
+  8. `OIL_FILTERS`: Vacuum pump oil, engine lube, hydraulic oil and filter changes (Deductible).
+  9. `WASTE_DISPOSAL_FEES`: Municipal wastewater dumping gate tickets (Deductible).
+  10. `VEHICLE_INSURANCE`: Annual third-party and comprehensive vehicle insurance (Deductible).
+  11. `REVENUE_LICENCE`: Annual provincial revenue license stamp fees (Deductible).
+  12. `BANK_CHARGES`: Account fees, cheque book fees, transfer fees (Deductible).
+  13. `LOAN_INTEREST`: Eligible business loan interest for commercial bowsers (Deductible).
+  14. `POLICE_SPOT_FINES`: Traffic fines and regulatory penalties (Statutory Non-Deductible).
+  15. `CREW_MEALS_REFRESHMENTS`: Crew operational refreshments (Requires Accountant Review / Partial Non-Deductible).
+  16. `OTHER_OPEX`: Miscellaneous legitimate business operating expenses (Requires Accountant Review).
+
+---
+
+### 2.17 Table: `expenses`
+- **Purpose**: Operational and capital expenditure records supporting supplier details, proof images, tax treatment tags, and accountant sign-off.
+- **Relationships**: N:1 with `expense_categories(id)`; N:1 with `vehicles(id)`; N:1 with `jobs(id)`; N:1 with `tax_year_configs(id)`; N:1 with `profiles(recorded_by_id)`; N:1 with `profiles(approved_by_id)`; N:1 with `profiles(accountant_reviewed_by_id)`.
 
 | Column Name | PostgreSQL Type | Constraints | Default | Description |
 |---|---|---|---|---|
 | `id` | `UUID` | PK | `gen_random_uuid()` | Unique expense ID |
 | `expense_number` | `VARCHAR(30)` | UNIQUE, NOT NULL | None | Formatted sequence (e.g. `EXP-2026-00412`) |
-| `category` | `VARCHAR(30)` | NOT NULL, CHECK (`category IN ('fuel', 'vehicle_repair', 'tyre_puncture', 'vacuum_pump_maintenance', 'municipal_dump_gate_fee', 'highway_toll', 'police_spot_fine', 'crew_meals', 'vehicle_fitness_license', 'other')`) | None | Expense category |
-| `vehicle_id` | `UUID` | NULL, FK -> `vehicles(id)` ON DELETE SET NULL | None | Associated vehicle |
-| `job_id` | `UUID` | NULL, FK -> `jobs(id)` ON DELETE SET NULL | None | Associated job |
-| `amount_lkr` | `NUMERIC(10, 2)`| NOT NULL, CHECK (`amount_lkr > 0`) | None | Expense amount in LKR |
-| `description` | `TEXT` | NOT NULL | None | Description in Sinhala or English |
-| `vendor_name` | `VARCHAR(150)` | NULL | None | Workshop / Shop name |
-| `receipt_document_url` | `TEXT` | NULL | None | Photo of paper voucher, bill, or ticket |
-| `recorded_by_id` | `UUID` | NOT NULL, FK -> `profiles(id)` ON DELETE RESTRICT | None | Staff who incurred expense |
-| `status` | `VARCHAR(20)` | NOT NULL, CHECK (`status IN ('pending_approval', 'approved', 'rejected', 'reimbursed')`) | `'pending_approval'` | Management approval status |
-| `approved_by_id` | `UUID` | NULL, FK -> `profiles(id)` | None | Manager/Admin who approved |
+| `category_id` | `UUID` | NOT NULL, FK -> `expense_categories(id)` ON DELETE RESTRICT | None | Configurable expense category |
+| `tax_year_id` | `UUID` | NOT NULL, FK -> `tax_year_configs(id)` ON DELETE RESTRICT | None | Sri Lankan tax year (1 Apr - 31 Mar) |
+| `vehicle_id` | `UUID` | NULL, FK -> `vehicles(id)` ON DELETE SET NULL | None | Associated vehicle (mandatory for fleet repairs) |
+| `job_id` | `UUID` | NULL, FK -> `jobs(id)` ON DELETE SET NULL | None | Associated job (e.g. job-specific dump gate fee) |
+| `expense_date` | `DATE` | NOT NULL | `CURRENT_DATE` | Actual transaction date |
+| `amount_lkr` | `NUMERIC(12, 2)`| NOT NULL, CHECK (`amount_lkr > 0`) | None | Expense amount in Sri Lankan Rupees |
+| `supplier_name` | `VARCHAR(150)` | NOT NULL | None | Vendor / Workshop / Fuel Station name |
+| `supplier_tin` | `VARCHAR(30)` | NULL | None | Supplier Tax Identification Number (if registered) |
+| `payment_method` | `VARCHAR(20)` | NOT NULL, CHECK (`payment_method IN ('cash', 'bank_transfer', 'cheque', 'company_card')`) | `'cash'` | Settlement method |
+| `description` | `TEXT` | NOT NULL | None | Detailed reason in Sinhala or English |
+| `receipt_document_url` | `TEXT` | NOT NULL | None | Photo/scan of printed invoice, bill, or ticket |
+| `recorded_by_id` | `UUID` | NOT NULL, FK -> `profiles(id)` ON DELETE RESTRICT | None | Staff who recorded the transaction |
+| `status` | `VARCHAR(20)` | NOT NULL, CHECK (`status IN ('pending_approval', 'approved', 'rejected', 'reimbursed')`) | `'pending_approval'` | Management operational approval |
+| `approved_by_id` | `UUID` | NULL, FK -> `profiles(id)` | None | Manager/Admin who approved payment |
 | `approved_at` | `TIMESTAMPTZ` | NULL | None | Approval timestamp |
+| `tax_treatment_status`| `VARCHAR(40)` | NOT NULL, CHECK (`tax_treatment_status IN ('potentially_deductible', 'non_deductible', 'capital_expenditure', 'capital_allowance_eligible', 'requires_accountant_review')`) | `'requires_accountant_review'` | Current statutory tax status |
+| `accountant_notes` | `TEXT` | NULL | None | Notes/justifications from qualified accountant |
+| `is_accountant_approved`| `BOOLEAN`| NOT NULL | `FALSE` | Formal accountant sign-off on tax classification |
+| `accountant_reviewed_by_id`| `UUID`| NULL, FK -> `profiles(id)` | None | Accountant who verified tax treatment |
+| `accountant_reviewed_at`| `TIMESTAMPTZ`| NULL | None | Review timestamp |
 | `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
+| `updated_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
+
+- **Indexes & Unique Constraints**:
+  - `UNIQUE (expense_number)`
+  - `INDEX idx_expenses_category (category_id)`
+  - `INDEX idx_expenses_tax_year (tax_year_id)`
+  - `INDEX idx_expenses_vehicle (vehicle_id)`
+  - `INDEX idx_expenses_date (expense_date)`
+  - `INDEX idx_expenses_tax_status (tax_treatment_status)`
 
 ---
 
-### 2.17 Table: `compensation_rules`
+### 2.18 Table: `tax_year_configs` (Sri Lankan Tax Years)
+- **Purpose**: Defines statutory Sri Lankan tax years (1 April to 31 March) with configurable personal relief, corporate tax rates, and progressive individual brackets under the Inland Revenue Act.
+- **Relationships**: 1:N with `expenses`, `tax_adjustments`, `capital_allowance_schedules`.
+
+| Column Name | PostgreSQL Type | Constraints | Default | Description |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | `gen_random_uuid()` | Unique tax year ID |
+| `year_of_assessment` | `VARCHAR(20)` | UNIQUE, NOT NULL | None | e.g. `2024/2025`, `2025/2026`, `2026/2027` |
+| `start_date` | `DATE` | NOT NULL | None | Statutory start date (Always `01 April`) |
+| `end_date` | `DATE` | NOT NULL | None | Statutory end date (Always `31 March` next year) |
+| `corporate_tax_rate_percent`| `NUMERIC(5, 2)`| NOT NULL, CHECK (`corporate_tax_rate_percent >= 0`) | `30.00` | Standard corporate income tax rate % |
+| `personal_relief_lkr` | `NUMERIC(12, 2)`| NOT NULL, CHECK (`personal_relief_lkr >= 0`) | `1200000.00` | Standard statutory annual relief (LKR 1.2M) |
+| `individual_tax_brackets` | `JSONB` | NOT NULL | None | Progressive tax brackets table (JSON array) |
+| `is_closed` | `BOOLEAN` | NOT NULL | `FALSE` | Tax year locked after final return filing |
+| `locked_at` | `TIMESTAMPTZ` | NULL | None | Lock timestamp |
+| `locked_by_id` | `UUID` | NULL, FK -> `profiles(id)` | None | Accountant / Admin who locked tax year |
+| `notes` | `TEXT` | NULL | None | Inland Revenue circular notes and gazette references |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
+| `updated_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
+
+- **Indexes & Unique Constraints**:
+  - `UNIQUE (year_of_assessment)`
+  - `CHECK (end_date > start_date)`
+
+---
+
+### 2.19 Table: `capital_assets` (Asset Register)
+- **Purpose**: Formal fixed asset register tracking gully bowser trucks, high-vacuum pumps, plant, and equipment for statutory capital allowances.
+- **Relationships**: N:1 with `vehicles(id)`; 1:N with `capital_allowance_schedules`.
+
+| Column Name | PostgreSQL Type | Constraints | Default | Description |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | `gen_random_uuid()` | Unique asset ID |
+| `asset_code` | `VARCHAR(50)` | UNIQUE, NOT NULL | None | Asset tag (e.g. `AST-BOW-001`, `AST-PUMP-004`) |
+| `asset_name` | `VARCHAR(150)` | NOT NULL | None | Description (e.g. "Isuzu 6,000L Gully Bowser Truck") |
+| `asset_class` | `VARCHAR(50)` | NOT NULL, CHECK (`asset_class IN ('commercial_vehicle', 'plant_and_machinery', 'tools_and_equipment', 'office_equipment_computers', 'buildings_structures')`) | `'commercial_vehicle'` | Statutory asset classification |
+| `vehicle_id` | `UUID` | NULL, FK -> `vehicles(id)` ON DELETE SET NULL | None | Linked vehicle if asset is a gully bowser |
+| `purchase_date` | `DATE` | NOT NULL | None | Date asset was acquired and brought into use |
+| `acquisition_cost_lkr` | `NUMERIC(14, 2)`| NOT NULL, CHECK (`acquisition_cost_lkr > 0`) | None | Total capital acquisition cost in LKR |
+| `salvage_value_lkr` | `NUMERIC(12, 2)`| NOT NULL | `0.00` | Estimated residual scrap value |
+| `capital_allowance_rate_pct`| `NUMERIC(5, 2)`| NOT NULL, CHECK (`capital_allowance_rate_pct > 0`) | `20.00` | Statutory rate (20% p.a. for commercial vehicles = 5 yrs) |
+| `accounting_depreciation_rate_pct`| `NUMERIC(5, 2)`| NOT NULL | `20.00` | Financial accounting depreciation rate |
+| `supplier_name` | `VARCHAR(150)` | NOT NULL | None | Vendor / Importer / Dealership |
+| `invoice_proof_url` | `TEXT` | NOT NULL | None | Official purchase invoice / customs bill of entry |
+| `disposal_date` | `DATE` | NULL | None | Date sold, decommissioned, or scrapped |
+| `disposal_proceeds_lkr`| `NUMERIC(14, 2)`| NULL | None | Realized selling price upon disposal |
+| `status` | `VARCHAR(25)` | NOT NULL, CHECK (`status IN ('in_service', 'fully_depreciated', 'disposed', 'scrapped')`) | `'in_service'` | Asset lifecycle state |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
+| `updated_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
+
+---
+
+### 2.20 Table: `capital_allowance_schedules`
+- **Purpose**: Annual statutory capital allowance depreciation schedule per asset per Sri Lankan tax year (Inland Revenue Act No. 24 of 2017).
+- **Relationships**: N:1 with `tax_year_configs(id)`; N:1 with `capital_assets(id)`; N:1 with `profiles(accountant_id)`.
+
+| Column Name | PostgreSQL Type | Constraints | Default | Description |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | `gen_random_uuid()` | Unique schedule ID |
+| `tax_year_id` | `UUID` | NOT NULL, FK -> `tax_year_configs(id)` ON DELETE RESTRICT | None | Year of Assessment |
+| `asset_id` | `UUID` | NOT NULL, FK -> `capital_assets(id)` ON DELETE RESTRICT | None | Scheduled asset |
+| `tax_wdv_start_lkr` | `NUMERIC(14, 2)`| NOT NULL, CHECK (`tax_wdv_start_lkr >= 0`) | None | Tax Written Down Value at 01 April |
+| `additions_during_year_lkr`| `NUMERIC(14, 2)`| NOT NULL, CHECK (`additions_during_year_lkr >= 0`)| `0.00` | New capital additions in this tax year |
+| `disposals_during_year_lkr`| `NUMERIC(14, 2)`| NOT NULL, CHECK (`disposals_during_year_lkr >= 0`)| `0.00` | Tax WDV of assets disposed |
+| `capital_allowance_claimed_lkr`| `NUMERIC(14, 2)`| NOT NULL, CHECK (`capital_allowance_claimed_lkr >= 0`)| None | Legally deductible capital allowance for the year |
+| `balancing_charge_allowance_lkr`| `NUMERIC(14, 2)`| NOT NULL | `0.00` | Balancing adjustment on disposal (+ charge / - allowance) |
+| `tax_wdv_end_lkr` | `NUMERIC(14, 2)`| NOT NULL, CHECK (`tax_wdv_end_lkr >= 0`) | None | Tax Written Down Value carried forward at 31 March |
+| `is_reviewed_by_accountant`| `BOOLEAN`| NOT NULL | `FALSE` | Accountant audit sign-off |
+| `accountant_id` | `UUID` | NULL, FK -> `profiles(id)` | None | Qualified accountant |
+| `notes` | `TEXT` | NULL | None | Specific computation notes |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
+| `updated_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
+
+- **Indexes & Unique Constraints**:
+  - `UNIQUE (tax_year_id, asset_id)`
+
+---
+
+### 2.21 Table: `tax_adjustments`
+- **Purpose**: Formal ledger of professional tax adjustments reconciling financial accounting profit to statutory taxable business income.
+- **Relationships**: N:1 with `tax_year_configs(id)`; N:1 with `profiles(reviewed_by_accountant_id)`.
+
+| Column Name | PostgreSQL Type | Constraints | Default | Description |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | `gen_random_uuid()` | Unique adjustment ID |
+| `adjustment_number` | `VARCHAR(30)` | UNIQUE, NOT NULL | None | e.g. `ADJ-2026-00015` |
+| `tax_year_id` | `UUID` | NOT NULL, FK -> `tax_year_configs(id)` ON DELETE RESTRICT | None | Applicable tax year |
+| `adjustment_type` | `VARCHAR(40)` | NOT NULL, CHECK (`adjustment_type IN ('add_back_non_deductible', 'add_back_accounting_depreciation', 'deduct_statutory_capital_allowance', 'deduct_exempt_income', 'timing_difference_adjustment', 'other_statutory_adjustment')`) | None | Nature of tax reconciliation item |
+| `amount_lkr` | `NUMERIC(12, 2)`| NOT NULL, CHECK (`amount_lkr > 0`) | None | Adjustment amount in LKR |
+| `description` | `TEXT` | NOT NULL | None | Detailed statutory basis (e.g. "Add back traffic spot fines under Section 10") |
+| `inland_revenue_act_section`| `VARCHAR(50)` | NULL | None | Relevant section of Inland Revenue Act No. 24 of 2017 |
+| `supporting_document_url`| `TEXT` | NULL | None | Uploaded schedule, receipt, or accountant memo |
+| `approval_status` | `VARCHAR(20)` | NOT NULL, CHECK (`approval_status IN ('draft', 'approved_by_accountant', 'rejected')`) | `'draft'` | Review state |
+| `reviewed_by_accountant_id`| `UUID`| NULL, FK -> `profiles(id)` | None | Accountant who approved adjustment |
+| `reviewed_at` | `TIMESTAMPTZ` | NULL | None | Date and time approved |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
+| `updated_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
+
+---
+
+### 2.22 Table: `compensation_rules`
 - **Purpose**: Configurable, administrator-maintained salary and trip allowance compensation rules for drivers and helpers. Eliminates hardcoded payroll formulas.
 - **Relationships**: 1:N with `crew_settlements`.
 
@@ -511,7 +707,7 @@ erDiagram
 
 ---
 
-### 2.18 Table: `crew_settlements`
+### 2.23 Table: `crew_settlements`
 - **Purpose**: Monthly or fortnightly crew payroll statements aggregating base pay, completed load allowances, bonuses, and cash advance deductions.
 - **Relationships**: N:1 with `profiles(staff_id)`, `compensation_rules(id)`.
 
@@ -538,15 +734,15 @@ erDiagram
 
 ---
 
-### 2.19 Table: `audit_logs`
-- **Purpose**: Immutable governance and security audit trail tracking every mutation, financial modification, cancellation, cheque bounce, and role override.
+### 2.24 Table: `audit_logs`
+- **Purpose**: Immutable governance and security audit trail tracking every operational mutation, tax adjustment, payment creation, cheque bounce, and role override.
 - **Relationships**: N:1 with `profiles(performed_by_id)`.
 
 | Column Name | PostgreSQL Type | Constraints | Default | Description |
 |---|---|---|---|---|
 | `id` | `UUID` | PK | `gen_random_uuid()` | Unique log ID |
 | `performed_by_id` | `UUID` | NULL, FK -> `profiles(id)` ON DELETE SET NULL | None | User executing action |
-| `action` | `VARCHAR(50)` | NOT NULL | None | `PAYMENT_CREATE`, `ALLOCATE_JOB`, `REVERSE_ALLOCATION`, `CHEQUE_BOUNCE`, `PRICE_OVERRIDE` |
+| `action` | `VARCHAR(50)` | NOT NULL | None | `CREATE`, `UPDATE`, `TAX_ADJUSTMENT_APPROVE`, `TAX_YEAR_LOCK`, `PRICE_OVERRIDE` |
 | `entity_table` | `VARCHAR(50)` | NOT NULL | None | Modified table name |
 | `entity_id` | `UUID` | NOT NULL | None | Primary key of affected record |
 | `old_data` | `JSONB` | NULL | None | Record snapshot before mutation |
@@ -557,474 +753,168 @@ erDiagram
 
 ---
 
-## 3. Advanced Payment Management & Accounting Invariants
+## 3. Tax Classification Rules & Statutory Compliance
 
-### 3.1 Mode 1: Individual Job Payments & Partial Payments
-- A customer job results in an invoice with `invoices.total_amount_lkr`.
-- Customers may pay in installments (e.g. LKR 15,000 cash on site, and remaining LKR 15,000 via bank transfer 3 days later).
-- Each payment receipt is recorded in `payments`.
-- Each receipt generates a `payment_allocations` record linking `payment_id` to `invoice_id` and `job_id`.
-- The job's scheduled date (`jobs.scheduled_date`), the invoice date (`invoices.issued_at`), and each partial payment received date (`payments.payment_date`) remain completely distinct in the database.
+### 3.1 Sri Lankan Tax Year (Year of Assessment)
+- In accordance with the Sri Lankan Inland Revenue Act, the tax year runs from **01 April to 31 March** (e.g. Year of Assessment 2025/2026 runs from 01 April 2025 through 31 March 2026).
+- All operational transactions (invoices, payments, expenses) are indexed by their transaction date and linked directly to their statutory `tax_year_id`.
 
-### 3.2 Mode 2: One Payment Allocated Across Multiple Jobs
-- A corporate client (e.g., an industrial factory or hotel chain) receives 4 separate gully bowser trips during the month, billed under 4 invoices:
-  - Job 101 / Invoice 201: LKR 25,000
-  - Job 102 / Invoice 202: LKR 25,000
-  - Job 103 / Invoice 203: LKR 30,000
-  - Job 104 / Invoice 204: LKR 20,000
-  - Total Billed: LKR 100,000
-- The company issues a single cheque for LKR 100,000.
-- The administrator enters the payment receipt **once** in `payments`:
-  - `total_amount_lkr = 100000.00`
-  - `payment_method = 'cheque'`
-  - `cheque_number = 'CHQ-89214'`
-- In the Web Admin interface, the administrator selects the 4 open invoices and creates 4 `payment_allocations`:
-  1. Allocation 1: `payment_id` -> Invoice 201 (`allocated_amount_lkr = 25000.00`)
-  2. Allocation 2: `payment_id` -> Invoice 202 (`allocated_amount_lkr = 25000.00`)
-  3. Allocation 3: `payment_id` -> Invoice 203 (`allocated_amount_lkr = 30000.00`)
-  4. Allocation 4: `payment_id` -> Invoice 204 (`allocated_amount_lkr = 20000.00`)
-- Total Allocated: LKR 100,000. `unallocated_amount_lkr` automatically resolves to `0.00`.
+### 3.2 Tax Treatment Taxonomy
+Every business expense is classified into one of 5 statutory categories:
+1. `potentially_deductible`: General operational expenses incurred exclusively in the production of business income (e.g. diesel, vacuum pump oil, routine hose replacements, driver salaries, municipal dump fees).
+2. `non_deductible`: Expenses explicitly disallowed under the Inland Revenue Act (e.g. police traffic fines, private entertainment, donations to unapproved charities). These must be tracked for management P&L but added back in the tax computation.
+3. `capital_expenditure`: Outlays that improve an asset beyond its original standard or create an enduring benefit (e.g. purchasing a new vacuum pump, major chassis re-engineering, full engine replacement). These cannot be written off immediately as operating expenses.
+4. `capital_allowance_eligible`: Capital assets entitled to statutory depreciation allowances over specified recovery periods (e.g. commercial gully bowser trucks written down at 20% p.a. straight-line over 5 years).
+5. `requires_accountant_review`: Default flag for borderline or mixed-nature expenses requiring review and documentation before tax submission.
 
-### 3.3 Partially Allocated Payments & Unallocated Balances (Customer Credit)
-- If a customer sends LKR 100,000, but only has two open jobs totaling LKR 60,000:
-  - Allocations sum to LKR 60,000.
-  - `payments.allocated_amount_lkr = 60000.00`.
-  - `payments.unallocated_amount_lkr = 40000.00`.
-- The remaining LKR 40,000 is stored as an unallocated customer credit balance.
-- When the customer books their next gully bowser service, the Web Admin highlights the existing unallocated credit and allows the operator to apply it immediately without requiring a new monetary transaction.
+### 3.3 Capital Allowance Mechanics (Inland Revenue Act No. 24 of 2017)
+- Commercial gully bowser trucks qualify as **Commercial Motor Vehicles / Plant & Machinery** under the Third Schedule of the Act.
+- Standard capital allowance rate: **20% per annum** (5-year straight-line depreciation).
+- The system automatically compiles the `capital_allowance_schedules` per asset:
+  $$\text{Tax WDV End} = \text{Tax WDV Start} + \text{Additions} - \text{Disposals} - \text{Capital Allowance Claimed}$$
+- Upon disposal of a bowser truck, a **Balancing Adjustment** is calculated:
+  - If $\text{Proceeds} > \text{Tax WDV}$, a **Balancing Charge** is added to taxable income.
+  - If $\text{Proceeds} < \text{Tax WDV}$, a **Balancing Allowance** is deducted from taxable income.
 
-### 3.4 Cheque Lifecycle State Machine & Accounting Recognition
-Cheques are governed by a strict financial state machine:
-
-```mermaid
-stateDiagram-v2
-    [*] --> Received: Physical Cheque Received
-    Received --> Deposited: Deposited into Bank
-    Deposited --> Cleared: Bank Cleared & Credited
-    Deposited --> Bounced: Dishonored / Insufficient Funds
-    Received --> Bounced: Dishonored on Presentment
-    Bounced --> [*]: Reversal & Penalty Logged
-    Cleared --> [*]: Funds Fully Recognized
-```
-
-#### Financial Recognition Invariant:
-1. When a cheque is in `received` or `deposited` status:
-   - `payments.accounting_status = 'funds_pending'`.
-   - The invoice balance does **NOT** treat the funds as cleared cash.
-   - The invoice updates `pending_cheque_amount_lkr = SUM(active cheque allocations)`.
-   - The invoice status becomes `'pending_cheque_clearance'` (if pending amount covers the balance).
-   - `invoices.balance_due_lkr` remains technically open until bank clearance.
-2. When the bank clears the cheque (`cheque_status = 'cleared'`):
-   - `payments.cheque_clearance_date = bank clearance date`.
-   - `payments.accounting_status = 'funds_cleared'`.
-   - Trigger moves allocation amounts from `invoices.pending_cheque_amount_lkr` into `invoices.cleared_paid_amount_lkr`.
-   - `invoices.payment_status` becomes `'paid'`.
-3. If a cheque bounces (`cheque_status = 'bounced'`):
-   - `payments.accounting_status = 'funds_reversed'`.
-   - `payments.cheque_bounce_date` and `cheque_bounce_reason` logged.
-   - All associated `payment_allocations` are automatically marked `status = 'reversed'`.
-   - `invoices.pending_cheque_amount_lkr` drops to `0.00`.
-   - `invoices.balance_due_lkr` is fully restored, and `invoices.payment_status` reverts to `'unpaid'` or `'overdue'`.
-   - An alert is flagged on the customer profile, and an immutable audit log entry is written.
-
-### 3.5 Cross-Customer Allocation Controls
-- **Standard Rule**: `payment_allocations.payment_id.customer_id == payment_allocations.invoice_id.customer_id`. The database rejects any cross-customer allocation by default.
-- **Authorized Corporate Sister-Company Exception**: In Sri Lankan commercial sectors, a parent conglomerate may pay for a subsidiary factory's bowser service.
-- To execute this, the schema requires:
-  - `is_cross_customer_override = TRUE`
-  - `override_approved_by_id = [Admin User UUID]`
-  - `override_authorization_notes = "Written authorization received from Parent Co (Ref: HQ-2026-X)"`
-  - Complete before/after logging in `audit_logs`.
-
-### 3.6 Non-Destructive Accounting & Immutable Audit History
-- **No Hard Deletes**: The database applies `ON DELETE RESTRICT` on `payments` and `payment_allocations`.
-- If an allocation is entered with an incorrect amount or against the wrong invoice:
-  1. The administrator does **not** delete the record.
-  2. The administrator triggers a **Reversal**: the allocation status is set to `'reversed'`, logging `reversal_reason`, `reversed_by_id`, and `reversed_at`.
-  3. A new correcting `payment_allocations` entry is inserted.
-  4. The complete audit trail remains fully inspectable for external financial audits.
+### 3.4 Configurable Tax Brackets & Statutory Relief
+- Tax rates and reliefs are **never** hardcoded into software code.
+- Each `tax_year_configs` entry defines:
+  - Corporate Tax Rate (e.g. 30%).
+  - Personal Relief threshold for sole proprietorships/partnerships (e.g. LKR 1,200,000.00).
+  - Progressive marginal tax rate bands (e.g. 6%, 12%, 18%, 24%, 30%, 36%) stored in a structured JSONB schema:
+    ```json
+    [
+      {"from_lkr": 0, "to_lkr": 500000, "rate_pct": 6.0},
+      {"from_lkr": 500001, "to_lkr": 1000000, "rate_pct": 12.0},
+      {"from_lkr": 1000001, "to_lkr": 1500000, "rate_pct": 18.0},
+      {"from_lkr": 1500001, "to_lkr": 2000000, "rate_pct": 24.0},
+      {"from_lkr": 2000001, "to_lkr": 2500000, "rate_pct": 30.0},
+      {"from_lkr": 2500001, "to_lkr": null, "rate_pct": 36.0}
+    ]
+    ```
 
 ---
 
-## 4. Security, Row-Level Security (RLS) & Database Validation Rules
+## 4. Comprehensive Financial & Tax Reporting Suite
 
-### 4.1 Row-Level Security (RLS) Policy Matrix (19 Tables)
+The schema natively generates two complete suites of reports:
 
-| Table | `admin` | `manager` | `driver` | `helper` |
-|---|---|---|---|---|
-| `profiles` | ALL | SELECT all; UPDATE self | SELECT all; UPDATE self | SELECT self; UPDATE self |
-| `customers` | ALL | ALL | SELECT all | SELECT assigned job customer |
-| `vehicles` | ALL | ALL | SELECT all | SELECT assigned vehicle |
-| `disposal_sites`| ALL | ALL | SELECT all | SELECT all |
-| `service_zones` | ALL | ALL | SELECT active | SELECT active |
-| `pricing_rules` | ALL | ALL | SELECT active | No access |
-| `bookings` | ALL | ALL | SELECT assigned | No access |
-| `jobs` | ALL | ALL | SELECT & UPDATE assigned | SELECT assigned |
-| `job_stages` | ALL | ALL | SELECT & INSERT assigned | SELECT assigned |
-| `invoices` | ALL | ALL | SELECT assigned job invoice | No access |
-| `invoice_items` | ALL | ALL | SELECT assigned job items | No access |
-| `payments` | ALL | ALL & VERIFY | INSERT cash payment on assigned job; SELECT own | No access |
-| `payment_allocations` | ALL | ALL | SELECT allocations on assigned jobs | No access |
-| `cash_handovers`| ALL | ALL & VERIFY | SELECT & INSERT own handovers | No access |
-| `fuel_logs` | ALL | ALL & VERIFY | SELECT & INSERT own logs | No access |
-| `expenses` | ALL | ALL & APPROVE | SELECT & INSERT own expenses | No access |
-| `compensation_rules`| ALL | SELECT active | No access | No access |
-| `crew_settlements`| ALL | SELECT all | SELECT own settlements | SELECT own settlements |
-| `audit_logs` | SELECT all | SELECT all | No access | No access |
+### 4.1 Suite A: Business Management Reports (Operating Reality)
 
-### 4.2 Database Triggers & Financial Validation Constraints
-
-```sql
--- Invariant Trigger 1: Prevent Over-Allocation of a Payment Receipt
-CREATE OR REPLACE FUNCTION validate_payment_allocation_cap()
-RETURNS TRIGGER AS $$
-DECLARE
-  v_total_payment NUMERIC(12, 2);
-  v_current_allocated NUMERIC(12, 2);
-BEGIN
-  SELECT total_amount_lkr INTO v_total_payment 
-  FROM payments WHERE id = NEW.payment_id;
-
-  SELECT COALESCE(SUM(allocated_amount_lkr), 0.00) INTO v_current_allocated
-  FROM payment_allocations 
-  WHERE payment_id = NEW.payment_id 
-    AND status = 'active' 
-    AND id != COALESCE(NEW.id, '00000000-0000-0000-0000-000000000000'::uuid);
-
-  IF (v_current_allocated + NEW.allocated_amount_lkr) > v_total_payment THEN
-    RAISE EXCEPTION 'Allocation Error: Total active allocations (LKR %) exceed payment receipt amount (LKR %)', 
-      (v_current_allocated + NEW.allocated_amount_lkr), v_total_payment;
-  END IF;
-
-  RETURN NEW;
-END;
-$$ LANGUAGE plpgsql;
-
-CREATE TRIGGER trg_check_payment_allocation_cap
-BEFORE INSERT OR UPDATE ON payment_allocations
-FOR EACH ROW EXECUTE FUNCTION validate_payment_allocation_cap();
-```
-
-```sql
--- Invariant Trigger 2: Prevent Over-Allocation Beyond Invoice Balance
-CREATE OR REPLACE FUNCTION validate_invoice_allocation_cap()
-RETURNS TRIGGER AS $$
-DECLARE
-  v_invoice_total NUMERIC(12, 2);
-  v_existing_active_allocations NUMERIC(12, 2);
-BEGIN
-  SELECT total_amount_lkr INTO v_invoice_total 
-  FROM invoices WHERE id = NEW.invoice_id;
-
-  SELECT COALESCE(SUM(allocated_amount_lkr), 0.00) INTO v_existing_active_allocations
-  FROM payment_allocations 
-  WHERE invoice_id = NEW.invoice_id 
-    AND status = 'active'
-    AND id != COALESCE(NEW.id, '00000000-0000-0000-0000-000000000000'::uuid);
-
-  IF (v_existing_active_allocations + NEW.allocated_amount_lkr) > v_invoice_total THEN
-    RAISE EXCEPTION 'Allocation Error: Allocations (LKR %) exceed invoice total amount (LKR %)',
-      (v_existing_active_allocations + NEW.allocated_amount_lkr), v_invoice_total;
-  END IF;
-
-  RETURN NEW;
-END;
-$$ LANGUAGE plpgsql;
-
-CREATE TRIGGER trg_check_invoice_allocation_cap
-BEFORE INSERT OR UPDATE ON payment_allocations
-FOR EACH ROW EXECUTE FUNCTION validate_invoice_allocation_cap();
-```
-
-```sql
--- Invariant Trigger 3: Prevent Cross-Customer Allocation without Authorization
-CREATE OR REPLACE FUNCTION validate_customer_allocation_match()
-RETURNS TRIGGER AS $$
-DECLARE
-  v_payment_customer UUID;
-  v_invoice_customer UUID;
-BEGIN
-  SELECT customer_id INTO v_payment_customer FROM payments WHERE id = NEW.payment_id;
-  SELECT customer_id INTO v_invoice_customer FROM invoices WHERE id = NEW.invoice_id;
-
-  IF v_payment_customer != v_invoice_customer THEN
-    IF NEW.is_cross_customer_override = FALSE OR NEW.override_approved_by_id IS NULL THEN
-      RAISE EXCEPTION 'Cross-Customer Error: Payment customer (%) does not match invoice customer (%). Admin override authorization required.',
-        v_payment_customer, v_invoice_customer;
-    END IF;
-  END IF;
-
-  RETURN NEW;
-END;
-$$ LANGUAGE plpgsql;
-
-CREATE TRIGGER trg_check_customer_allocation_match
-BEFORE INSERT OR UPDATE ON payment_allocations
-FOR EACH ROW EXECUTE FUNCTION validate_customer_allocation_match();
-```
+1. **Completed Jobs & Operating Gross Revenue Report**:
+   - Aggregates all completed bowser trips (`jobs.status = 'job_completed'`), total liters pumped, and gross invoiced revenue by date, vehicle, and driver.
+2. **Invoices & Customer Outstanding Receivables Report**:
+   - Comprehensive customer debtor ledger showing total invoiced, cleared collections, pending cheques, unallocated customer deposits, and net receivables with overdue aging.
+3. **Actual Payment Collections Report (Cash Basis)**:
+   - Daily, weekly, and monthly cash flow reconciliation by payment method (cash in drawer, bank deposits, cleared cheques).
+4. **Comprehensive Business Expenses Report**:
+   - Complete itemized breakdown of every operational expense across diesel, repairs, wages, tolls, and municipal fees.
+5. **Monthly & Annual Management Profit and Loss Statement**:
+   - True commercial net profit:
+     $$\text{Commercial Net Profit} = \text{Gross Invoiced Revenue} - \text{Total Operating Expenses} - \text{Crew Payroll}$$
 
 ---
 
-## 5. Financial & Management Reporting Architecture
+### 4.2 Suite B: Statutory Tax Preparation Reports (Inland Revenue Compliance)
 
-The schema natively supports the 7 essential financial reports demanded by leadership without needing fragile manual spreadsheets:
+1. **Tax Computation Working Paper**:
+   - Formal statutory bridge reconciling commercial accounting profit to taxable business income:
+     $$\begin{aligned}
+     &\text{Accounting Net Profit (Loss)} \\
+     &+\; \text{Accounting Depreciation (Added Back)} \\
+     &+\; \text{Statutory Non-Deductible Expenses (Traffic fines, unapproved perks)} \\
+     &-\; \text{Statutory Capital Allowances (Commercial Vehicles \& Machinery)} \\
+     &+\; \text{Balancing Charges on Disposed Assets} \\
+     &-\; \text{Balancing Allowances on Disposed Assets} \\
+     &=\; \mathbf{Adjusted\ Taxable\ Business\ Income}
+     \end{aligned}$$
+2. **Expense Summary by Category & Deductibility Report**:
+   - Itemizes all expenses grouped by category, highlighting deductible vs non-deductible vs capitalized items with attached receipt image links.
+3. **Vehicle-Wise Expense & Maintenance Report**:
+   - Audits operational costs per gully bowser (fuel cost/KM, repair frequency, tyre replacements) to identify fleet inefficiencies.
+4. **Capital Asset Register**:
+   - Full inventory of commercial bowser trucks, vacuum pumps, chassis, and tools with acquisition date, supplier, cost, and serial numbers.
+5. **Capital Allowance Schedule**:
+   - Five-year capital allowance tracking matrix compliant with the Third Schedule of Inland Revenue Act No. 24 of 2017.
+6. **Annual Tax-Year Summary**:
+   - Summary of gross business income, allowable deductions, net taxable income, applicable tax brackets, personal relief, and estimated tax liability for the Year of Assessment.
+7. **Accountant Review & Approval Sign-off Report**:
+   - Formal audit trail logging every accountant adjustment, verification timestamp, professional membership number, and approval memo.
+8. **Export Capabilities**:
+   - All reports support one-click export to **PDF** (formal signed filing copies) and **Excel / CSV** (working papers for audit review).
 
-```mermaid
-flowchart TD
-    subgraph Reports["Executive & Financial Reporting Engine"]
-        R1["1. Job-Date Revenue Report\n(Accrual Basis)"]
-        R2["2. Payment-Date Collection Report\n(Cash Basis)"]
-        R3["3. Customer Outstanding & Ledger\n(Net Receivables)"]
-        R4["4. Accounts Receivable Ageing\n(Current, 30, 60, 90+ Days)"]
-        R5["5. Unallocated Payments Report\n(Customer Advance Balances)"]
-        R6["6. Cheque Lifecycle & Clearance\n(Received, Deposited, Cleared, Bounced)"]
-        R7["7. Monthly Operating Cash Flow\n(Collections vs. Fuel, Dump Fees, Payroll)"]
-    end
-```
+---
 
-### 5.1 Report 1: Job-Date-Based Revenue Report (Accrual Basis)
-- **Accounting Purpose**: Measures true economic production and trip performance on the day jobs were performed, regardless of whether payment has been collected.
-- **Underlying SQL Logic**:
-  ```sql
-  SELECT 
-    j.scheduled_date AS job_date,
-    COUNT(j.id) AS total_jobs_completed,
-    SUM(j.actual_waste_liters) AS total_liters_handled,
-    SUM(i.subtotal_lkr) AS gross_revenue_lkr,
-    SUM(i.discount_lkr) AS total_discounts_lkr,
-    SUM(i.tax_amount_lkr) AS total_tax_billed_lkr,
-    SUM(i.total_amount_lkr) AS net_invoiced_revenue_lkr
-  FROM jobs j
-  JOIN invoices i ON i.job_id = j.id
-  WHERE j.status = 'job_completed'
-    AND j.scheduled_date BETWEEN :start_date AND :end_date
-  GROUP BY j.scheduled_date
-  ORDER BY j.scheduled_date ASC;
-  ```
+## 5. Security, Row-Level Security (RLS) & Role Permissions
 
-### 5.2 Report 2: Actual Payment-Date-Based Collection Report (Cash Basis)
-- **Accounting Purpose**: Measures actual cash inflows recognized on each calendar date, categorized by settlement method, for reconciling daily bank deposits and cash drawer balances.
-- **Underlying SQL Logic**:
-  ```sql
-  SELECT 
-    p.payment_date,
-    p.payment_method,
-    COUNT(p.id) AS transaction_count,
-    SUM(CASE WHEN p.accounting_status = 'funds_cleared' THEN p.total_amount_lkr ELSE 0 END) AS cleared_collections_lkr,
-    SUM(CASE WHEN p.accounting_status = 'funds_pending' THEN p.total_amount_lkr ELSE 0 END) AS pending_cheques_lkr,
-    SUM(p.total_amount_lkr) AS gross_receipts_lkr
-  FROM payments p
-  WHERE p.payment_date BETWEEN :start_date AND :end_date
-  GROUP BY p.payment_date, p.payment_method
-  ORDER BY p.payment_date ASC;
-  ```
+The system enforces 5 distinct roles via Supabase Auth and PostgreSQL RLS:
 
-### 5.3 Report 3: Customer Outstanding Report
-- **Accounting Purpose**: Provides a master debtor ledger for each client, showing total historical billings, cleared collections, pending uncleared cheques, unallocated deposits, and net open balance.
-- **Underlying SQL Logic**:
-  ```sql
-  SELECT 
-    c.id AS customer_id,
-    c.customer_code,
-    c.full_name AS customer_name,
-    c.customer_type,
-    c.phone_primary,
-    c.credit_limit_lkr,
-    COALESCE(SUM(i.total_amount_lkr), 0.00) AS total_invoiced_lkr,
-    COALESCE(SUM(i.cleared_paid_amount_lkr), 0.00) AS total_cleared_paid_lkr,
-    COALESCE(SUM(i.pending_cheque_amount_lkr), 0.00) AS total_pending_cheques_lkr,
-    COALESCE(SUM(i.balance_due_lkr), 0.00) AS total_outstanding_balance_lkr,
-    (SELECT COALESCE(SUM(p.unallocated_amount_lkr), 0.00) 
-     FROM payments p WHERE p.customer_id = c.id) AS unallocated_credit_lkr,
-    (COALESCE(SUM(i.balance_due_lkr), 0.00) - 
-     (SELECT COALESCE(SUM(p.unallocated_amount_lkr), 0.00) FROM payments p WHERE p.customer_id = c.id)) AS net_receivable_lkr
-  FROM customers c
-  LEFT JOIN invoices i ON i.customer_id = c.id
-  GROUP BY c.id, c.customer_code, c.full_name, c.customer_type, c.phone_primary, c.credit_limit_lkr
-  HAVING COALESCE(SUM(i.balance_due_lkr), 0.00) > 0
-  ORDER BY total_outstanding_balance_lkr DESC;
-  ```
+| Table | `admin` (Owner) | `accountant` (Tax/Audit) | `manager` (Operations) | `driver` | `helper` |
+|---|---|---|---|---|---|
+| `profiles` | ALL | SELECT all; UPDATE self | SELECT all; UPDATE self | SELECT all; UPDATE self | SELECT self |
+| `customers` | ALL | SELECT all | ALL | SELECT all | SELECT assigned |
+| `vehicles` | ALL | SELECT all | ALL | SELECT all | SELECT assigned |
+| `jobs` | ALL | SELECT all | ALL | SELECT & UPDATE assigned | SELECT assigned |
+| `invoices` | ALL | SELECT all | ALL | SELECT assigned | No access |
+| `payments` | ALL | SELECT all | ALL & VERIFY | INSERT cash on assigned job | No access |
+| `payment_allocations`| ALL | SELECT all | ALL | SELECT assigned | No access |
+| `fuel_logs` | ALL | SELECT all | ALL & VERIFY | SELECT & INSERT own | No access |
+| `expense_categories` | ALL | ALL | SELECT active | No access | No access |
+| `expenses` | ALL | ALL & TAX APPROVE | INSERT & OPERATIONAL APPROVE | SELECT & INSERT own | No access |
+| `tax_year_configs` | ALL | ALL & LOCK | SELECT active | No access | No access |
+| `capital_assets` | ALL | ALL | SELECT all | No access | No access |
+| `capital_allowance_schedules`| ALL | ALL | SELECT all | No access | No access |
+| `tax_adjustments` | ALL | ALL | SELECT only | No access | No access |
+| `crew_settlements` | ALL | SELECT all | SELECT all | SELECT own | SELECT own |
+| `audit_logs` | SELECT all | SELECT all | SELECT all | No access | No access |
 
-### 5.4 Report 4: Ageing Report for Overdue Payments
-- **Accounting Purpose**: Categorizes overdue debt into standard aging buckets (Current 0–30 days, 31–60 days, 61–90 days, 90+ days overdue) based on `invoices.due_date`.
-- **Underlying SQL Logic**:
-  ```sql
-  SELECT 
-    c.customer_code,
-    c.full_name AS customer_name,
-    i.invoice_number,
-    j.scheduled_date AS job_date,
-    i.issued_at::DATE AS invoice_date,
-    i.due_date,
-    (CURRENT_DATE - i.due_date) AS days_overdue,
-    i.total_amount_lkr,
-    i.balance_due_lkr,
-    CASE 
-      WHEN (CURRENT_DATE - i.due_date) <= 30 THEN i.balance_due_lkr ELSE 0 
-    END AS bucket_0_to_30_days,
-    CASE 
-      WHEN (CURRENT_DATE - i.due_date) BETWEEN 31 AND 60 THEN i.balance_due_lkr ELSE 0 
-    END AS bucket_31_to_60_days,
-    CASE 
-      WHEN (CURRENT_DATE - i.due_date) BETWEEN 61 AND 90 THEN i.balance_due_lkr ELSE 0 
-    END AS bucket_61_to_90_days,
-    CASE 
-      WHEN (CURRENT_DATE - i.due_date) > 90 THEN i.balance_due_lkr ELSE 0 
-    END AS bucket_over_90_days
-  FROM invoices i
-  JOIN customers c ON c.id = i.customer_id
-  JOIN jobs j ON j.id = i.job_id
-  WHERE i.balance_due_lkr > 0
-    AND i.payment_status != 'paid'
-  ORDER BY days_overdue DESC;
-  ```
-
-### 5.5 Report 5: Unallocated Payment Report
-- **Accounting Purpose**: Flags all payment receipts where funds have not been 100% matched to jobs/invoices, safeguarding customer credit.
-- **Underlying SQL Logic**:
-  ```sql
-  SELECT 
-    p.receipt_number,
-    p.payment_date,
-    c.customer_code,
-    c.full_name AS customer_name,
-    p.payment_method,
-    p.total_amount_lkr,
-    p.allocated_amount_lkr,
-    p.unallocated_amount_lkr AS unapplied_credit_lkr,
-    p.accounting_status,
-    p.notes
-  FROM payments p
-  JOIN customers c ON c.id = p.customer_id
-  WHERE p.unallocated_amount_lkr > 0
-  ORDER BY p.payment_date ASC;
-  ```
-
-### 5.6 Report 6: Cheque Clearance Report
-- **Accounting Purpose**: Dedicated pipeline monitoring every commercial cheque through its lifecycle, highlighting cheques deposited but uncleared after 3+ business days or flagged as bounced.
-- **Underlying SQL Logic**:
-  ```sql
-  SELECT 
-    p.receipt_number,
-    c.full_name AS customer_name,
-    p.cheque_number,
-    p.cheque_bank,
-    p.cheque_amount,
-    p.cheque_received_date,
-    p.cheque_deposit_date,
-    p.cheque_clearance_date,
-    p.cheque_status,
-    CASE 
-      WHEN p.cheque_status = 'deposited' THEN (CURRENT_DATE - p.cheque_deposit_date)
-      ELSE NULL 
-    END AS days_pending_clearance,
-    p.cheque_bounce_reason,
-    p.proof_document_url
-  FROM payments p
-  JOIN customers c ON c.id = p.customer_id
-  WHERE p.payment_method = 'cheque'
-  ORDER BY 
-    CASE p.cheque_status 
-      WHEN 'bounced' THEN 1 
-      WHEN 'received' THEN 2 
-      WHEN 'deposited' THEN 3 
-      WHEN 'cleared' THEN 4 
-    END, 
-    p.cheque_received_date DESC;
-  ```
-
-### 5.7 Report 7: Monthly Operating Cash Flow Summary
-- **Accounting Purpose**: Consolidated executive summary comparing cleared cash inflows against operational cash outflows (diesel fuel, municipal disposal gate fees, vehicle repairs, and crew payroll settlements).
-- **Underlying SQL Logic**:
-  ```sql
-  WITH Inflows AS (
-    SELECT 
-      DATE_TRUNC('month', payment_date) AS month_date,
-      SUM(CASE WHEN payment_method = 'cash' THEN total_amount_lkr ELSE 0 END) AS cash_collections_lkr,
-      SUM(CASE WHEN payment_method = 'bank_transfer' THEN total_amount_lkr ELSE 0 END) AS transfer_collections_lkr,
-      SUM(CASE WHEN payment_method = 'cheque' AND accounting_status = 'funds_cleared' THEN total_amount_lkr ELSE 0 END) AS cleared_cheque_collections_lkr,
-      SUM(CASE WHEN accounting_status = 'funds_cleared' THEN total_amount_lkr ELSE 0 END) AS total_cleared_inflow_lkr
-    FROM payments
-    GROUP BY DATE_TRUNC('month', payment_date)
-  ),
-  Outflows AS (
-    SELECT 
-      DATE_TRUNC('month', fill_date) AS month_date,
-      SUM(total_cost_lkr) AS fuel_expense_lkr
-    FROM fuel_logs
-    GROUP BY DATE_TRUNC('month', fill_date)
-  ),
-  GeneralExpenses AS (
-    SELECT 
-      DATE_TRUNC('month', created_at::DATE) AS month_date,
-      SUM(CASE WHEN category = 'municipal_dump_gate_fee' THEN amount_lkr ELSE 0 END) AS municipal_dump_fees_lkr,
-      SUM(CASE WHEN category IN ('vehicle_repair', 'tyre_puncture', 'vacuum_pump_maintenance') THEN amount_lkr ELSE 0 END) AS vehicle_maintenance_lkr,
-      SUM(amount_lkr) AS total_general_expenses_lkr
-    FROM expenses
-    WHERE status = 'approved'
-    GROUP BY DATE_TRUNC('month', created_at::DATE)
-  ),
-  Payroll AS (
-    SELECT 
-      DATE_TRUNC('month', period_end_date) AS month_date,
-      SUM(net_payable_amount_lkr) AS crew_payroll_disbursed_lkr
-    FROM crew_settlements
-    WHERE payout_status = 'disbursed'
-    GROUP BY DATE_TRUNC('month', period_end_date)
-  )
-  SELECT 
-    TO_CHAR(i.month_date, 'YYYY-MM') AS month_year,
-    COALESCE(i.total_cleared_inflow_lkr, 0.00) AS total_cash_inflow_lkr,
-    COALESCE(o.fuel_expense_lkr, 0.00) AS fuel_outflow_lkr,
-    COALESCE(g.municipal_dump_fees_lkr, 0.00) AS dump_fees_outflow_lkr,
-    COALESCE(g.vehicle_maintenance_lkr, 0.00) AS maintenance_outflow_lkr,
-    COALESCE(p.crew_payroll_disbursed_lkr, 0.00) AS payroll_outflow_lkr,
-    (COALESCE(o.fuel_expense_lkr, 0.00) + COALESCE(g.total_general_expenses_lkr, 0.00) + COALESCE(p.crew_payroll_disbursed_lkr, 0.00)) AS total_operating_outflow_lkr,
-    (COALESCE(i.total_cleared_inflow_lkr, 0.00) - 
-     (COALESCE(o.fuel_expense_lkr, 0.00) + COALESCE(g.total_general_expenses_lkr, 0.00) + COALESCE(p.crew_payroll_disbursed_lkr, 0.00))) AS net_operating_cash_flow_lkr
-  FROM Inflows i
-  LEFT JOIN Outflows o ON o.month_date = i.month_date
-  LEFT JOIN GeneralExpenses g ON g.month_date = i.month_date
-  LEFT JOIN Payroll p ON p.month_date = i.month_date
-  ORDER BY i.month_date DESC;
-  ```
+### 5.1 Accountant Role Segregation
+- **Read-Only on Operational Dispatch**: The accountant cannot reassign vehicles, edit customer phone numbers, or modify driver schedules.
+- **Audit Authority on Expenses**: The accountant can review and alter `tax_treatment_status`, add `accountant_notes`, and sign off via `is_accountant_approved = TRUE`.
+- **Tax Configuration Control**: The accountant creates and locks `tax_year_configs`, manages `capital_assets`, runs `capital_allowance_schedules`, and issues `tax_adjustments`.
+- **Zero Deletion Rights**: The accountant cannot delete operational records or hide historical transactions.
 
 ---
 
 ## 6. Assumptions & Open Architectural Questions
 
 ### 6.1 Documented Assumptions
-1. **Unallocated Funds Holding**: Customer unallocated balances act as unapplied credits and do not accrue interest or expire unless written off by an Administrator.
-2. **Cheque Clearing Timeframe**: In Sri Lanka, local clearing cheques deposited into Commercial Bank, BOC, or Sampath Bank take 1 to 2 business days; outstation cheques may take 3 business days.
-3. **Cash Handover Shortages**: If a driver has a day-end shortage, it does not alter the customer's payment receipt; the customer remains credited, and the driver's shortage is deducted during monthly payroll via `crew_settlements.deductions_penalties_lkr`.
+1. **Tax Regime**: Designed in accordance with the provisions of the Inland Revenue Act No. 24 of 2017 (as amended).
+2. **Business Structure**: Accommodates both an incorporated Private Limited Company (Pvt Ltd, standard 30% corporate tax) and a Sole Proprietorship / Partnership (progressive individual tax bands + personal relief).
+3. **VAT / SSCL**: Value Added Tax (18%) and Social Security Contribution Levy (2.5%) are captured at the invoice level and segregated from operating revenue for direct remittance to Inland Revenue.
 
-### 6.2 Questions for Business Approval
-1. **Bounced Cheque Administrative Fee**: When a cheque bounces, should the system automatically append a bank return surcharge (e.g. LKR 1,500.00) to the customer's open invoice?
-2. **Partial Payment Allocation Priority**: Should the Web Admin auto-allocate bulk payments against the oldest invoice first (FIFO basis), or always require manual line-by-line operator allocation?
-3. **Receipt Issuance on Uncleared Cheques**: When a driver or manager accepts a cheque, does the system print/SMS a "Provisional Receipt (Subject to Realization)", followed by a final "Tax Invoice / Final Receipt" once cleared?
+### 6.2 Questions for Business & Accountant Approval
+1. **Tax Entity Status**: Is DW Transport registered as a Private Limited Company (`Pvt Ltd`) subject to flat corporate income tax, or as an Individual / Sole Proprietorship with personal relief brackets?
+2. **Accounting Method**: Does DW Transport file taxes on a cash basis or an accrual basis? (The system supports both via separate revenue and collection reports).
+3. **Withholding Tax (WHT / AIT)**: Should the system track Advance Income Tax (AIT) deductions on corporate client payments received from large commercial customers?
 
 ---
 
-## 7. Summary of Proposed Tables and Relationships (19 Tables)
+## 7. Complete Summary of Proposed Tables (24 Tables)
 
 | # | Table Name | Purpose | Key Relationships |
 |---|---|---|---|
-| **1** | `profiles` | Staff user accounts and role definitions | Extends `auth.users`; linked to jobs, handovers, settlements |
-| **2** | `customers` | Household & corporate client directory | 1:N with `bookings`, `invoices`, `payments` |
-| **3** | `vehicles` | Bowser fleet, tank & hose capacity, availability | 1:N with `jobs`, `fuel_logs`, `expenses` |
-| **4** | `disposal_sites` | Municipal wastewater dumping plants | 1:N with `jobs` |
-| **5** | `service_zones` | Geographic service zones in Sri Lanka | 1:N with `pricing_rules` |
-| **6** | `pricing_rules` | Configurable tariffs by zone, capacity, and hose | 1:N with `jobs` |
+| **1** | `profiles` | Staff user accounts, roles & professional licenses | Extends `auth.users`; linked across all modules |
+| **2** | `customers` | Household & corporate client directory (TIN, VAT) | 1:N with `bookings`, `invoices`, `payments` |
+| **3** | `vehicles` | Bowser fleet, capacities, hose reach, access class | 1:N with `jobs`, `fuel_logs`, `expenses`, `capital_assets` |
+| **4** | `disposal_sites` | Municipal wastewater treatment & dump plants | 1:N with `jobs` |
+| **5** | `service_zones` | Sri Lankan geographic service zones | 1:N with `pricing_rules` |
+| **6** | `pricing_rules` | Configurable tariffs by zone, capacity & hose | 1:N with `jobs` |
 | **7** | `bookings` | Inbound manual & AI voice requests | N:1 with `customers`, 1:1 with `jobs` |
-| **8** | `jobs` | Core operational trip orders & driver execution | Central pivot: vehicle, driver, helper, booking, invoice |
+| **8** | `jobs` | Core trip orders, driver dispatch & execution | Central operational pivot |
 | **9** | `job_stages` | Timestamped GPS & photo milestone log | N:1 with `jobs` |
 | **10** | `invoices` | Billing records, taxes, and balance tracking | 1:1 with `jobs`, 1:N with `invoice_items`, `payment_allocations` |
-| **11** | `invoice_items` | Line items (base fee, hose, distance, dump fee) | N:1 with `invoices` |
+| **11** | `invoice_items` | Itemized charges (base, hose, KM, dump fee) | N:1 with `invoices` |
 | **12** | `payments` | Actual payment receipts (cash, transfer, cheque) | N:1 with `customers`, 1:N with `payment_allocations` |
 | **13** | `payment_allocations`| Portioned allocations linking payments to jobs/invoices| N:1 with `payments`, `jobs`, `invoices` |
-| **14** | `cash_handovers` | Daily driver-to-manager cash reconciliation | N:1 with `profiles` (driver), N:1 with `profiles` (manager) |
-| **15** | `fuel_logs` | Diesel fill records with before/after photo proof | N:1 with `vehicles`, N:1 with `profiles` (driver) |
-| **16** | `expenses` | Operational expenses, repairs, tolls, fines | N:1 with `vehicles`, N:1 with `jobs`, N:1 with `profiles` |
-| **17** | `compensation_rules`| Configurable salary and load commission rules | 1:N with `crew_settlements` |
-| **18** | `crew_settlements` | Monthly payroll, trip bonuses, and deductions | N:1 with `profiles` (staff), N:1 with `compensation_rules` |
-| **19** | `audit_logs` | Immutable security and financial audit trail | N:1 with `profiles` (actor) |
+| **14** | `cash_handovers` | Daily driver-to-manager cash reconciliation | N:1 with `profiles` (driver & manager) |
+| **15** | `fuel_logs` | Diesel fill records with multi-angle photo proof | N:1 with `vehicles`, N:1 with `profiles` (driver) |
+| **16** | `expense_categories` | Configurable chart of expense accounts & tax tags | 1:N with `expenses` |
+| **17** | `expenses` | All operational & capital costs with supplier proof| N:1 with `expense_categories`, `vehicles`, `tax_year_configs` |
+| **18** | `tax_year_configs` | Sri Lankan tax year (1 Apr - 31 Mar) & tax rules | 1:N with `expenses`, `capital_allowance_schedules`, `tax_adjustments` |
+| **19** | `capital_assets` | Fixed asset register for bowsers & vacuum pumps | N:1 with `vehicles`, 1:N with `capital_allowance_schedules` |
+| **20** | `capital_allowance_schedules`| Annual statutory capital allowance depreciation | N:1 with `tax_year_configs`, `capital_assets` |
+| **21** | `tax_adjustments` | Statutory add-backs and tax reconciliations | N:1 with `tax_year_configs`, N:1 with `profiles` (accountant) |
+| **22** | `compensation_rules`| Configurable salary & per-load trip allowances | 1:N with `crew_settlements` |
+| **23** | `crew_settlements` | Monthly payroll, trip bonuses & deductions | N:1 with `profiles` (staff), N:1 with `compensation_rules` |
+| **24** | `audit_logs` | Immutable security and financial audit trail | N:1 with `profiles` (actor) |
