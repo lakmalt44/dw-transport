@@ -1,17 +1,17 @@
-# DW Transport Management System — Multi-Tenant SaaS Platform Master Database Design Review (Phase 2)
-## Enterprise Multi-Company Architecture, Tenant Isolation, Subscription Plans, Custom Financial Reporting & 57-Table Relational Schema
+# DW Transport Management System — Commercial Multi-Tenant SaaS Platform Master Database Design Review (Phase 2)
+## Enterprise Multi-Company Architecture, Tenant Isolation, Subscription Plans, Granular RBAC, Comprehensive Payroll, Employee Loans & Advances, Statutory EPF/ETF Compliance, VAT Accounting & 86-Table Relational Schema
 
 ---
 
 ## 1. Executive Summary & SaaS Business Model Architecture
 
 ### 1.1 Commercial Multi-Company SaaS Transformation
-The **DW Transport Management System** is architected not merely as a single-company utility, but as a **commercial, cloud-based, multi-company SaaS platform** designed to be licensed, subscribed to, and operated by independent gully-bowser (cesspool emptying and wastewater transport) service providers across Sri Lanka.
+The **DW Transport Management System** is architected not merely as a single-company utility, but as a **commercial, cloud-based, multi-company Software-as-a-Service (SaaS) platform** engineered specifically for the gully-bowser (cesspool emptying, wastewater extraction, and industrial sludge transport) logistics industry in Sri Lanka.
 
-- **DW Transport as Pilot Tenant**: **DW Transport** is established as the founding/first subscribing tenant (Tenant 1) of the platform.
-- **Independent Subscribing Companies**: External commercial competitors and regional operators (e.g. *ABC Gully Bowser Service*, *XYZ Environmental Services*, and future subscribing logistics companies) register, subscribe, pay monthly platform fees, and operate their businesses in 100% complete logical data isolation.
-- **Unified Codebase & Central Infrastructure**: The platform utilizes a single, centrally maintained software repository (monorepo) and a shared **Supabase PostgreSQL** cloud database. No separate codebases or fragmented database instances are created per company.
-- **Strict Multi-Tenant Isolation**: One tenant can **NEVER** view, search, edit, delete, export, or access another tenant's private business data, customer lists, fleet telemetry, pricing tariffs, bank accounts, or financial records.
+- **DW Transport as Pilot Tenant**: **DW Transport** is established as the founding/first subscribing tenant (**Tenant 1**) of the platform.
+- **Independent Subscribing Companies**: External commercial operators and regional competitors (e.g. *ABC Gully Bowser Service*, *XYZ Environmental Services*, and future regional licensees) register, subscribe, pay monthly platform fees, and operate their businesses in **100% complete logical data isolation**.
+- **Unified Codebase & Central Infrastructure**: The platform utilizes a single, centrally maintained software repository (npm workspaces monorepo) and a shared **Supabase PostgreSQL** cloud database engine. No separate codebases or fragmented database instances are created per company.
+- **Strict Multi-Tenant Isolation**: One tenant can **NEVER** view, search, edit, delete, export, or access another tenant's private business data, customer lists, fleet telemetry, pricing tariffs, bank accounts, employee salaries, loans, EPF/ETF returns, VAT records, or financial summaries.
 
 ---
 
@@ -34,8 +34,10 @@ flowchart TD
         TB3["Previous Pending Customer Debt Allocations"]
         TB4["Fleet Diesel, Maintenance & On-Road Expenses"]
         TB5["Company Operating Overheads (Rent, CEB, Water, Telecom)"]
-        TB6["Driver & Helper Crew Payroll Settlements"]
-        TB7["Statutory Tax Computations (Inland Revenue Act No. 24)"]
+        TB6["Staff Payroll, Employee Loans & Salary Advances"]
+        TB7["Statutory EPF (8%/12%) & ETF (3%) Remittances"]
+        TB8["Value Added Tax (Output VAT minus Eligible Input VAT)"]
+        TB9["Sole Proprietorship Tax Computations (IRA No. 24 of 2017)"]
     end
 
     SaaSPlatformFinances -.->|"STRICT BOUNDARY: Platform fees NEVER enter tenant P&L"| TenantBusinessFinances
@@ -47,497 +49,262 @@ flowchart TD
 
 ---
 
-### 1.3 Classification of the 57 Database Tables
+### 1.3 Architectural Classification of the 86 Database Tables
 
-The master schema comprises **57 tables** categorized into 4 architectural tiers:
+The master schema comprises **86 tables** categorized into 6 architectural tiers:
 
 ```mermaid
 graph TD
-    subgraph T1["Tier 1: Global Platform & SaaS Governance Tables (11 Tables)"]
-        G1["tenants
-subscription_plans
-subscription_plan_features
-tenant_subscriptions
-subscription_invoices
-subscription_payments
-subscription_lifecycle_logs
-platform_subscription_configs
-platform_announcements
-platform_audit_logs
-support_access_grants"]
+    subgraph T1["Tier 1: Global Platform & SaaS Governance (12 Tables)"]
+        G1["tenants\nsubscription_plans\nsubscription_plan_features\ntenant_subscriptions\nsubscription_invoices\nsubscription_payments\nsubscription_lifecycle_logs\nplatform_subscription_configs\nplatform_announcements\nplatform_audit_logs\nsupport_access_grants\npermission_definitions"]
     end
 
-    subgraph T2["Tier 2: Tenant-User Membership & Access Tables (1 Table)"]
-        M1["tenant_memberships"]
+    subgraph T2["Tier 2: Tenant-User Membership & Granular RBAC (5 Tables)"]
+        M1["tenant_memberships\ntenant_roles\nrole_permissions\nuser_permission_overrides\nuser_activity_logs"]
     end
 
-    subgraph T3["Tier 3: Core Operational & Financial Tenant Tables (43 Tables)"]
+    subgraph T3["Tier 3: Core Operational, Fleet & Commercial Finance (43 Tables)"]
         C1["business_profile, profiles, customers, vehicles, disposal_sites, stock_tanks, stock_adjustments, waste_movements, disposal_site_credits, service_zones, pricing_rules, transport_charge_rules, bookings, jobs, job_stages, invoices, invoice_items, other_business_incomes, payments, payment_allocations, cash_handovers, fuel_logs, expense_categories, expenses, company_expenses, expense_documents, business_loans, loan_repayments, proprietor_drawings, proprietor_other_incomes, tax_year_configs, capital_assets, capital_allowance_schedules, tax_adjustments, annual_tax_computations, tax_computation_line_items, accountant_reviews, compensation_rules, crew_settlements, staff_leave_requests, broadcast_messages, message_read_receipts, audit_logs"]
     end
 
-    subgraph T4["Tier 4: Custom Financial Report Generator Tables (2 Tables)"]
-        R1["custom_financial_reports
-custom_report_items"]
+    subgraph T4["Tier 4: Custom Financial Report Generator (2 Tables)"]
+        R1["custom_financial_reports\ncustom_report_items"]
+    end
+
+    subgraph T5["Tier 5: Enterprise Employee Registry, Payroll & Employee Finance (11 Tables)"]
+        E1["employees\nemployee_salary_profiles\nsalary_periods\npayroll_runs\npayroll_items\npayroll_deductions\nemployee_loans\nemployee_loan_schedules\nemployee_loan_repayments\nsalary_advances\nsalary_advance_repayments"]
+    end
+
+    subgraph T6["Tier 6: Statutory EPF, ETF & VAT Tax Compliance (13 Tables)"]
+        S1["statutory_contribution_rules\nemployee_epf_profiles\nemployee_etf_profiles\nepf_contribution_records\netf_contribution_records\nstatutory_payment_records\ntenant_tax_registrations\nvat_rate_rules\nvat_tax_categories\ninvoice_tax_lines\npurchase_tax_lines\nvat_periods\nvat_return_summaries\nvat_adjustments"]
     end
 
     T1 --> T2
     T2 --> T3
     T3 --> T4
+    T3 --> T5
+    T5 --> T6
 ```
 
-1. **Global Platform Tables (11 Tables)**: Managed exclusively by the Super Admin platform operator. Governs company registrations, subscription tiers, platform invoices, lifecycle transitions, announcements, and platform audit trails.
-2. **Tenant-User Membership Tables (1 Table)**: Maps authenticated user identities (`profiles`) to tenant companies (`tenants`) with assigned roles and permission scopes (`tenant_memberships`).
-3. **Tenant-Owned Business Tables (43 Tables)**: The complete suite of operational, fleet, logistics, pricing, customer, invoicing, expense, tax, and payroll tables. Every table carries a mandatory `tenant_id UUID NOT NULL REFERENCES tenants(id)`.
-4. **Custom Financial Report Generator Tables (2 Tables)**: Tenant-owned tables supporting non-contiguous manual transaction selection across dates and storing immutable report snapshots with exact terminology (`custom_financial_reports`, `custom_report_items`).
+1. **Global Platform & SaaS Governance (12 Tables)**: Managed exclusively by the Super Admin platform operator. Governs company registrations, subscription tiers, platform invoices, lifecycle transitions, announcements, support grants, and the global catalog of permission definitions.
+2. **Tenant-User Membership & Granular RBAC (5 Tables)**: Maps authenticated users to tenant organizations and enforces 15 granular action permissions across 35 business modules with user-specific overrides.
+3. **Core Operational, Fleet & Commercial Finance (43 Tables)**: The complete suite of original DW Transport operational, fleet, logistics, pricing, customer, invoicing, fleet expense, sole proprietorship tax, and crew turn payroll tables. Every table carries a mandatory `tenant_id UUID NOT NULL REFERENCES tenants(id)`.
+4. **Custom Financial Report Generator (2 Tables)**: Tenant-owned tables supporting non-contiguous manual transaction selection across dates and storing immutable report snapshots with exact terminology.
+5. **Enterprise Employee Registry, Payroll & Employee Finance (11 Tables)**: Manages all employee types (drivers, helpers, office staff, supervisors, accountants, branch managers), multi-frequency payroll (daily, weekly, monthly, per-turn, commission), employee loans, and salary advances.
+6. **Statutory EPF, ETF & VAT Tax Compliance (13 Tables)**: Manages effective-dated statutory rules for EPF (8%/12%), ETF (3% employer-only), monthly statutory registers, and comprehensive VAT accounting (18% standard, exclusive/inclusive, input tax recovery, and 15M/60M threshold monitoring).
 
 ---
 
 ## 2. Tenant Isolation, Database Security & Supabase RLS Architecture
 
 ### 2.1 Tenant Identity & Trusted Session Context
-- **Trusted JWT Claims**: Supabase Auth encodes the user's active tenant membership into the secure JWT token under `app_metadata.tenant_id`.
-- **Zero Client Trust**: The system **never trusts an arbitrary client-supplied tenant ID** sent via request bodies or HTTP query parameters. All database operations extract the active tenant ID server-side via the PostgreSQL helper function:
-  ```sql
-  CREATE OR REPLACE FUNCTION auth.current_tenant_id() RETURNS UUID AS $$
-    SELECT NULLIF(current_setting('request.jwt.claims', true)::jsonb -> 'app_metadata' ->> 'tenant_id', '')::UUID;
-  $$ LANGUAGE sql STABLE;
-  ```
-- **Tenant Context Enforcement**: Every query executed against tenant-owned tables is evaluated against `tenant_id = auth.current_tenant_id()`. If a user attempts to query or mutate a record belonging to another tenant, PostgreSQL returns 0 rows or denies the operation with an authorization exception.
-
----
+1. **Logical Multi-Tenancy**: All subscribing companies share a single, unified **Supabase PostgreSQL 15+** database. Physical database fragmentation is avoided in favor of strict, engine-level logical data partitioning via `tenant_id`.
+2. **Trusted Server-Side Context**: The tenant context is extracted exclusively from trusted, cryptographically signed Supabase Auth JWT claims:
+   ```sql
+   CREATE OR REPLACE FUNCTION auth.current_tenant_id()
+   RETURNS UUID AS $$
+     SELECT NULLIF(current_setting('request.jwt.claims', true)::jsonb ->> 'tenant_id', '')::UUID;
+   $$ LANGUAGE SQL STABLE SECURITY DEFINER;
+   ```
+3. **Client Parameter Rejection**: Under no circumstances does the backend rely on client-supplied URL parameters or request body IDs to determine tenancy.
 
 ### 2.2 Strict Database-Level RLS Enforcement Matrix
-Row Level Security (RLS) is enabled and enforced on **100% of tables**. No user role (other than audited platform Super Admins operating through explicit access grants) can bypass tenant filtering.
-
-```mermaid
-flowchart TD
-    API["Client Request (REST / GraphQL / PostgREST)"] --> AuthCheck["Supabase Auth Token Verification"]
-    AuthCheck --> ExtractJWT["Extract auth.uid() & auth.current_tenant_id()"]
-    
-    ExtractJWT --> RoleSwitch{User Role Scope}
-    
-    RoleSwitch -->|Tenant Admin| PolicyAdmin["Tenant Admin Policy:
-tenant_id = auth.current_tenant_id()
-Full CRUD across tenant data"]
-    RoleSwitch -->|Operations Manager| PolicyMgr["Manager Policy:
-tenant_id = auth.current_tenant_id()
-Ops CRUD, verify payments, cannot access proprietor taxes"]
-    RoleSwitch -->|Bowser Driver| PolicyDrv["Driver Policy:
-tenant_id = auth.current_tenant_id()
-AND (driver_id = auth.uid())
-Restricted to assigned dispatch & own collections"]
-    RoleSwitch -->|Super Admin| PolicySuper["Super Admin Policy:
-Global SaaS tables only.
-Tenant business tables locked unless active support_access_grant exists"]
-    
-    PolicyAdmin --> DB[(PostgreSQL Database Tables)]
-    PolicyMgr --> DB
-    PolicyDrv --> DB
-    PolicySuper --> DB
-```
-
----
+- Every single tenant-owned table enables PostgreSQL Row-Level Security: `ALTER TABLE table_name ENABLE ROW LEVEL SECURITY;`.
+- All `SELECT`, `INSERT`, `UPDATE`, and `DELETE` queries are evaluated against:
+  ```sql
+  WHERE tenant_id = auth.current_tenant_id()
+  ```
+- Cross-tenant data leakage is structurally impossible at the SQL query execution level.
 
 ### 2.3 Prevention of Insecure Direct Object References (IDOR) & Data Leakage
-1. **Composite Foreign Keys & Indices**: Every foreign key on tenant-owned child tables verifies that both the record ID and the `tenant_id` match the parent entity. Composite unique indexes on `(tenant_id, id)` prevent cross-tenant referencing.
-2. **Storage Separation**: Supabase Storage buckets organize files by tenant path prefixes: `tenant_assets/{tenant_id}/jobs/{job_id}/*` and `tenant_assets/{tenant_id}/expenses/{expense_id}/*`. Storage RLS policies ensure users can only generate signed download URLs for objects under their own `tenant_id`.
-3. **Background Job Isolation**: Background workers (e.g. automated reminder crons, invoice overdue flaggers, PDF generation tasks) run with tenant-scoped parameters. Workers iterate tenant by tenant, isolating memory state and database connections.
-
----
+- If an authorized user from *Company A* attempts to query or mutate a record belonging to *Company B* (e.g. `GET /api/employees/EMP-8889`), PostgreSQL evaluates `tenant_id = auth.current_tenant_id()` and returns an empty dataset or `404 Not Found`.
+- Direct database connection strings, Supabase Storage buckets, and Realtime WebSocket channels are strictly partitioned by `tenant_id`.
 
 ### 2.4 Tenant Data Ownership, Backup, Restore & Retention Policy
-1. **Data Ownership Guarantee**: Every subscribing company retains 100% legal ownership of its proprietary customer database, job histories, pricing matrices, and financial records. The SaaS platform operator acts strictly as a data processor.
-2. **Export on Demand**: Tenants have an unconditional right to export their complete business records at any time in standard formats (JSON, CSV, Excel `.xlsx`, and consolidated PDF statements), including during read-only subscription periods.
-3. **Automated Point-in-Time Recovery (PITR)**: Supabase PostgreSQL continuous WAL archiving provides 30-day point-in-time recovery. Daily logical backups are segregated and encrypted with tenant-specific metadata.
-4. **Data Retention & Account Termination**:
-   - Expired subscriptions enter `READ_ONLY` mode and are **never deleted automatically**.
-   - If a tenant formally requests account termination, a 90-day grace period is initiated.
-   - Permanent data deletion occurs only after explicit Super Admin dual-authorization and after the mandatory `platform_subscription_configs.data_retention_period_days` (minimum 365 days) has expired, complying with Sri Lankan commercial and tax audit record retention mandates.
+- **Absolute Tenant Ownership**: Each subscribing company owns its operational, employee, payroll, and tax records.
+- **Export Guarantee**: Tenants have the right to export their complete historical data in JSON, CSV, and PDF formats at any time.
+- **Data Preservation Guarantee**: When a tenant's subscription expires, data is **never deleted**. The account transitions to `READ_ONLY` mode and records are preserved for a **minimum of 365 days**.
 
 ---
 
 ## 3. Super Admin Platform Dashboard Architecture
 
 ### 3.1 23 Super Admin Platform Dashboard Capabilities
-The platform operator utilizes a dedicated, highly secure **Platform Administration Dashboard** (`apps/platform-admin`) completely isolated from tenant business portals.
-
-| # | Super Admin Capability | Functional Description |
-|---|---|---|
-| **1** | **View All Registered Companies** | Master directory of all tenant companies, legal entities, contact persons, and registration dates. |
-| **2** | **Register New Companies** | Administrative onboarding tool to manually register prospective logistics companies. |
-| **3** | **Approve / Reject Registrations** | Vetting portal for self-registered companies requiring document verification before platform access. |
-| **4** | **View Company Profile Information** | Inspect business registration numbers, depot addresses, contact phones, and assigned admin users. |
-| **5** | **View Subscription Plans** | Review the complete catalog of active and legacy tiers (Silver, Gold, Premium, Custom Enterprise). |
-| **6** | **Assign or Change Subscription Plans** | Upgrade, downgrade, or migrate a tenant's subscription tier with prorated billing adjustments. |
-| **7** | **View Subscription Start & Expiry Dates** | Live calendar and table view of all tenant billing cycles, due dates, and renewal milestones. |
-| **8** | **View Payment Status** | Real-time status indicators (Paid, Payment Due, In Grace Period, Read-Only, Suspended). |
-| **9** | **View Pending Subscription Payments** | Review incoming bank transfer slips, cheque deposits, and unverified renewal claims. |
-| **10**| **View Subscription Lifecycle States** | Filter tenants by state: Trial, Active, Payment Due, Grace Period, Read-Only, Suspended, Cancelled. |
-| **11**| **Activate / Suspend Subscriptions** | Administrative override switches to suspend non-compliant tenants or extend grace periods. |
-| **12**| **Platform-Wide Subscription Revenue** | Aggregate financial analytics showing gross platform revenues across all subscribing companies. |
-| **13**| **Monthly Recurring Revenue (MRR)** | Financial reporting tracking MRR, Annual Run Rate (ARR), churn rate, and expansion revenue. |
-| **14**| **New Registrations Tracking** | Analytics monitoring platform customer acquisition velocity and regional growth in Sri Lanka. |
-| **15**| **Subscription Renewals Journal** | Audit journal tracking successful monthly and annual subscription renewals. |
-| **16**| **Failed & Overdue Payments Monitor** | Alert feed highlighting tenants with overdue invoices, bounced cheques, or failed renewal transactions. |
-| **17**| **Configure Subscription Prices** | Dynamic management interface to update monthly and annual prices in LKR without code changes. |
-| **18**| **Configure Plan Features & Quotas** | Manage plan quotas (max vehicles, max drivers, max stock tanks) and feature flag entitlements. |
-| **19**| **Manage Trial Periods** | Configure standard trial durations (e.g. 14 days), extend trials, or waive trial requirements. |
-| **20**| **Send Platform Announcements** | Broadcast high-priority platform maintenance, holiday alerts, or system updates to all tenant admins. |
-| **21**| **Platform Support Tickets** | Review and manage technical support requests escalated by tenant administrators. |
-| **22**| **View Platform Audit Logs** | Immutable security log tracking all Super Admin operations, logins, rate changes, and plan updates. |
-| **23**| **Manage Platform Configuration** | Global settings: default grace period days, reminder intervals, data retention policies, tax settings. |
-
----
+Super Admin manages the platform via a dedicated administrative portal (`apps/platform-admin`):
+1. **Global Tenant Directory**: View all registered companies, trading names, and business registration numbers.
+2. **Company Registration**: Onboard new companies manually or via assisted registration.
+3. **Registration Approval**: Review and verify business registration documents (BRN, TIN).
+4. **Company Profile Telemetry**: Inspect depot addresses, fleet sizes, and active user counts.
+5. **Subscription Tier Catalog**: View active, archived, and draft subscription plans.
+6. **Plan Assignment**: Upgrade, downgrade, or migrate a tenant's subscription tier.
+7. **Lifecycle State Management**: Monitor subscription start dates, renewal dates, and expiry deadlines.
+8. **Billing Status Telemetry**: View paid, unpaid, overdue, and grace-period accounts.
+9. **Pending Payment Verification**: Audit bank deposit slips uploaded by tenants for manual subscription renewal.
+10. **Lifecycle Filtering**: Segment companies by active, trial, grace period, read-only, suspended, and cancelled states.
+11. **State Overrides**: Manually extend grace periods or suspend accounts according to approved platform policy.
+12. **Platform Revenue Analytics**: Track gross subscription revenue in LKR across all tiers.
+13. **Monthly Recurring Revenue (MRR)**: Monitor MRR expansion, contraction, and churn.
+14. **Registration Analytics**: Track weekly and monthly onboarding conversion rates.
+15. **Renewal Analytics**: Forecast upcoming renewals and track on-time payment ratios.
+16. **Delinquency Management**: View overdue subscription invoices and trigger automated reminder notices.
+17. **Dynamic Price Configuration**: Update starting prices for Silver, Gold, and Premium plans without code deployments.
+18. **Quota Management**: Adjust vehicle limits, active user quotas, and cloud storage allocations per tier.
+19. **Trial Period Controls**: Configure default free evaluation durations (e.g. 14 days).
+20. **Platform Announcements**: Broadcast system-wide maintenance notices and updates to tenant admins.
+21. **Support Ticket Oversight**: Review platform-level infrastructure and billing support tickets.
+22. **Platform Audit Trail**: Inspect tamper-proof logs of all Super Admin administrative actions.
+23. **Global Compliance Configuration**: Maintain platform-wide default tax and statutory contribution templates.
 
 ### 3.2 Audited Emergency Support Access Protocol (`support_access_grants`)
-Super Admins are **strictly barred from casually browsing tenant private business data** (customer names, invoice values, job charges, driver payroll). When technical troubleshooting is required:
-
-```mermaid
-sequenceDiagram
-    autonumber
-    actor SA as Super Admin
-    actor TA as Tenant Admin
-    participant DB as Supabase PostgreSQL (support_access_grants)
-    participant Log as platform_audit_logs
-
-    SA->>TA: Request emergency support access (ticket ID, technical reason)
-    TA->>DB: Approve support grant (max duration e.g. 2 hours)
-    DB->>Log: Record grant approval (timestamp, user, duration, reason)
-    SA->>DB: Access tenant workspace with temporary scoped JWT
-    DB->>DB: Enforce read-only constraint & auto-expiry at end of duration
-    SA->>DB: Perform diagnostic queries (every SQL read logged)
-    DB->>Log: Log every accessed table & record ID
-    Note over DB,SA: Timer expires -> Access grant revoked automatically
-```
-
-- **Mandatory Requirements**:
-  1. A formal support ticket reference must exist.
-  2. The Tenant Admin must grant authorization (or in emergency downtime, dual Super Admin authorization is logged).
-  3. The grant has an explicit expiration timestamp (default: 60 minutes, max: 4 hours).
-  4. Access is strictly read-only; mutations inside the tenant workspace are blocked.
-  5. Every accessed record and query is recorded in Table 2.56 `platform_audit_logs`.
+- **Zero Casual Data Access**: Super Admin is strictly blocked from browsing tenant customer records, job billings, staff payroll, or bank accounts.
+- **Audited Emergency Protocol**: If a tenant requests urgent diagnostic support:
+  1. Super Admin submits a formal request specifying a ticket reference and detailed technical reason.
+  2. The system generates a record in Table 2.57 `support_access_grants`.
+  3. The grant is time-limited to a **strict maximum of 2 hours** and can be revoked instantly by the Tenant Admin.
+  4. Every query executed during the support session is logged in Table 2.56 `platform_audit_logs`.
 
 ---
 
 ## 4. Company Registration & Onboarding Lifecycle
 
 ### 4.1 14-Step Onboarding Workflow
-
-```mermaid
-flowchart TD
-    S1["1. Visit SaaS Landing Portal"] --> S2["2. Submit Company Registration Form"]
-    S2 --> S3["3. Enter Legal Business & Depot Details"]
-    S3 --> S4["4. Select Subscription Plan (Silver / Gold / Premium)"]
-    S4 --> S5["5. Create Initial Tenant Admin Account"]
-    S5 --> S6["6. Verify Phone (SMS OTP) & Email"]
-    S6 --> S7["7. Complete Subscription Payment or Trial Activation"]
-    S7 --> S8["8. Automated Provisioning of Tenant Workspace"]
-    S8 --> S9["9. Configure Physical Depots / Branches"]
-    S9 --> S10["10. Register Gully Bowser Fleet Vehicles"]
-    S10 --> S11["11. Onboard Drivers & Helpers (Mobile Credentials)"]
-    S11 --> S12["12. Configure Service Logistics Zones & Yard Sites"]
-    S12 --> S13["13. Configure Tariff Rules & Transport Charge Matrix"]
-    S13 --> S14["14. Operational Readiness: Begin Taking Live Bookings"]
-```
-
----
+1. **Visit SaaS Portal**: Prospective operator visits the registration landing page.
+2. **Company Registration**: Submits legal company name, trading name, and business registration number.
+3. **Business Details**: Enters depot address, hotline, billing email, and operational district.
+4. **Plan Selection**: Selects Silver, Gold, or Premium subscription tier.
+5. **Initial Tenant Admin Account**: Creates the first Company Admin credentials (email, mobile, password).
+6. **Contact Verification**: Completes mobile SMS OTP and email verification.
+7. **Payment / Trial Activation**: Submits bank transfer slip or activates an authorized 14-day free trial.
+8. **Workspace Provisioning**: System provisions isolated tenant schema, default roles, and configuration templates.
+9. **Branch Configuration**: Sets up Head Office depot and any regional dispatch yards.
+10. **Vehicle Fleet Registry**: Registers gully bowsers, license plates, and non-hardcoded tank capacities.
+11. **Staff & Crew Onboarding**: Adds drivers, helpers, office staff, and supervisors.
+12. **Service Zones & Tariffs**: Configures local operational zones, base rates, and excess suction hose fees.
+13. **Disposal Sites & Stock Tanks**: Configures municipal plants, garden sites, and yard stock tanks.
+14. **Live Dispatch Ready**: Operator begins processing live customer bookings.
 
 ### 4.2 Comprehensive Company Profile Schema
-When a tenant company registers, its profile is captured in Table 2.1 `business_profile` linked to Table 2.46 `tenants`:
-- **Legal Identity**: Registered business name, trading name, Business Registration Number (BRN).
-- **Physical Locations**: Head office address, dispatch yard depot address, administrative district, province.
-- **Hotline & Communications**: Hotline phone, secondary phone, WhatsApp dispatch number, billing email.
-- **Branding Assets**: Company logo URL (high-res PNG/SVG) rendered on customer invoices, statements, and driver apps.
-- **Taxation & Statutory Identifiers**: Inland Revenue Taxpayer Identification Number (TIN), VAT registration status (formally initialized as **NOT REGISTERED** for new tenants).
-- **Banking Coordinates**: Bank name, branch code, account number, account holder name (printed on customer invoices for direct transfer remittances).
-- **Regional Settings**: Timezone (`Asia/Colombo`), Currency (`LKR`), Preferred UI language (`si` for Sinhala, `en` for English), Financial year cycle (01 April to 31 March compliant with Sri Lankan law).
-
----
+- `business_name`, `trading_name`, `entity_type` (sole proprietorship, partnership, private limited).
+- `business_registration_number`, `tin_number`.
+- `primary_phone`, `primary_email`, `registered_depot_address`, `logo_url`.
+- `preferred_language` (`si` for Sinhala, `en` for English).
+- `currency` (`LKR`), `timezone` (`Asia/Colombo`).
+- `vat_registration_status`, `epf_employer_number`, `etf_identification_number`.
 
 ### 4.3 Support for Diverse Company Sizes & Branch Architecture
-The platform accommodates gully bowser operators across the entire commercial spectrum:
-1. **Single-Truck Sole Proprietorships**: An owner-operator with 1 bowser truck and 1 helper uses the streamlined Silver plan. No branches required; base dispatch operates directly from the home yard.
-2. **Growing Regional Operators**: Mid-sized companies with 3 to 8 bowsers, holding stock tanks, and dedicated office managers utilize the Gold plan.
-3. **Multi-Branch Corporate Fleets**: Enterprise operations (e.g. DW Transport, large municipal contractors) with multiple depots (e.g. Nugegoda Central Depot, Ekala Industrial Yard, Katunayake Branch) utilize the Premium plan with multi-branch dispatch, bulk transfer movements, and prepaid disposal credit accounts.
+- **Single-Bowser Micro-Operators**: 1 vehicle, 2 crew members, 1 yard tank, flat per-turn payroll.
+- **Mid-Sized Fleets**: 3–5 bowsers, multiple drivers/helpers, office coordinator, municipal prepaid accounts.
+- **Multi-Branch Regional Enterprises**: 10+ bowsers across multiple provincial depots, dedicated accounting staff, comprehensive EPF/ETF statutory compliance, and full VAT accounting.
 
 ---
 
 ## 5. Subscription Plans, Pricing & Commercial Models
 
 ### 5.1 Three Starting Plans: Feature Matrix
-
-The platform launches with three core subscription plans designed for the Sri Lankan gully-bowser market. **All prices and limits are dynamically configurable by the Super Admin in the database (never hardcoded in application logic)**:
-
-| Feature / Quota Dimension | Silver Plan (Small Operator) | Gold Plan (Growing Business) | Premium Plan (Enterprise Fleet) |
+| Capability | Silver Tier (LKR 5,000 / mo) | Gold Tier (LKR 8,500 / mo) | Premium Tier (LKR 10,500 / mo) |
 |---|---|---|---|
-| **Proposed Monthly Price (LKR)** | **LKR 5,000 / month** | **LKR 8,500 / month** | **LKR 10,500 / month** |
-| **Target Fleet Size** | 1 to 2 Gully Bowsers | 3 to 6 Gully Bowsers | 7+ Bowsers (Unlimited) |
-| **Max Fleet Bowsers Allowed** | 2 Vehicles | 6 Vehicles | Unlimited (Configurable Quota) |
-| **Max Driver/Helper Accounts** | 4 Mobile Users | 12 Mobile Users | Unlimited |
-| **Physical Depot Branches** | 1 Main Yard | Up to 2 Branches | Unlimited Multi-Branch |
-| **Internal Stock Tanks** | Disabled (0 Tanks) | Up to 2 Holding Tanks | Unlimited Stock Tanks |
-| **Customer Directory & Bookings**| Full Access | Full Access | Full Access |
-| **Live Job Dispatch & Driver App**| Full Access (Accept/Reject, GPS)| Full Access | Full Access |
-| **Invoicing & Cash Collections** | Full Access | Full Access | Full Access |
-| **Multi-Job Payment Allocations** | Basic Single-Job Only | Full Multi-Job Allocations | Full Multi-Job Allocations |
-| **Previous Pending Cash Intake** | Included | Included | Included |
-| **Fuel & Mileage Tracking** | Basic Odometer Log | Full 4-Angle Photo Verification| Full 4-Angle Photo + Fuel Analytics |
-| **Driver Payroll Settlements** | Basic Per-Turn Only | Multi-Model (Turn, Comm, Allow) | Multi-Model + Frozen Rate Snapshots |
-| **Waste Movement Ledger** | Direct Disposal Only | Direct + Yard Stock Movements | Complete Multi-Leg Sludge Transfers |
-| **Prepaid Disposal Credits** | Disabled | Disabled | Full Automated Gate Credit Deductions |
-| **Sole Proprietor Tax Module** | Disabled | Standard Reports | Full Inland Revenue Act Working Papers |
-| **Custom Financial Report Generator**| Basic Date Filters | Full Multi-Date Itemized Selector| Full Multi-Date + Immutable Snapshots |
-| **Report Export Formats** | Standard PDF | Branded PDF + Excel (.xlsx) | Branded PDF, Excel, Native WhatsApp Share |
-| **AI Telephone Hotline Agent** | Optional Paid Add-on | Optional Paid Add-on | Priority Integration Ready |
-| **Customer Support SLA** | Standard Email (48h) | WhatsApp & Phone (12h) | Dedicated Account Manager (2h) |
-
----
+| **Target Operator** | Small / Single-Bowser Businesses | Growing Regional Fleets | Multi-Branch Enterprise Fleets |
+| **Fleet Vehicle Quota** | Up to 2 Bowsers | Up to 5 Bowsers | Up to 20 Bowsers |
+| **Active User Quota** | Up to 5 Users | Up to 15 Users | Up to 50 Users |
+| **Branch Depots** | 1 Branch | Up to 3 Branches | Up to 10 Branches |
+| **Cloud Document Storage**| 5 GB | 20 GB | 100 GB |
+| **Dispatch & Bookings** | Basic Dispatch & Invoicing | Advanced Schedule & Live Map | Multi-Branch Real-Time Dispatch |
+| **Stock Tank Management** | Basic Yard Tank Tracking | Multi-Tank & Dip-Tape Audits | Advanced Tank Movements & Decanting |
+| **Fuel & Expense Auditing**| Basic Fuel Log | 4-Angle Photo Verification | Automated Fuel Pilferage Analysis |
+| **Staff Payroll** | Basic Monthly / Turn Payroll | Turn Payroll (Activities A & B) | Enterprise Multi-Frequency Payroll |
+| **Employee Loans & Advances**| Manual Tracking | Full Loans & Advance Ledger | Automated Payroll Deductions |
+| **Statutory EPF & ETF** | Configurable Default | Automated EPF & ETF Registers | Full Statutory Filing Data & Warnings |
+| **VAT Accounting** | Not Registered / Basic | VAT Threshold Monitoring | Full Tax Invoices, Input VAT & Returns |
+| **Custom Financial Report**| Standard Operational P&L | Advanced Filtering | Manual Transaction Picker & Frozen JSON |
+| **Support SLA** | Community / Standard Web | Priority Email & Mobile | Dedicated SLA & Telephone Support |
 
 ### 5.2 Dynamic Super Admin Pricing & Quota Management (Non-Hardcoded)
-- **Database-Driven Rates**: All plan names, pricing tiers in LKR, vehicle limits, user limits, branch limits, and feature flags are stored in Table 2.48 `subscription_plans` and Table 2.49 `subscription_plan_features`.
-- **Effective Dating**: Pricing revisions support scheduled effective dates (`effective_from`, `effective_to`). Updating a plan's price for future subscribers **never retroactively modifies active recurring contracts** without an explicit migration workflow.
-- **Tenant-Specific Overrides**: The Super Admin can create custom enterprise plans or assign grandfathered rates to founding tenants like DW Transport.
-
----
+- **Zero Hardcoded Prices**: Starting prices (LKR 5,000, LKR 8,500, LKR 10,500) are stored in Table 2.48 `subscription_plans`.
+- **Dynamic Feature Entitlements**: Table 2.49 `subscription_plan_features` allows Super Admin to toggle module access per plan without modifying application code.
 
 ### 5.3 Commercial Models: Monthly SaaS, Annual SaaS & One-Time Licenses
-The platform accommodates three commercial engagement models:
-1. **Monthly Hosted SaaS Subscription**: The primary commercial model. Tenants pay monthly in advance (LKR 5,000, 8,500, or 10,500). Includes continuous cloud hosting, database maintenance, automatic updates, and technical support.
-2. **Annual Hosted SaaS Subscription**: Tenants pay 12 months in advance with a standard commercial incentive (e.g. 2 months free: 10x monthly fee). Locks in pricing and simplifies accounting.
-3. **One-Time Software License Option**: For municipal councils or enterprise logistics firms requiring a perpetual software license.
-   - **Crucial Distinction**: The software license grant is separate from ongoing operational costs.
-   - The contract explicitly defines ongoing cloud infrastructure hosting fees, Supabase database storage fees, Google Maps API usage, SMS gateway pass-through costs, and annual maintenance/support contracts (AMC). A one-time license **never guarantees unlimited free cloud infrastructure or lifetime engineering support**.
-4. **Optional Add-On Modules**: Modular subscriptions for high-consumption features:
-   - Extra Bowser Fleet Pack (+5 Vehicles: LKR 2,500/mo).
-   - Dedicated AI Telephone Voice Agent Channel (SIP integration + LLM minutes).
-   - Automated WhatsApp SMS Dispatch Notification Pack.
-
----
+1. **Monthly Hosted SaaS**: Recurring monthly subscription fee covering hosting, updates, and maintenance.
+2. **Annual Hosted SaaS**: Advance 12-month contract offering a configurable discount (e.g. 2 months free).
+3. **One-Time Software License**: Separately configurable perpetual license fee (`one_time_license_price_lkr`) with decoupled terms for cloud infrastructure and maintenance.
 
 ### 5.4 The 10-Stage Subscription Lifecycle State Machine
-
-```mermaid
-stateDiagram-v2
-    [*] --> TRIAL : Self-Registration / Free Trial
-    TRIAL --> PENDING_PAYMENT : Trial Expired (Invoice Issued)
-    TRIAL --> ACTIVE : Early Subscription Payment Verified
-    
-    PENDING_PAYMENT --> ACTIVE : Renewal Payment Verified by Super Admin
-    PENDING_PAYMENT --> GRACE_PERIOD : Due Date Passed Without Payment
-    
-    ACTIVE --> RENEWAL_DUE : 7 Days Prior to Period Expiration
-    RENEWAL_DUE --> ACTIVE : Renewal Verified Early
-    RENEWAL_DUE --> GRACE_PERIOD : Period Expired (Due Date Passed)
-    
-    GRACE_PERIOD --> ACTIVE_AFTER_VERIFIED_RENEWAL : Payment Verified During Grace
-    GRACE_PERIOD --> READ_ONLY : Grace Period Lapsed (Automatic Lockdown)
-    
-    READ_ONLY --> ACTIVE_AFTER_VERIFIED_RENEWAL : Overdue Payment Verified by Super Admin
-    READ_ONLY --> SUSPENDED : 60 Days Unpaid (Super Admin Action)
-    
-    SUSPENDED --> CANCELLED : 90 Days Unpaid (Formal Notice)
-    CANCELLED --> [*] : Permanent Data Purge (After 365 Days Retention)
-    
-    ACTIVE_AFTER_VERIFIED_RENEWAL --> ACTIVE : System State Restored
+```
+onboarding ➔ trial ➔ active ➔ renewal_due ➔ grace_period ➔ read_only ➔ suspended ➔ cancelled ➔ expired ➔ terminated
 ```
 
-1. **`TRIAL`**: 14-day evaluation period. Full access to Silver/Gold plan features. Quota capped.
-2. **`ACTIVE`**: Verified paid subscription. Unrestricted read/write access to all plan modules.
-3. **`RENEWAL_DUE`**: Triggered 7 days prior to billing cycle end. Pro-forma invoice issued in `subscription_invoices`. Automated notifications sent to Tenant Admin. Full access continues.
-4. **`PENDING_PAYMENT`**: Awaiting verification of bank transfer slip or cheque clearance.
-5. **`GRACE_PERIOD`**: Initiated immediately when the due date passes. Super Admin configurable duration (default: 7 days, configurable to 14 or 30 days). Warning banner displayed on Admin Web & Mobile. Operations continue uninhibited so customer waste jobs are not disrupted.
-6. **`READ_ONLY`**: Triggered automatically when the Grace Period expires without verified payment. Database blocks all `INSERT`, `UPDATE`, and `DELETE` operations. Driver mobile apps cannot submit field logs. Authorized tenant users can view historical records, download reports, export business data, and view renewal payment instructions.
-7. **`ACTIVE_AFTER_VERIFIED_RENEWAL`**: Intermediate state during atomic execution of `restore_tenant_subscription()`. Restores full write access, clears grace period flags, advances billing periods, and records full audit logs.
-8. **`SUSPENDED`**: Severe non-payment (60+ days overdue) or breach of platform terms. Tenant users are barred from logging in except the primary Tenant Admin who sees only a suspension notice and payment portal.
-9. **`CANCELLED`**: Formal termination requested by tenant or executed after 90 days of suspension.
-10. **`EXPIRED`**: Legacy or historical state for lapsed temporary/promotional contracts.
-
----
-
 ### 5.5 Approved Grace Period + Read-Only Policy Technical Execution
-- **Backend & Database Enforcement**: Rather than relying on frontend client UI flags, write protection is enforced directly in PostgreSQL via trigger function `check_tenant_write_permission()` and Supabase RLS across all 45 tenant business tables.
-- **Driver Mobile App Behavior**: Driver apps cannot submit suction records, stage completions, cash collections, or fuel entries. The app displays an informative notice and receives a standardized HTTP 403 Forbidden code: `SUBSCRIPTION_READ_ONLY`.
-- **Mobile Offline Queue Quarantine**: When a mobile device reconnects while the tenant is in `READ_ONLY` mode, queued offline sync requests are rejected and quarantined locally in a retry pool rather than written or bypassing subscription gates.
-- **AI Phone Booking Integration**: Inbound telephone calls to the AI Voice Agent receive a polite temporary downtime notice (`TENANT_IN_READ_ONLY`) and reject new booking intake.
-- **Preservation of Historical Data Visibility**: Authorized tenant users continue to view their own historical records according to normal role permissions (view jobs, customer directory, bowser fleet, invoices, payment history, expenses, salaries, reports).
-- **Report Downloads & Data Export Rights**: Tenant Admins retain full rights to download previously generated PDFs, view existing reports, and access data export functions (CSV, Excel `.xlsx`) to safeguard business continuity and proprietary records.
-- **Privacy Boundaries Uncompromised**: Read-only mode **never bypasses tenant isolation or driver privacy barriers** (drivers still cannot see company P&L, expenses, or debtor balances).
-- **Separation of Expiry vs. Termination**: Subscription expiry (temporary read-only state) is strictly segregated from formal account termination (governed by Super Admin policy under `platform_subscription_configs.data_retention_period_days = 365`). The approved **SAFE DELETE** policy is fully preserved.
+1. **Payment Due**: 7 days before subscription end date, renewal reminders are sent to the Tenant Admin.
+2. **Grace Period Activation**: If payment is not verified on the renewal date, the subscription transitions to `grace_period` (default: 7 days, configurable up to 14 days). The system remains fully operational.
+3. **Transition to READ_ONLY**: When the grace period expires without verified renewal:
+   - System updates `tenants.status = 'read_only'` and logs the transition in Table 2.53 `subscription_lifecycle_logs`.
+   - All `INSERT`, `UPDATE`, and `DELETE` operations on tenant business tables are rejected by RLS.
+   - Authorized users can continue to log in, search, view historical records, and export reports.
+   - Driver Mobile App is blocked from submitting new trips, fuel logs, or cash collections.
+   - Queued offline sync requests are rejected with a clear subscription renewal notice.
+4. **Renewal & Full Restoration**: Upon Super Admin verification of the renewal payment receipt, the subscription immediately restores to `active`, unblocking all write operations without data loss.
 
 ---
 
 ## 6. Custom Final Financial Report Generator & Full Itemized PDF
 
-Every subscribing company possesses its own completely isolated **Custom Final Financial Report Generator**. This engine allows the Tenant Admin to compile defensible, precision audit statements by manually selecting specific, non-contiguous transactions across multiple operating dates.
-
 ### 6.1 Multi-Date Non-Contiguous Transaction Selection Workflow
-In real-world Sri Lankan gully bowser operations, an administrator often needs to compile a financial statement for specific completed trips and cash reconciliations across different dates, while excluding disputed jobs or unverified expenses.
+- **Manual Transaction Picker**: Administrators can manually pick individual transactions across non-contiguous dates (e.g. Day 1: pick 2 of 5 jobs; Day 2: pick 4 of 5 jobs; Day 3: pick all 10 jobs = exactly 16 jobs).
+- **Independent Category Selection**: Independent multi-select filters for Bowser Jobs, Other Business Income, Fleet/Overhead Expenses, Staff Salaries, EPF/ETF Remittances, and VAT Adjustments.
+- **Selection State Persistence**: Selection counts and running LKR subtotals persist across pagination and category tabs during report composition.
 
-```mermaid
-flowchart TD
-    AdminUI["Admin Report Builder Interface (Web / Mobile)"]
-    
-    subgraph SelectionEngine["Independent Transaction Picker Across Dates"]
-        D1["Date 1: 5 Jobs Available ➔ Admin Checks 2 Jobs"]
-        D2["Date 2: 5 Jobs Available ➔ Admin Checks 4 Jobs"]
-        D3["Date 3: 10 Jobs Available ➔ Admin Checks All 10 Jobs"]
-        
-        I1["Income Tab: Independently Select 8 Verified Receipts"]
-        E1["Expense Tab: Independently Select 5 Approved Invoices"]
-        S1["Salary Tab: Independently Select 3 Driver Turn Settlements"]
-    end
-    
-    AdminUI --> D1
-    AdminUI --> D2
-    AdminUI --> D3
-    AdminUI --> I1
-    AdminUI --> E1
-    AdminUI --> S1
-    
-    D1 & D2 & D3 --> Aggregate["Total Exactly 16 Jobs Selected"]
-    I1 & E1 & S1 --> Aggregate
-    
-    Aggregate --> SaveSnapshot["Save Report Snapshot to Database
-(custom_financial_reports & custom_report_items)"]
-    SaveSnapshot --> RenderPDF["Generate Full Itemized Professional PDF
-(Zero use of the word 'Selected')"]
-```
+### 6.2 Full Itemized Report Structure
+A summary-only report is strictly rejected. The final export itemizes every single included transaction:
+1. **Job Details**: Date, Job #, Customer Name, Contact, Service Location, Bowser Registration, Driver/Helper Crew, Completed Turns, Sludge Volume (L), Base Charge, Surcharges, Discounts, Final Job Amount, Payment Method, Collected Cash, and Balance Due.
+2. **Income Details**: Date, Reference #, Category, Payer, Narration, Related Job #, Payment Method, and Amount.
+3. **Expense Details**: Date, Reference #, Category, Narration, Payee/Supplier, Vehicle, Payment Method, and Amount.
+4. **Salary Details**: Employee Name, Role, Settlement #, Pay Period, Calculation Method, Base Salary, Completed Turns, Allowances, Deductions, and Net Paid.
+5. **EPF Details**: Pay Period, Total Eligible Earnings, Employee Deduction (8%), Employer Contribution (12%), and Total EPF Remitted.
+6. **ETF Details**: Pay Period, Total Eligible Earnings, Employer Contribution (3%), and Remittance Reference.
+7. **VAT Details**: Tax Period, Total Taxable Supplies, Output VAT Collected, Eligible Input VAT Claimed, and Net VAT Payable/Refund.
 
----
-
-### 6.2 Selection Controls & Independent Category Selection
-1. **Selection Tools**:
-   - **Select All**: Check all items currently matching filters.
-   - **Deselect All**: Clear selections across all dates.
-   - **Select All Filtered Results**: Compound multi-filter criteria and check all matches.
-   - **Individual Checkboxes**: Precision toggle per transaction row.
-   - **Persistent Cross-Date State**: Selections are preserved in local application state while the admin navigates between calendar dates, search queries, and category tabs.
-   - **Real-Time Running Totals**: The interface displays a persistent floating counter: `Selected Jobs: 16 (LKR 245,000.00) | Selected Expenses: 5 (LKR 38,000.00) | Selected Salaries: 3 (LKR 22,000.00)`.
-2. **Independent Selection Categories**:
-   - **Income Selection**: Bowser job revenue, failed-job transport callout charges, other business income (commercial cleaning, equipment rental).
-   - **Expense Selection**: Driver on-road expenses, diesel fuel logs, vehicle mechanical repairs, municipal dumping gate fees, company operating overheads (rent, CEB electricity, water, telecom).
-   - **Salary Selection**: Driver and helper crew settlements. Displays employee name, salary period, calculation method, completed turns, base pay, allowances, deductions, and net payable amount.
-
----
-
-### 6.3 Strict Business Terminology Invariant (Zero "Selected" in Final PDF)
-
+### 6.3 Final Report Terminology Strict Enforcement (ZERO "Selected")
 > [!IMPORTANT]
-> **Strict Legal & Commercial Terminology Mandate**:
-> The word **"Selected"** is permitted **ONLY inside the internal Admin report preparation screen**.
+> **Strict Prohibition of the Word "Selected"**:
+> The word "Selected" is strictly prohibited in final PDF, Excel, and saved report outputs. It is permitted only inside the internal Admin report composition interface.
 > 
-> Under no circumstances does the word "Selected" appear anywhere on the generated customer/corporate PDF, Excel export, or saved financial statement.
-> 
-> The final report must look like a formal, authoritative corporate financial statement.
+> The final PDF must strictly use these exact professional labels:
+> - **Total Income**
+> - **Total Expenses**
+> - **Total Salaries**
+> - **Employer EPF Contributions**
+> - **Employer ETF Contributions**
+> - **VAT Payable / Credit Position**
+> - **Net Profit / Net Balance**
+> - **Job Details**, **Income Details**, **Expense Details**, **Salary Details**, **EPF Details**, **ETF Details**, **VAT Details**
 
-#### Required Exact Labels in Final Report:
-| Internal Report Builder Label (Admin UI Only) | Exact Label Required on Final Exported PDF / Excel / Saved Report |
-|---|---|
-| `Selected Jobs` | **Job Details** |
-| `Selected Income` | **Income Details** |
-| `Selected Expenses` | **Expense Details** |
-| `Selected Salaries` | **Salary Details** |
-| `Total Selected Income` | **Total Income** |
-| `Total Selected Expenses` | **Total Expenses** |
-| `Total Selected Salaries` | **Total Salaries** |
-| `Net Selected Balance` | **Net Profit / Net Balance** |
+### 6.4 Comprehensive Anti-Double-Counting Calculation Rules
+1. Only explicitly checked transaction IDs contribute to the report totals.
+2. Customer invoices and their payment receipts are never counted simultaneously.
+3. Earned revenue is strictly separated from collected cash.
+4. Historical debt collections from previous jobs are recorded as debt recovery, never as new operating revenue.
+5. Reversed, cancelled, or voided transactions are excluded by default.
+6. Internal stock transfers (Bowser ➔ Yard Tank) never generate business revenue or expense.
+7. Staff salaries are displayed in a dedicated section and subtracted exactly once.
+8. **Employee EPF Deduction (8%) is NOT an additional employer expense**—it is a deduction from gross salary.
+9. **Employer EPF (12%) and Employer ETF (3%) are employer costs** and are reported separately.
+10. **VAT collected from customers is NOT ordinary turnover**—it represents a statutory tax liability.
+11. **Eligible Input VAT is recovered against Output VAT** and is not treated as a standard operating expense.
+12. Accounting profit is clearly distinguished from available cash flow.
 
----
-
-### 6.4 12 Core Calculation Accuracy Rules (Zero Double-Counting)
-
-1. **Explicit Whitelist Inclusion**: Only records whose unique IDs are explicitly linked in Table 2.23 `custom_report_items` contribute to financial totals. Unchecked transactions are strictly excluded.
-2. **No Automatic Backfill**: Unselected jobs occurring on dates within the reporting range are **never automatically added**.
-3. **Invoicing vs. Payment Separation**: An invoice and its corresponding payment receipt are never added together in the same income column to prevent doubling gross revenue.
-4. **Accrual Turnover vs. Cash Flow**: The report clearly indicates whether turnover represents Billed Invoices (accrual) or Collected Cash.
-5. **Historical Debt Collections Isolated**: Cash collected today for past jobs is reported under debt recovery allocations and **never counted as today's operating turnover**.
-6. **Expense Uniqueness**: An expense recorded in `expenses` or `company_expenses` is counted once; sub-document items are never aggregated a second time.
-7. **Transaction Reference Integrity**: Every line item displays its permanent unique sequence number (`JOB-...`, `INV-...`, `REC-...`, `EXP-...`, `PAY-...`).
-8. **Exclusion of Reversed/Cancelled Records**: Cancelled jobs, reversed payments, and voided invoices are excluded by default. If included for audit transparency, their values are factored as LKR 0.00 with an explicit status stamp.
-9. **Stock Transfers Generate Zero Financials**: Sludge movements between bowsers and yard stock tanks have zero financial value and are barred from income or expense totals.
-10. **Salaries Displayed in Dedicated Column**: Driver/helper payroll is displayed in its own dedicated section and summary card.
-11. **No Double Deduction of Salaries**: Crew settlements are deducted exactly once in the final formula.
-12. **Defensible Calculation Formula**:
-    $$\text{Net Profit / Net Balance} = \text{Total Income} - \text{Total Expenses (Excluding Salaries)} - \text{Total Salaries}$$
-
----
-
-### 6.5 Full Itemized Final Report Layout & Fields
-
-A summary-only report is strictly rejected. The exported PDF must display the **complete itemized particulars of every single included transaction**:
-
-#### 1. Executive Summary Cards (Top of Report)
-- **Total Income**: LKR `XXX,XXX.XX`
-- **Total Expenses**: LKR `XXX,XXX.XX`
-- **Total Salaries**: LKR `XXX,XXX.XX`
-- **Net Profit / Net Balance**: LKR `XXX,XXX.XX`
-
-#### 2. Section: Job Details (Grouped by Actual Service Date)
-*Table repeating header on every page:*
-- Service Date & Time
-- Job Number
-- Customer / Corporate Name & Contact
-- Service Address / GPS Location
-- Assigned Vehicle Registration & Driver / Helper Names
-- Number of Customer Turns Completed
-- Actual Waste Quantity (Litres Pumped)
-- Service Classification (Residential Septic, Industrial Sludge, Commercial Grease)
-- Base Tariff Charge (LKR)
-- Additional Surcharges (Distance, Extra Hose, Emergency) (LKR)
-- Manager Authorized Discounts (LKR)
-- Final Job Amount (LKR)
-- Payment Status & Remittance Method (Cash, Bank Transfer, Cheque, Credit)
-- Actual Amount Collected (LKR)
-- Outstanding Balance Due (LKR)
-- Trip Status & Driver Notes
-
-#### 3. Section: Income Details (Individual Itemized Journal)
-- Transaction Date
-- Income Sequence Reference (`INC-...` or `REC-...`)
-- Revenue Category (Gully Bowser Service, Callout Fee, Commercial Cleaning, Equipment Rental)
-- Customer / Remitting Client Name
-- Description & Scope of Service Rendered
-- Related Job Number (if applicable)
-- Payment Method & Transaction Reference / Cheque Number
-- Received Amount in LKR
-- Payment Clearance Status
-
-#### 4. Section: Expense Details (Individual Itemized Journal)
-- Incurred Date
-- Expense Sequence Reference (`EXP-...` or `CO-EXP-...`)
-- Category (Fuel Diesel, Vehicle Mechanical Repair, Dump Gate Fee, Office Rent, CEB Electricity)
-- Description & Justification
-- Supplier / Workshop / Payee Name & Supplier TIN
-- Vehicle Registration or Staff Profile (where applicable)
-- Payment Method & Reference
-- Incurred Amount in LKR
-- Manager Approval Status & Tax Deductibility Tag
-
-#### 5. Section: Salary Details (Individual Itemized Payroll Journal)
-- Staff Member Name & Role (Driver / Helper)
-- Payroll Settlement Number (`PAY-...`)
-- Covered Payroll Cycle Dates
-- Applied Compensation Model (Per-Turn, Commission, Base+Turn)
-- Activity Breakdown: Customer Turns count (Activity A) & Stock Transfer Turns count (Activity B)
-- Applicable Rate Snapshot (LKR 1,000 / LKR 500)
-- Monthly Base Salary (LKR)
-- Trip Allowances & Incentive Bonuses (LKR)
-- Authorized Deductions & Cash Advances (LKR)
-- Net Payable Payout Amount (LKR)
-- Payout Settlement Status & Payment Method
-
----
+### 6.5 Multi-Platform Export & Sharing Engine
+- **Admin Web**: In-browser printable layout with repeated table headers, page numbers, and direct PDF/CSV/Excel download.
+- **Admin Mobile**: Mobile preview, native OS share sheet, and direct **WhatsApp PDF sharing**.
 
 ### 6.6 Saved Report Snapshots & Immutable JSON State
-- **Audit Defensibility**: When an administrator saves a custom report, the system creates a master record in Table 2.22 `custom_financial_reports` and links each transaction in Table 2.23 `custom_report_items`.
-- **Immutable JSON Freeze**: An exact, unalterable snapshot of all computed line items and totals is frozen into `custom_financial_reports.frozen_report_data (JSONB)`.
-- **Historical Preservation**: If underlying job amounts, fuel costs, or customer details are subsequently modified in the operational database, **the saved historical report remains 100% frozen and unchanged**, ensuring absolute fidelity for tax audits and certified accountant sign-offs.
+- When an administrator saves a report, a master record is created in Table 2.22 `custom_financial_reports` and item links are recorded in Table 2.23 `custom_report_items`.
+- An exact, unalterable snapshot of all computed line items and totals is frozen into `custom_financial_reports.frozen_report_data (JSONB)`.
+- **Historical Immutability**: If underlying jobs, fuel costs, or customer details are modified later, the historical report remains **100% frozen and unaltered** for tax and accounting audits.
 
 ---
 
 ---
 
-## 7. Complete 57-Table Relational Database Schema Specification
+## 7. Complete 86-Table Relational Database Schema Specification
 
 The master database schema is organized into 12 cohesive operational, logistics, financial, and multi-tenant SaaS governance modules:
 
@@ -2005,6 +1772,719 @@ erDiagram
 
 ---
 
+### Module 13: Tenant User Management, Granular RBAC & Access Overrides
+
+#### 2.58 Table: `permission_definitions` (Global Platform Permission Catalog)
+- **Purpose**: System-wide master catalog defining all 35 securable business modules and 15 granular action primitives across the platform.
+- **Ownership Scope**: **Global Platform Reference Table**.
+
+| Column Name | PostgreSQL Type | Constraints | Default | Description |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | `gen_random_uuid()` | Permission definition UUID |
+| `module_key` | `VARCHAR(50)` | NOT NULL | None | Module identifier (e.g. `jobs`, `company_expenses`, `vat`) |
+| `module_name` | `VARCHAR(100)` | NOT NULL | None | User-friendly module title |
+| `action_key` | `VARCHAR(30)` | NOT NULL | None | Action primitive (`view`, `create`, `edit`, `delete`, `approve`, `reverse`, `export`, etc.) |
+| `action_name` | `VARCHAR(50)` | NOT NULL | None | Action display label |
+| `description` | `TEXT` | NOT NULL | None | Granular security explanation |
+| `is_high_risk` | `BOOLEAN` | NOT NULL | `FALSE` | High-risk action flag (e.g. payment reversal, permission grant) |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
+
+- **Integrity Constraint**: `UNIQUE (module_key, action_key)`
+
+---
+
+#### 2.59 Table: `tenant_roles` (Tenant Configurable Roles & Templates)
+- **Purpose**: Role repository per tenant, supporting safe system defaults (`tenant_owner`, `admin`, `office_manager`, `accountant`, `supervisor`, `driver`, `helper`) and unlimited custom tenant roles.
+- **Ownership Scope**: **Tenant-Owned**.
+
+| Column Name | PostgreSQL Type | Constraints | Default | Description |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | `gen_random_uuid()` | Role UUID |
+| `tenant_id` | `UUID` | NOT NULL, FK -> `tenants(id)` ON DELETE RESTRICT | None | Owning tenant organization |
+| `role_code` | `VARCHAR(50)` | NOT NULL | None | Unique role slug (e.g. `office_assistant`, `custom_dispatcher`) |
+| `role_name` | `VARCHAR(100)` | NOT NULL | None | Human readable role title |
+| `role_type` | `VARCHAR(30)` | NOT NULL, CHECK (`role_type IN ('system_default', 'custom')`) | `'custom'` | Template origin |
+| `description` | `TEXT` | NULL | None | Role responsibilities narration |
+| `is_active` | `BOOLEAN` | NOT NULL | `TRUE` | Active flag |
+| `created_by_id` | `UUID` | NULL, FK -> `profiles(id)` ON DELETE SET NULL | None | Admin who created role |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Creation timestamp |
+| `updated_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Update timestamp |
+
+- **Integrity Constraint**: `UNIQUE (tenant_id, role_code)`
+
+---
+
+#### 2.60 Table: `role_permissions` (Granular Role-to-Action Mapping)
+- **Purpose**: Relational bridge mapping tenant roles to specific module and action permissions.
+- **Ownership Scope**: **Tenant-Owned**.
+
+| Column Name | PostgreSQL Type | Constraints | Default | Description |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | `gen_random_uuid()` | Mapping UUID |
+| `tenant_id` | `UUID` | NOT NULL, FK -> `tenants(id)` ON DELETE RESTRICT | None | Owning tenant organization |
+| `role_id` | `UUID` | NOT NULL, FK -> `tenant_roles(id)` ON DELETE CASCADE | None | Linked role |
+| `module_key` | `VARCHAR(50)` | NOT NULL | None | Target business module |
+| `action_key` | `VARCHAR(30)` | NOT NULL | None | Granted action primitive |
+| `is_allowed` | `BOOLEAN` | NOT NULL | `TRUE` | Permission grant state |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Record timestamp |
+
+- **Integrity Constraint**: `UNIQUE (role_id, module_key, action_key)`
+
+---
+
+#### 2.61 Table: `user_permission_overrides` (User-Specific Granular Exceptions)
+- **Purpose**: User-specific permission adjustments enabling tenant administrators to grant or deny individual action permissions without creating redundant custom roles.
+- **Ownership Scope**: **Tenant-Owned**.
+
+| Column Name | PostgreSQL Type | Constraints | Default | Description |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | `gen_random_uuid()` | Override UUID |
+| `tenant_id` | `UUID` | NOT NULL, FK -> `tenants(id)` ON DELETE RESTRICT | None | Owning tenant organization |
+| `user_id` | `UUID` | NOT NULL, FK -> `profiles(id)` ON DELETE CASCADE | None | Target user receiving override |
+| `module_key` | `VARCHAR(50)` | NOT NULL | None | Target business module |
+| `action_key` | `VARCHAR(30)` | NOT NULL | None | Specific action primitive |
+| `override_type` | `VARCHAR(10)` | NOT NULL, CHECK (`override_type IN ('grant', 'deny')`) | `'grant'` | Explicit grant or deny |
+| `reason` | `TEXT` | NOT NULL | None | Mandatory business justification |
+| `granted_by_id` | `UUID` | NOT NULL, FK -> `profiles(id)` ON DELETE RESTRICT | None | Authorizing administrator |
+| `granted_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
+| `expires_at` | `TIMESTAMPTZ` | NULL | None | Optional temporary override expiry |
+
+- **Integrity Constraint**: `UNIQUE (user_id, module_key, action_key)`
+
+---
+
+#### 2.62 Table: `user_activity_logs` (User Activity, Login & Permission Audit)
+- **Purpose**: Immutable audit log recording all user login sessions, password recovery events, role assignments, and permission changes.
+- **Ownership Scope**: **Tenant-Owned**.
+
+| Column Name | PostgreSQL Type | Constraints | Default | Description |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | `gen_random_uuid()` | Activity log UUID |
+| `tenant_id` | `UUID` | NOT NULL, FK -> `tenants(id)` ON DELETE RESTRICT | None | Owning tenant organization |
+| `user_id` | `UUID` | NOT NULL, FK -> `profiles(id)` ON DELETE RESTRICT | None | Acting user UUID |
+| `activity_type` | `VARCHAR(50)` | NOT NULL, CHECK (`activity_type IN ('login', 'logout', 'password_reset_initiated', 'role_assigned', 'permission_overridden', 'high_risk_action', 'export_executed', 'failed_unauthorized_attempt')`) | None | Type of security event |
+| `target_entity_type`| `VARCHAR(50)` | NULL | None | Affected entity type (e.g. `user`, `role`) |
+| `target_entity_id` | `UUID` | NULL | None | Affected entity UUID |
+| `details_json` | `JSONB` | NULL | None | Supplementary event payload |
+| `ip_address` | `VARCHAR(45)` | NULL | None | Client IP address |
+| `user_agent` | `TEXT` | NULL | None | Client browser / device agent |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Immutable timestamp |
+
+- **Security Constraint**: **Append-Only**. `UPDATE` and `DELETE` are strictly disabled.
+
+---
+
+### Module 14: Employee Registry & Employment Profiles
+
+#### 2.63 Table: `employees` (Master Employee Record)
+- **Purpose**: Decoupled HR employment entity supporting every employee type (drivers, helpers, office staff, supervisors, accountants). Employees can exist without mobile login credentials.
+- **Ownership Scope**: **Tenant-Owned**.
+
+| Column Name | PostgreSQL Type | Constraints | Default | Description |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | `gen_random_uuid()` | Employee record UUID |
+| `tenant_id` | `UUID` | NOT NULL, FK -> `tenants(id)` ON DELETE RESTRICT | None | Owning tenant organization |
+| `employee_number` | `VARCHAR(50)` | NOT NULL | None | Unique employee identifier (`EMP-001`) |
+| `user_id` | `UUID` | NULL, FK -> `profiles(id)` ON DELETE SET NULL | None | Optional linked login account |
+| `full_name` | `VARCHAR(150)` | NOT NULL | None | Full legal employee name |
+| `calling_name` | `VARCHAR(100)` | NOT NULL | None | Common workplace name |
+| `employee_type` | `VARCHAR(30)` | NOT NULL, CHECK (`employee_type IN ('driver', 'helper', 'office_assistant', 'office_staff', 'supervisor', 'accountant', 'branch_manager', 'other')`) | `'driver'` | Employment classification |
+| `nic_number` | `VARCHAR(20)` | NOT NULL | None | Sri Lankan National Identity Card number |
+| `contact_phone` | `VARCHAR(20)` | NOT NULL | None | Personal contact phone |
+| `emergency_contact_phone`| `VARCHAR(20)` | NULL | None | Next of kin phone |
+| `residential_address`| `TEXT` | NULL | None | Physical home address |
+| `branch_id` | `UUID` | NULL | None | Assigned company branch depot |
+| `assigned_vehicle_id`| `UUID` | NULL, FK -> `vehicles(id)` ON DELETE SET NULL | None | Default bowser vehicle (if driver) |
+| `employment_start_date`| `DATE` | NOT NULL | `CURRENT_DATE` | Date joined company |
+| `employment_end_date`| `DATE` | NULL | None | Date departed (if resigned/terminated) |
+| `employment_status` | `VARCHAR(20)` | NOT NULL, CHECK (`employment_status IN ('active', 'probation', 'suspended', 'terminated', 'resigned')`) | `'active'` | Employment state |
+| `notes` | `TEXT` | NULL | None | General employment remarks |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
+| `updated_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Update timestamp |
+
+- **Integrity Constraint**: `UNIQUE (tenant_id, employee_number)`
+
+---
+
+#### 2.64 Table: `employee_salary_profiles` (Salary Frequency & Calculation Engine)
+- **Purpose**: Defines independent salary payment frequency (daily, weekly, monthly, custom) and salary calculation method (daily rate, weekly, monthly fixed, per-turn, commission, base+commission).
+- **Ownership Scope**: **Tenant-Owned**.
+
+| Column Name | PostgreSQL Type | Constraints | Default | Description |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | `gen_random_uuid()` | Salary profile UUID |
+| `tenant_id` | `UUID` | NOT NULL, FK -> `tenants(id)` ON DELETE RESTRICT | None | Owning tenant organization |
+| `employee_id` | `UUID` | NOT NULL, FK -> `employees(id)` ON DELETE RESTRICT | None | Target employee |
+| `salary_payment_frequency`| `VARCHAR(20)` | NOT NULL, CHECK (`salary_payment_frequency IN ('daily', 'weekly', 'monthly', 'custom')`) | `'monthly'` | Payment cadence |
+| `salary_calculation_method`| `VARCHAR(30)` | NOT NULL, CHECK (`salary_calculation_method IN ('daily_rate', 'weekly_rate', 'monthly_fixed', 'per_turn', 'per_job', 'commission_only', 'base_plus_commission', 'base_plus_allowances', 'vehicle_capacity_based', 'custom_combination')`) | `'monthly_fixed'` | Remuneration algorithm |
+| `base_rate_lkr` | `NUMERIC(10, 2)` | NOT NULL | `0.00` | Fixed base salary in LKR |
+| `daily_rate_lkr` | `NUMERIC(8, 2)` | NOT NULL | `0.00` | Rate per working day |
+| `commission_rate_pct`| `NUMERIC(5, 2)` | NOT NULL | `0.00` | Percentage commission |
+| `customer_turn_rate_lkr`| `NUMERIC(8, 2)`| NOT NULL | `1000.00` | Activity A: Customer turn rate (LKR 1,000) |
+| `stock_transfer_turn_rate_lkr`| `NUMERIC(8, 2)`| NOT NULL | `500.00` | Activity B: Stock transfer turn rate (LKR 500) |
+| `payment_method` | `VARCHAR(20)` | NOT NULL, CHECK (`payment_method IN ('cash', 'bank_transfer', 'cheque')`) | `'cash'` | Disbursal channel |
+| `bank_name` | `VARCHAR(100)` | NULL | None | Disbursal bank |
+| `bank_branch` | `VARCHAR(100)` | NULL | None | Bank branch |
+| `bank_account_number`| `VARCHAR(50)` | NULL | None | Bank account number |
+| `bank_account_holder_name`| `VARCHAR(150)`| NULL | None | Account name |
+| `effective_from_date`| `DATE` | NOT NULL | `CURRENT_DATE` | Profile effective start |
+| `effective_to_date` | `DATE` | NULL | None | Profile expiry date |
+| `is_active` | `BOOLEAN` | NOT NULL | `TRUE` | Active flag |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
+
+- **Integrity Constraint**: `UNIQUE (tenant_id, employee_id, effective_from_date)`
+
+---
+
+### Module 15: Enterprise Multi-Frequency Payroll Engine
+
+#### 2.65 Table: `salary_periods` (Payroll Schedule & Cut-Off Ledger)
+- **Purpose**: Defines payroll periods for daily, weekly (with week-ending day), monthly, and custom schedules with distinct cut-off and payment due dates.
+- **Ownership Scope**: **Tenant-Owned**.
+
+| Column Name | PostgreSQL Type | Constraints | Default | Description |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | `gen_random_uuid()` | Period UUID |
+| `tenant_id` | `UUID` | NOT NULL, FK -> `tenants(id)` ON DELETE RESTRICT | None | Owning tenant organization |
+| `period_code` | `VARCHAR(50)` | NOT NULL | None | Period code (e.g. `M-2026-05`, `W-2026-WK21`) |
+| `frequency` | `VARCHAR(20)` | NOT NULL, CHECK (`frequency IN ('daily', 'weekly', 'monthly', 'custom')`) | `'monthly'` | Frequency type |
+| `start_date` | `DATE` | NOT NULL | None | Cycle start date |
+| `end_date` | `DATE` | NOT NULL | None | Cycle end date |
+| `cut_off_date` | `DATE` | NOT NULL | None | Transaction inclusion cut-off |
+| `payment_due_date` | `DATE` | NOT NULL | None | Payout disbursement date |
+| `week_ending_day` | `VARCHAR(10)` | NULL, CHECK (`week_ending_day IN ('Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday')`) | None | Week-ending day for weekly payroll |
+| `is_closed` | `BOOLEAN` | NOT NULL | `FALSE` | Closed / locked flag |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
+
+- **Integrity Constraint**: `UNIQUE (tenant_id, period_code)`
+
+---
+
+#### 2.66 Table: `payroll_runs` (Batch Payroll Run Headers)
+- **Purpose**: Header record for a finalized batch payroll execution computing total gross earnings, allowances, statutory deductions, net payable, and total employer cost.
+- **Ownership Scope**: **Tenant-Owned**.
+
+| Column Name | PostgreSQL Type | Constraints | Default | Description |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | `gen_random_uuid()` | Payroll run UUID |
+| `tenant_id` | `UUID` | NOT NULL, FK -> `tenants(id)` ON DELETE RESTRICT | None | Owning tenant organization |
+| `run_number` | `VARCHAR(50)` | NOT NULL | None | Reference code (`PR-2026-05-001`) |
+| `salary_period_id` | `UUID` | NOT NULL, FK -> `salary_periods(id)` ON DELETE RESTRICT | None | Linked salary period |
+| `run_type` | `VARCHAR(20)` | NOT NULL, CHECK (`run_type IN ('daily', 'weekly', 'monthly', 'ad_hoc')`) | `'monthly'` | Run schedule |
+| `total_gross_salary_lkr`| `NUMERIC(14, 2)`| NOT NULL | `0.00` | Sum of gross salaries |
+| `total_allowances_lkr` | `NUMERIC(12, 2)`| NOT NULL | `0.00` | Sum of approved allowances |
+| `total_overtime_lkr` | `NUMERIC(12, 2)`| NOT NULL | `0.00` | Sum of overtime pay |
+| `total_employee_epf_deductions_lkr`| `NUMERIC(12, 2)`| NOT NULL | `0.00` | Sum of employee 8% EPF deductions |
+| `total_employer_epf_contributions_lkr`| `NUMERIC(12, 2)`| NOT NULL | `0.00` | Sum of employer 12% EPF cost |
+| `total_employer_etf_contributions_lkr`| `NUMERIC(12, 2)`| NOT NULL | `0.00` | Sum of employer 3% ETF cost |
+| `total_loan_deductions_lkr`| `NUMERIC(12, 2)`| NOT NULL | `0.00` | Sum of employee loan deductions |
+| `total_advance_deductions_lkr`| `NUMERIC(12, 2)`| NOT NULL | `0.00` | Sum of salary advance recoveries |
+| `total_other_deductions_lkr`| `NUMERIC(12, 2)`| NOT NULL | `0.00` | Sum of other authorized deductions |
+| `total_net_salary_payable_lkr`| `NUMERIC(14, 2)`| NOT NULL | `0.00` | Final net payout to employees |
+| `total_employer_payroll_cost_lkr`| `NUMERIC(14, 2)`| NOT NULL | `0.00` | Gross + Employer EPF (12%) + ETF (3%) |
+| `status` | `VARCHAR(20)` | NOT NULL, CHECK (`status IN ('draft', 'under_review', 'approved', 'paid', 'cancelled')`) | `'draft'` | Lifecycle state |
+| `approved_by_id` | `UUID` | NULL, FK -> `profiles(id)` ON DELETE SET NULL | None | Authorizing admin |
+| `approved_at` | `TIMESTAMPTZ` | NULL | None | Approval timestamp |
+| `paid_at` | `TIMESTAMPTZ` | NULL | None | Disbursal timestamp |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
+
+- **Integrity Constraint**: `UNIQUE (tenant_id, run_number)`
+
+---
+
+#### 2.67 Table: `payroll_items` (Individual Employee Payslip Journal)
+- **Purpose**: Individual employee payroll line items detailing turn activity earnings, commissions, overtime, statutory deductions, net payable, and frozen salary profiles.
+- **Ownership Scope**: **Tenant-Owned**.
+
+| Column Name | PostgreSQL Type | Constraints | Default | Description |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | `gen_random_uuid()` | Item UUID |
+| `tenant_id` | `UUID` | NOT NULL, FK -> `tenants(id)` ON DELETE RESTRICT | None | Owning tenant organization |
+| `payroll_run_id` | `UUID` | NOT NULL, FK -> `payroll_runs(id)` ON DELETE CASCADE | None | Parent payroll run |
+| `employee_id` | `UUID` | NOT NULL, FK -> `employees(id)` ON DELETE RESTRICT | None | Paid employee |
+| `salary_profile_snapshot_json`| `JSONB` | NOT NULL | None | Frozen rate snapshot |
+| `activity_a_turns_count`| `INTEGER` | NOT NULL | `0` | Activity A customer turns |
+| `activity_b_turns_count`| `INTEGER` | NOT NULL | `0` | Activity B stock transfer turns |
+| `days_worked` | `NUMERIC(4, 1)` | NOT NULL | `0.0` | Working days logged |
+| `base_salary_earned_lkr`| `NUMERIC(10, 2)`| NOT NULL | `0.00` | Base salary earned |
+| `turns_earnings_lkr` | `NUMERIC(10, 2)`| NOT NULL | `0.00` | Total turn allowances |
+| `commissions_earned_lkr`| `NUMERIC(10, 2)`| NOT NULL | `0.00` | Total commission earned |
+| `allowances_earned_lkr`| `NUMERIC(10, 2)`| NOT NULL | `0.00` | Food/travel allowances |
+| `overtime_earnings_lkr`| `NUMERIC(10, 2)`| NOT NULL | `0.00` | Overtime pay |
+| `gross_salary_lkr` | `NUMERIC(12, 2)`| NOT NULL | None | Total gross earnings |
+| `epf_eligible_earnings_lkr`| `NUMERIC(12, 2)`| NOT NULL | `0.00` | Base for EPF (excludes OT/bonus) |
+| `employee_epf_deduction_lkr`| `NUMERIC(10, 2)`| NOT NULL | `0.00` | Employee 8% EPF deduction |
+| `employer_epf_contribution_lkr`| `NUMERIC(10, 2)`| NOT NULL | `0.00` | Employer 12% EPF cost |
+| `etf_eligible_earnings_lkr`| `NUMERIC(12, 2)`| NOT NULL | `0.00` | Base for ETF |
+| `employer_etf_contribution_lkr`| `NUMERIC(10, 2)`| NOT NULL | `0.00` | Employer 3% ETF cost |
+| `loan_installment_deduction_lkr`| `NUMERIC(10, 2)`| NOT NULL | `0.00` | Deductions for employee loans |
+| `salary_advance_recovery_lkr`| `NUMERIC(10, 2)`| NOT NULL | `0.00` | Deductions for salary advances |
+| `other_deductions_lkr` | `NUMERIC(10, 2)`| NOT NULL | `0.00` | Other authorized deductions |
+| `net_salary_payable_lkr`| `NUMERIC(12, 2)`| NOT NULL | None | Net cash payable to employee |
+| `employer_total_cost_lkr`| `NUMERIC(12, 2)`| NOT NULL | None | Gross + Employer EPF + ETF |
+| `payment_status` | `VARCHAR(20)` | NOT NULL, CHECK (`payment_status IN ('unpaid', 'paid', 'hold')`) | `'unpaid'` | Disbursal status |
+| `payslip_pdf_url` | `TEXT` | NULL | None | Stored PDF payslip URL |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
+
+- **Integrity Constraint**: `UNIQUE (payroll_run_id, employee_id)`
+
+---
+
+#### 2.68 Table: `payroll_deductions` (Itemized Deduction Records)
+- **Purpose**: Itemized deduction breakdown linked to each payroll item, updating loan and advance balances exactly once.
+- **Ownership Scope**: **Tenant-Owned**.
+
+| Column Name | PostgreSQL Type | Constraints | Default | Description |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | `gen_random_uuid()` | Deduction record UUID |
+| `tenant_id` | `UUID` | NOT NULL, FK -> `tenants(id)` ON DELETE RESTRICT | None | Owning tenant organization |
+| `payroll_item_id` | `UUID` | NOT NULL, FK -> `payroll_items(id)` ON DELETE CASCADE | None | Linked payroll item |
+| `employee_id` | `UUID` | NOT NULL, FK -> `employees(id)` ON DELETE RESTRICT | None | Deducted employee |
+| `deduction_type` | `VARCHAR(30)` | NOT NULL, CHECK (`deduction_type IN ('employee_epf', 'loan_installment', 'salary_advance_recovery', 'union_due', 'damage_penalty', 'statutory_tax', 'other_authorized')`) | None | Deduction category |
+| `reference_entity_type`| `VARCHAR(50)` | NULL | None | Linked table (`employee_loans`, `salary_advances`) |
+| `reference_entity_id` | `UUID` | NULL | None | Target loan or advance UUID |
+| `amount_lkr` | `NUMERIC(10, 2)` | NOT NULL, CHECK (`amount_lkr > 0`) | None | Deducted amount in LKR |
+| `narration` | `TEXT` | NOT NULL | None | Explanation |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
+
+---
+
+### Module 16: Employee Loans & Salary Advances
+
+#### 2.69 Table: `employee_loans` (Staff Commercial Borrowing Ledger)
+- **Purpose**: Governs company loans issued to any employee (driver, helper, office staff), supporting optional interest, repayment frequency, and balance tracking.
+- **Ownership Scope**: **Tenant-Owned**.
+
+| Column Name | PostgreSQL Type | Constraints | Default | Description |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | `gen_random_uuid()` | Loan UUID |
+| `tenant_id` | `UUID` | NOT NULL, FK -> `tenants(id)` ON DELETE RESTRICT | None | Owning tenant organization |
+| `loan_number` | `VARCHAR(50)` | NOT NULL | None | Formatted loan code (`EMP-LN-2026-001`) |
+| `employee_id` | `UUID` | NOT NULL, FK -> `employees(id)` ON DELETE RESTRICT | None | Borrowing employee |
+| `principal_amount_lkr`| `NUMERIC(12, 2)`| NOT NULL, CHECK (`principal_amount_lkr > 0`) | None | Original borrowed sum |
+| `annual_interest_rate_pct`| `NUMERIC(5, 2)`| NOT NULL, CHECK (`annual_interest_rate_pct >= 0`) | `0.00` | Optional interest rate (%) |
+| `repayment_method` | `VARCHAR(30)` | NOT NULL, CHECK (`repayment_method IN ('salary_deduction', 'cash_direct', 'bank_deposit', 'custom_schedule')`) | `'salary_deduction'` | Method of recovery |
+| `repayment_frequency` | `VARCHAR(20)` | NOT NULL, CHECK (`repayment_frequency IN ('monthly', 'weekly', 'daily', 'custom')`) | `'monthly'` | Repayment frequency |
+| `total_installments_count`| `INTEGER` | NOT NULL, CHECK (`total_installments_count > 0`) | None | Number of scheduled payments |
+| `installment_amount_lkr`| `NUMERIC(10, 2)`| NOT NULL, CHECK (`installment_amount_lkr > 0`) | None | Scheduled amount per cycle |
+| `start_date` | `DATE` | NOT NULL | None | First repayment due date |
+| `expected_completion_date`| `DATE` | NOT NULL | None | Final scheduled installment date |
+| `disbursement_date` | `DATE` | NULL | None | Cash/transfer payout date |
+| `disbursement_method` | `VARCHAR(20)` | NOT NULL, CHECK (`disbursement_method IN ('cash', 'bank_transfer', 'cheque')`) | `'cash'` | Disbursal channel |
+| `disbursement_reference`| `VARCHAR(100)` | NULL | None | Bank / cheque transaction reference |
+| `purpose` | `TEXT` | NOT NULL | None | Loan justification |
+| `status` | `VARCHAR(20)` | NOT NULL, CHECK (`status IN ('applied', 'approved', 'active', 'fully_repaid', 'written_off', 'cancelled')`) | `'applied'` | Loan lifecycle status |
+| `approved_by_id` | `UUID` | NULL, FK -> `profiles(id)` ON DELETE SET NULL | None | Authorizing admin |
+| `total_principal_repaid_lkr`| `NUMERIC(12, 2)`| NOT NULL | `0.00` | Cumulative principal repaid |
+| `total_interest_paid_lkr`| `NUMERIC(12, 2)`| NOT NULL | `0.00` | Cumulative interest paid |
+| `current_outstanding_balance_lkr`| `NUMERIC(12, 2)`| NOT NULL | None | Remaining principal debt |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
+
+- **Integrity Constraint**: `UNIQUE (tenant_id, loan_number)`
+
+---
+
+#### 2.70 Table: `employee_loan_schedules` (Installment Amortization Matrix)
+- **Purpose**: Granular schedule detailing due dates, principal, and interest per scheduled installment.
+- **Ownership Scope**: **Tenant-Owned**.
+
+| Column Name | PostgreSQL Type | Constraints | Default | Description |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | `gen_random_uuid()` | Schedule item UUID |
+| `tenant_id` | `UUID` | NOT NULL, FK -> `tenants(id)` ON DELETE RESTRICT | None | Owning tenant organization |
+| `loan_id` | `UUID` | NOT NULL, FK -> `employee_loans(id)` ON DELETE CASCADE | None | Linked employee loan |
+| `installment_number` | `INTEGER` | NOT NULL | None | Sequential installment number |
+| `due_date` | `DATE` | NOT NULL | None | Scheduled payment date |
+| `principal_due_lkr` | `NUMERIC(10, 2)` | NOT NULL | None | Principal installment |
+| `interest_due_lkr` | `NUMERIC(10, 2)` | NOT NULL | `0.00` | Interest portion |
+| `total_installment_due_lkr`| `NUMERIC(10, 2)`| NOT NULL | None | Total installment payable |
+| `status` | `VARCHAR(20)` | NOT NULL, CHECK (`status IN ('pending', 'partially_paid', 'paid', 'deferred')`) | `'pending'` | Settlement status |
+| `paid_date` | `DATE` | NULL | None | Actual settlement date |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
+
+- **Integrity Constraint**: `UNIQUE (loan_id, installment_number)`
+
+---
+
+#### 2.71 Table: `employee_loan_repayments` (Loan Repayment Transactions)
+- **Purpose**: Records every repayment made against an employee loan, distinguishing principal from interest and linking to payroll deductions.
+- **Ownership Scope**: **Tenant-Owned**.
+
+| Column Name | PostgreSQL Type | Constraints | Default | Description |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | `gen_random_uuid()` | Repayment UUID |
+| `tenant_id` | `UUID` | NOT NULL, FK -> `tenants(id)` ON DELETE RESTRICT | None | Owning tenant organization |
+| `loan_id` | `UUID` | NOT NULL, FK -> `employee_loans(id)` ON DELETE RESTRICT | None | Linked loan facility |
+| `employee_id` | `UUID` | NOT NULL, FK -> `employees(id)` ON DELETE RESTRICT | None | Repaying employee |
+| `payroll_deduction_id`| `UUID` | NULL, FK -> `payroll_deductions(id)` ON DELETE SET NULL | None | Linked payroll deduction |
+| `repayment_source` | `VARCHAR(20)` | NOT NULL, CHECK (`repayment_source IN ('payroll_deduction', 'cash_payment', 'bank_transfer', 'early_settlement')`) | `'payroll_deduction'` | Settlement source |
+| `repayment_date` | `DATE` | NOT NULL | `CURRENT_DATE` | Date repaid |
+| `principal_repaid_lkr`| `NUMERIC(10, 2)`| NOT NULL, CHECK (`principal_repaid_lkr >= 0`) | None | Principal reduction |
+| `interest_paid_lkr` | `NUMERIC(10, 2)`| NOT NULL, CHECK (`interest_paid_lkr >= 0`) | `0.00` | Interest collected |
+| `total_amount_paid_lkr`| `NUMERIC(10, 2)`| NOT NULL, CHECK (`total_amount_paid_lkr > 0`) | None | Total cash received |
+| `receipt_reference` | `VARCHAR(100)` | NULL | None | Receipt reference |
+| `notes` | `TEXT` | NULL | None | Notes |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
+
+---
+
+#### 2.72 Table: `salary_advances` (Short-Term Salary Advance Ledger)
+- **Purpose**: Manages short-term wage advances completely separately from employee loans, supporting single or multi-period recovery without duplicate deductions.
+- **Ownership Scope**: **Tenant-Owned**.
+
+| Column Name | PostgreSQL Type | Constraints | Default | Description |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | `gen_random_uuid()` | Advance UUID |
+| `tenant_id` | `UUID` | NOT NULL, FK -> `tenants(id)` ON DELETE RESTRICT | None | Owning tenant organization |
+| `advance_number` | `VARCHAR(50)` | NOT NULL | None | Advance code (`ADV-2026-001`) |
+| `employee_id` | `UUID` | NOT NULL, FK -> `employees(id)` ON DELETE RESTRICT | None | Recipient employee |
+| `advance_amount_lkr` | `NUMERIC(10, 2)` | NOT NULL, CHECK (`advance_amount_lkr > 0`) | None | Total advance cash paid |
+| `request_date` | `DATE` | NOT NULL | `CURRENT_DATE` | Application date |
+| `reason` | `TEXT` | NOT NULL | None | Reason for salary advance |
+| `recovery_mode` | `VARCHAR(30)` | NOT NULL, CHECK (`recovery_mode IN ('single_next_salary', 'multi_period_fixed', 'manual_cash_repayment')`) | `'single_next_salary'` | Deduction schedule |
+| `number_of_recovery_periods`| `INTEGER` | NOT NULL, CHECK (`number_of_recovery_periods > 0`) | `1` | Recovery cycle count |
+| `period_recovery_amount_lkr`| `NUMERIC(10, 2)`| NOT NULL | None | Amount deducted per salary |
+| `disbursement_date` | `DATE` | NULL | None | Cash disbursal date |
+| `disbursement_method` | `VARCHAR(20)` | NOT NULL, CHECK (`disbursement_method IN ('cash', 'bank_transfer')`) | `'cash'` | Disbursal channel |
+| `status` | `VARCHAR(20)` | NOT NULL, CHECK (`status IN ('pending', 'approved', 'disbursed', 'fully_recovered', 'cancelled')`) | `'pending'` | Lifecycle state |
+| `approved_by_id` | `UUID` | NULL, FK -> `profiles(id)` ON DELETE SET NULL | None | Authorizing admin |
+| `total_recovered_amount_lkr`| `NUMERIC(10, 2)`| NOT NULL | `0.00` | Sum recovered to date |
+| `current_outstanding_balance_lkr`| `NUMERIC(10, 2)`| NOT NULL | None | Remaining advance balance |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
+
+- **Integrity Constraint**: `UNIQUE (tenant_id, advance_number)`
+
+---
+
+#### 2.73 Table: `salary_advance_repayments` (Advance Recovery Records)
+- **Purpose**: Records each recovery deduction or manual settlement against a salary advance, updating outstanding advance balances exactly once.
+- **Ownership Scope**: **Tenant-Owned**.
+
+| Column Name | PostgreSQL Type | Constraints | Default | Description |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | `gen_random_uuid()` | Recovery record UUID |
+| `tenant_id` | `UUID` | NOT NULL, FK -> `tenants(id)` ON DELETE RESTRICT | None | Owning tenant organization |
+| `advance_id` | `UUID` | NOT NULL, FK -> `salary_advances(id)` ON DELETE RESTRICT | None | Linked salary advance |
+| `employee_id` | `UUID` | NOT NULL, FK -> `employees(id)` ON DELETE RESTRICT | None | Target employee |
+| `payroll_deduction_id`| `UUID` | NULL, FK -> `payroll_deductions(id)` ON DELETE SET NULL | None | Linked payroll deduction |
+| `repayment_type` | `VARCHAR(20)` | NOT NULL, CHECK (`repayment_type IN ('salary_deduction', 'direct_cash', 'direct_bank')`) | `'salary_deduction'` | Recovery source |
+| `recovery_date` | `DATE` | NOT NULL | `CURRENT_DATE` | Date recovered |
+| `amount_recovered_lkr`| `NUMERIC(10, 2)`| NOT NULL, CHECK (`amount_recovered_lkr > 0`) | None | Recovered amount |
+| `notes` | `TEXT` | NULL | None | Notes |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
+
+---
+
+### Module 17: Statutory EPF & ETF Compliance Engine
+
+#### 2.74 Table: `statutory_contribution_rules` (Effective-Dated EPF & ETF Rules)
+- **Purpose**: Versioned compliance rule engine defining statutory rates for EPF (8% employee, 12% employer) and ETF (3% employer-only) with included and excluded earnings components.
+- **Ownership Scope**: **Tenant-Owned / Seeded from Platform Defaults**.
+
+| Column Name | PostgreSQL Type | Constraints | Default | Description |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | `gen_random_uuid()` | Rule UUID |
+| `tenant_id` | `UUID` | NOT NULL, FK -> `tenants(id)` ON DELETE RESTRICT | None | Owning tenant organization |
+| `rule_type` | `VARCHAR(20)` | NOT NULL, CHECK (`rule_type IN ('epf', 'etf')`) | `'epf'` | Statutory fund |
+| `employee_rate_pct` | `NUMERIC(5, 2)` | NOT NULL | `8.00` | Employee rate (**EPF: 8.00%; ETF: 0.00%**) |
+| `employer_rate_pct` | `NUMERIC(5, 2)` | NOT NULL | `12.00` | Employer rate (**EPF: 12.00%; ETF: 3.00%**) |
+| `included_earnings_components_json`| `JSONB` | NOT NULL | None | Included components (basic, COL, allowances, food) |
+| `excluded_earnings_components_json`| `JSONB` | NOT NULL | None | Excluded components (overtime, travel reimbursements) |
+| `remittance_due_day_of_next_month`| `INTEGER` | NOT NULL | `30` | Due day (last working day of following month) |
+| `statutory_reference` | `VARCHAR(150)` | NOT NULL | None | Legal Act / Gazette citation |
+| `effective_from_date` | `DATE` | NOT NULL | None | Effective start date |
+| `effective_to_date` | `DATE` | NULL | None | Effective end date |
+| `is_active` | `BOOLEAN` | NOT NULL | `TRUE` | Active flag |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
+
+- **Integrity Constraint**: `UNIQUE (tenant_id, rule_type, effective_from_date)`
+
+---
+
+#### 2.75 Table: `employee_epf_profiles` (Employee EPF Enrollment)
+- **Purpose**: Stores employee-specific EPF membership status, membership number, and approved statutory contribution rates.
+- **Ownership Scope**: **Tenant-Owned**.
+
+| Column Name | PostgreSQL Type | Constraints | Default | Description |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | `gen_random_uuid()` | Profile UUID |
+| `tenant_id` | `UUID` | NOT NULL, FK -> `tenants(id)` ON DELETE RESTRICT | None | Owning tenant organization |
+| `employee_id` | `UUID` | NOT NULL, FK -> `employees(id)` ON DELETE RESTRICT | None | Linked employee |
+| `is_epf_applicable` | `BOOLEAN` | NOT NULL | `TRUE` | EPF coverage flag |
+| `epf_membership_number`| `VARCHAR(50)` | NULL | None | Official employee EPF membership number |
+| `enrolled_date` | `DATE` | NOT NULL | `CURRENT_DATE` | Enrollment date |
+| `custom_employee_rate_pct`| `NUMERIC(5, 2)`| NULL | None | Voluntary higher rate |
+| `custom_employer_rate_pct`| `NUMERIC(5, 2)`| NULL | None | Voluntary higher employer rate |
+| `is_exempt` | `BOOLEAN` | NOT NULL | `FALSE` | Statutory exemption flag |
+| `exemption_reason` | `TEXT` | NULL | None | Legal basis if exempt |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
+
+- **Integrity Constraint**: `UNIQUE (tenant_id, employee_id)`
+
+---
+
+#### 2.76 Table: `employee_etf_profiles` (Employee ETF Enrollment)
+- **Purpose**: Stores employee ETF coverage and employer 3% contribution settings.
+- **Ownership Scope**: **Tenant-Owned**.
+
+| Column Name | PostgreSQL Type | Constraints | Default | Description |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | `gen_random_uuid()` | Profile UUID |
+| `tenant_id` | `UUID` | NOT NULL, FK -> `tenants(id)` ON DELETE RESTRICT | None | Owning tenant organization |
+| `employee_id` | `UUID` | NOT NULL, FK -> `employees(id)` ON DELETE RESTRICT | None | Linked employee |
+| `is_etf_applicable` | `BOOLEAN` | NOT NULL | `TRUE` | ETF coverage flag |
+| `enrolled_date` | `DATE` | NOT NULL | `CURRENT_DATE` | Enrollment date |
+| `custom_employer_rate_pct`| `NUMERIC(5, 2)`| NULL | None | Custom employer rate (Default 3%) |
+| `is_exempt` | `BOOLEAN` | NOT NULL | `FALSE` | Exemption flag |
+| `exemption_reason` | `TEXT` | NULL | None | Legal basis if exempt |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
+
+- **Integrity Constraint**: `UNIQUE (tenant_id, employee_id)`
+
+---
+
+#### 2.77 Table: `epf_contribution_records` (Monthly EPF Contribution Register)
+- **Purpose**: Monthly statutory EPF ledger calculating 8% employee deduction and 12% employer contribution with manual adjustment audit and compliance warnings.
+- **Ownership Scope**: **Tenant-Owned**.
+
+| Column Name | PostgreSQL Type | Constraints | Default | Description |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | `gen_random_uuid()` | Record UUID |
+| `tenant_id` | `UUID` | NOT NULL, FK -> `tenants(id)` ON DELETE RESTRICT | None | Owning tenant organization |
+| `payroll_run_id` | `UUID` | NOT NULL, FK -> `payroll_runs(id)` ON DELETE CASCADE | None | Source payroll run |
+| `employee_id` | `UUID` | NOT NULL, FK -> `employees(id)` ON DELETE RESTRICT | None | Linked employee |
+| `contribution_month` | `DATE` | NOT NULL | None | Contribution month (e.g. `2026-05-01`) |
+| `epf_eligible_earnings_lkr`| `NUMERIC(12, 2)`| NOT NULL | None | Total statutory eligible wages |
+| `employee_contribution_lkr`| `NUMERIC(10, 2)`| NOT NULL | None | 8% deducted from employee salary |
+| `employer_contribution_lkr`| `NUMERIC(10, 2)`| NOT NULL | None | 12% paid by employer |
+| `total_epf_contribution_lkr`| `NUMERIC(12, 2)`| NOT NULL | None | 20% total remitted to Central Bank |
+| `is_manual_override` | `BOOLEAN` | NOT NULL | `FALSE` | Manual adjustment flag |
+| `manual_override_reason`| `TEXT` | NULL | None | Explanation for manual adjustment |
+| `compliance_warning` | `TEXT` | NULL | None | Warning if manual amount deviates from 8%/12% |
+| `remittance_status` | `VARCHAR(20)` | NOT NULL, CHECK (`remittance_status IN ('calculated', 'approved', 'remitted')`) | `'calculated'` | Status of contribution |
+| `statutory_payment_id`| `UUID` | NULL | None | Linked payment reference |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
+
+- **Integrity Constraint**: `UNIQUE (payroll_run_id, employee_id)`
+
+---
+
+#### 2.78 Table: `etf_contribution_records` (Monthly ETF Contribution Register)
+- **Purpose**: Monthly statutory ETF ledger computing 3% employer contribution. Enforces the strict rule that ETF is NEVER deducted from employee salary.
+- **Ownership Scope**: **Tenant-Owned**.
+
+| Column Name | PostgreSQL Type | Constraints | Default | Description |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | `gen_random_uuid()` | Record UUID |
+| `tenant_id` | `UUID` | NOT NULL, FK -> `tenants(id)` ON DELETE RESTRICT | None | Owning tenant organization |
+| `payroll_run_id` | `UUID` | NOT NULL, FK -> `payroll_runs(id)` ON DELETE CASCADE | None | Source payroll run |
+| `employee_id` | `UUID` | NOT NULL, FK -> `employees(id)` ON DELETE RESTRICT | None | Linked employee |
+| `contribution_month` | `DATE` | NOT NULL | None | Contribution month |
+| `etf_eligible_earnings_lkr`| `NUMERIC(12, 2)`| NOT NULL | None | Eligible wage base |
+| `employer_contribution_lkr`| `NUMERIC(10, 2)`| NOT NULL | None | 3% paid by employer |
+| `employee_contribution_lkr`| `NUMERIC(10, 2)`| NOT NULL | `0.00` | **STRICT INVARIANT: MUST BE 0.00! ETF IS NEVER DEDUCTED FROM SALARY!** |
+| `is_manual_override` | `BOOLEAN` | NOT NULL | `FALSE` | Manual adjustment flag |
+| `manual_override_reason`| `TEXT` | NULL | None | Explanation for manual adjustment |
+| `compliance_warning` | `TEXT` | NULL | None | Warning if manual amount deviates from 3% |
+| `remittance_status` | `VARCHAR(20)` | NOT NULL, CHECK (`remittance_status IN ('calculated', 'approved', 'remitted')`) | `'calculated'` | Remittance status |
+| `statutory_payment_id`| `UUID` | NULL | None | Linked payment reference |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
+
+- **Invariant Validation**: `CHECK (employee_contribution_lkr = 0.00)`
+- **Integrity Constraint**: `UNIQUE (payroll_run_id, employee_id)`
+
+---
+
+#### 2.79 Table: `statutory_payment_records` (EPF & ETF Remittance Ledger)
+- **Purpose**: Bank remittance ledger recording monthly statutory payments made to the Central Bank EPF Department and ETF Board with attached proof slips.
+- **Ownership Scope**: **Tenant-Owned**.
+
+| Column Name | PostgreSQL Type | Constraints | Default | Description |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | `gen_random_uuid()` | Remittance record UUID |
+| `tenant_id` | `UUID` | NOT NULL, FK -> `tenants(id)` ON DELETE RESTRICT | None | Owning tenant organization |
+| `payment_reference_code`| `VARCHAR(50)` | NOT NULL | None | Payment reference (`EPF-PAY-2026-05`) |
+| `contribution_type` | `VARCHAR(20)` | NOT NULL, CHECK (`contribution_type IN ('epf', 'etf', 'combined')`) | `'epf'` | Fund type |
+| `contribution_period_month`| `DATE` | NOT NULL | None | Period covered |
+| `total_amount_remitted_lkr`| `NUMERIC(14, 2)`| NOT NULL, CHECK (`total_amount_remitted_lkr > 0`) | None | Total cash paid |
+| `remittance_date` | `DATE` | NOT NULL | `CURRENT_DATE` | Date paid to bank |
+| `payment_method` | `VARCHAR(20)` | NOT NULL, CHECK (`payment_method IN ('direct_bank_transfer', 'cheque', 'epf_online_portal')`) | `'direct_bank_transfer'` | Payment method |
+| `bank_transaction_reference`| `VARCHAR(100)`| NOT NULL | None | Bank reference number |
+| `official_receipt_url`| `TEXT` | NULL | None | Scanned bank receipt slip |
+| `verified_by_accountant_id`| `UUID` | NULL, FK -> `profiles(id)` ON DELETE SET NULL | None | Auditing accountant |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
+
+- **Integrity Constraint**: `UNIQUE (tenant_id, payment_reference_code)`
+
+---
+
+### Module 18: Value Added Tax (VAT) Accounting & Threshold Engine
+
+#### 2.80 Table: `tenant_tax_registrations` (Tenant VAT Registration Status)
+- **Purpose**: Tracks tenant-specific VAT registration status, TIN, VAT numbers, and effective dates. Enforces that DW Transport is initialized as **NOT REGISTERED** while allowing other companies to configure their status.
+- **Ownership Scope**: **Tenant-Owned**.
+
+| Column Name | PostgreSQL Type | Constraints | Default | Description |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | `gen_random_uuid()` | Registration UUID |
+| `tenant_id` | `UUID` | NOT NULL, FK -> `tenants(id)` ON DELETE RESTRICT | None | Owning tenant organization |
+| `tax_type` | `VARCHAR(20)` | NOT NULL, CHECK (`tax_type IN ('vat', 'sscl', 'svat')`) | `'vat'` | Tax regime |
+| `registration_status` | `VARCHAR(30)` | NOT NULL, CHECK (`registration_status IN ('not_registered', 'pending_registration', 'registered', 'suspended', 'cancelled', 'deregistered')`) | `'not_registered'` | **Initial Status for DW Transport: NOT REGISTERED** |
+| `tax_registration_number`| `VARCHAR(50)`| NULL | None | Official VAT Registration Number |
+| `tin_number` | `VARCHAR(30)` | NOT NULL | None | Taxpayer Identification Number |
+| `effective_from_date` | `DATE` | NULL | None | Date registration takes effect |
+| `effective_to_date` | `DATE` | NULL | None | Expiry / deregistration date |
+| `accounting_basis` | `VARCHAR(20)` | NOT NULL, CHECK (`accounting_basis IN ('invoice_basis', 'cash_basis')`) | `'invoice_basis'` | Tax accounting method |
+| `filing_frequency` | `VARCHAR(20)` | NOT NULL, CHECK (`filing_frequency IN ('quarterly', 'monthly')`) | `'quarterly'` | Return submission frequency |
+| `is_voluntary_registration`| `BOOLEAN` | NOT NULL | `FALSE` | Voluntary registration flag |
+| `registration_certificate_url`| `TEXT` | NULL | None | Scanned VAT certificate |
+| `accountant_approved` | `BOOLEAN` | NOT NULL | `FALSE` | Certified by tax accountant |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
+
+- **Integrity Constraint**: `UNIQUE (tenant_id, tax_type)`
+
+---
+
+#### 2.81 Table: `vat_rate_rules` (Effective-Dated VAT Rates)
+- **Purpose**: Versioned tax rate engine managing effective-dated VAT rates (18% standard, zero-rated, exempt, outside scope) without hardcoding percentages in code.
+- **Ownership Scope**: **Tenant-Owned / Seeded from Platform Defaults**.
+
+| Column Name | PostgreSQL Type | Constraints | Default | Description |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | `gen_random_uuid()` | Rate rule UUID |
+| `tenant_id` | `UUID` | NOT NULL, FK -> `tenants(id)` ON DELETE RESTRICT | None | Owning tenant organization |
+| `rate_code` | `VARCHAR(30)` | NOT NULL | None | Code (`VAT_18`, `VAT_ZERO`, `VAT_EXEMPT`) |
+| `rate_name` | `VARCHAR(100)` | NOT NULL | None | Display title |
+| `rate_percentage` | `NUMERIC(5, 2)` | NOT NULL | `18.00` | Standard default rate: **18.00%** |
+| `tax_treatment` | `VARCHAR(30)` | NOT NULL, CHECK (`tax_treatment IN ('standard_rated', 'zero_rated', 'exempt', 'outside_scope')`) | `'standard_rated'` | Statutory classification |
+| `statutory_gazette_reference`| `VARCHAR(150)`| NULL | None | Gazette extraordinary citation |
+| `effective_from_date` | `DATE` | NOT NULL | None | Effective start date |
+| `effective_to_date` | `DATE` | NULL | None | Expiry date |
+| `is_active` | `BOOLEAN` | NOT NULL | `TRUE` | Active flag |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
+
+- **Integrity Constraint**: `UNIQUE (tenant_id, rate_code, effective_from_date)`
+
+---
+
+#### 2.82 Table: `vat_tax_categories` (Service & Expense Tax Classification)
+- **Purpose**: Maps gully bowser service tariffs and expense categories to specific VAT treatments.
+- **Ownership Scope**: **Tenant-Owned**.
+
+| Column Name | PostgreSQL Type | Constraints | Default | Description |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | `gen_random_uuid()` | Category UUID |
+| `tenant_id` | `UUID` | NOT NULL, FK -> `tenants(id)` ON DELETE RESTRICT | None | Owning tenant organization |
+| `category_code` | `VARCHAR(50)` | NOT NULL | None | Category code |
+| `category_name` | `VARCHAR(100)` | NOT NULL | None | Display name |
+| `scope` | `VARCHAR(20)` | NOT NULL, CHECK (`scope IN ('output_supply', 'input_purchase')`) | `'output_supply'` | Output vs Input classification |
+| `default_rate_rule_id`| `UUID` | NOT NULL, FK -> `vat_rate_rules(id)` ON DELETE RESTRICT | None | Linked tax rate |
+| `description` | `TEXT` | NULL | None | Narration |
+| `is_active` | `BOOLEAN` | NOT NULL | `TRUE` | Active flag |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
+
+- **Integrity Constraint**: `UNIQUE (tenant_id, category_code)`
+
+---
+
+#### 2.83 Table: `invoice_tax_lines` (Output VAT Invoicing Ledger)
+- **Purpose**: Stores calculated Output VAT per invoice item, supporting both VAT-exclusive and VAT-inclusive calculations.
+- **Ownership Scope**: **Tenant-Owned**.
+
+| Column Name | PostgreSQL Type | Constraints | Default | Description |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | `gen_random_uuid()` | Tax line UUID |
+| `tenant_id` | `UUID` | NOT NULL, FK -> `tenants(id)` ON DELETE RESTRICT | None | Owning tenant organization |
+| `invoice_id` | `UUID` | NOT NULL, FK -> `invoices(id)` ON DELETE CASCADE | None | Linked customer invoice |
+| `invoice_item_id` | `UUID` | NULL, FK -> `invoice_items(id)` ON DELETE CASCADE | None | Optional itemized line |
+| `rate_rule_id` | `UUID` | NOT NULL, FK -> `vat_rate_rules(id)` ON DELETE RESTRICT | None | Applied tax rate |
+| `pricing_mode` | `VARCHAR(20)` | NOT NULL, CHECK (`pricing_mode IN ('vat_exclusive', 'vat_inclusive')`) | `'vat_exclusive'` | Calculation mode |
+| `taxable_amount_lkr` | `NUMERIC(12, 2)` | NOT NULL | None | Net taxable amount before VAT |
+| `vat_rate_pct` | `NUMERIC(5, 2)` | NOT NULL | None | Applied rate (e.g. 18.00%) |
+| `vat_amount_lkr` | `NUMERIC(10, 2)` | NOT NULL | None | Output VAT charged |
+| `total_amount_lkr` | `NUMERIC(12, 2)` | NOT NULL | None | Taxable amount + VAT |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
+
+---
+
+#### 2.84 Table: `purchase_tax_lines` (Input VAT on Vendor Expenses)
+- **Purpose**: Records input VAT on supplier purchase invoices and workshop repairs, classifying expenses into eligible, ineligible, or partially eligible for input tax recovery.
+- **Ownership Scope**: **Tenant-Owned**.
+
+| Column Name | PostgreSQL Type | Constraints | Default | Description |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | `gen_random_uuid()` | Purchase tax UUID |
+| `tenant_id` | `UUID` | NOT NULL, FK -> `tenants(id)` ON DELETE RESTRICT | None | Owning tenant organization |
+| `expense_id` | `UUID` | NULL, FK -> `expenses(id)` ON DELETE SET NULL | None | Linked fleet expense |
+| `company_expense_id` | `UUID` | NULL, FK -> `company_expenses(id)` ON DELETE SET NULL | None | Linked overhead expense |
+| `vendor_name` | `VARCHAR(150)` | NOT NULL | None | Supplier / workshop name |
+| `vendor_tin` | `VARCHAR(30)` | NULL | None | Supplier TIN |
+| `vendor_vat_number` | `VARCHAR(50)` | NULL | None | Supplier VAT Registration Number |
+| `vendor_tax_invoice_number`| `VARCHAR(50)`| NOT NULL | None | Supplier printed tax invoice # |
+| `invoice_date` | `DATE` | NOT NULL | None | Date on supplier bill |
+| `taxable_amount_lkr` | `NUMERIC(12, 2)` | NOT NULL | None | Net purchase cost |
+| `vat_rate_pct` | `NUMERIC(5, 2)` | NOT NULL | `18.00` | VAT rate paid to supplier |
+| `vat_amount_lkr` | `NUMERIC(10, 2)` | NOT NULL | None | Input VAT amount paid |
+| `total_invoice_amount_lkr`| `NUMERIC(12, 2)`| NOT NULL | None | Total cash paid to supplier |
+| `input_tax_eligibility`| `VARCHAR(30)` | NOT NULL, CHECK (`input_tax_eligibility IN ('eligible_full', 'ineligible_blocked', 'partially_eligible', 'pending_accountant_review')`) | `'pending_accountant_review'` | Input tax recovery classification |
+| `eligible_input_vat_lkr`| `NUMERIC(10, 2)`| NOT NULL | `0.00` | Amount claimable against Output VAT |
+| `accountant_notes` | `TEXT` | NULL | None | Tax justification |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
+
+---
+
+#### 2.85 Table: `vat_periods` (VAT Periods & Threshold Monitoring)
+- **Purpose**: Defines quarterly and monthly VAT assessment cycles and monitors the rolling 12-month turnover threshold (LKR 60M) and quarterly threshold (LKR 15M).
+- **Ownership Scope**: **Tenant-Owned**.
+
+| Column Name | PostgreSQL Type | Constraints | Default | Description |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | `gen_random_uuid()` | VAT period UUID |
+| `tenant_id` | `UUID` | NOT NULL, FK -> `tenants(id)` ON DELETE RESTRICT | None | Owning tenant organization |
+| `period_code` | `VARCHAR(50)` | NOT NULL | None | Period code (`VAT-2026-Q1`) |
+| `frequency` | `VARCHAR(20)` | NOT NULL, CHECK (`frequency IN ('quarterly', 'monthly')`) | `'quarterly'` | Cycle type |
+| `start_date` | `DATE` | NOT NULL | None | Cycle start |
+| `end_date` | `DATE` | NOT NULL | None | Cycle end |
+| `filing_due_date` | `DATE` | NOT NULL | None | Statutory filing deadline |
+| `payment_due_date` | `DATE` | NOT NULL | None | Tax remittance deadline |
+| `total_taxable_supplies_lkr`| `NUMERIC(14, 2)`| NOT NULL | `0.00` | Total turnover in quarter |
+| `rolling_12_month_supplies_lkr`| `NUMERIC(14, 2)`| NOT NULL | `0.00` | Cumulative 12-month turnover |
+| `threshold_warning_triggered`| `BOOLEAN` | NOT NULL | `FALSE` | **Warning: Approaching LKR 15M / 60M Threshold** |
+| `is_closed` | `BOOLEAN` | NOT NULL | `FALSE` | Closed flag |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
+
+- **Integrity Constraint**: `UNIQUE (tenant_id, period_code)`
+
+---
+
+#### 2.86 Table: `vat_return_summaries` (Provisional VAT Return Worksheet)
+- **Purpose**: Computes net VAT position (Output VAT minus eligible Input VAT) for accountant review prior to official IRD tax return submission.
+- **Ownership Scope**: **Tenant-Owned**.
+
+| Column Name | PostgreSQL Type | Constraints | Default | Description |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | `gen_random_uuid()` | Return summary UUID |
+| `tenant_id` | `UUID` | NOT NULL, FK -> `tenants(id)` ON DELETE RESTRICT | None | Owning tenant organization |
+| `vat_period_id` | `UUID` | NOT NULL, FK -> `vat_periods(id)` ON DELETE RESTRICT | None | Linked VAT period |
+| `return_reference` | `VARCHAR(50)` | NOT NULL | None | Reference code (`VAT-RET-2026-Q1-01`) |
+| `total_output_vat_lkr` | `NUMERIC(14, 2)` | NOT NULL | None | Total VAT collected from customers |
+| `total_eligible_input_vat_lkr`| `NUMERIC(14, 2)`| NOT NULL | None | Total allowable input VAT credits |
+| `net_vat_payable_lkr` | `NUMERIC(14, 2)` | NOT NULL | None | Balance due to Inland Revenue |
+| `vat_refund_claimed_lkr`| `NUMERIC(14, 2)`| NOT NULL | `0.00` | Refund / credit carried forward |
+| `provisional_calculation_disclaimer`| `TEXT` | NOT NULL | None | Formal disclaimer requiring CPA sign-off |
+| `accountant_review_status`| `VARCHAR(30)` | NOT NULL, CHECK (`accountant_review_status IN ('draft', 'under_review', 'certified_ready_for_filing')`) | `'draft'` | Review lifecycle |
+| `certified_by_accountant_id`| `UUID` | NULL, FK -> `profiles(id)` ON DELETE SET NULL | None | Certified accountant |
+| `certified_at` | `TIMESTAMPTZ` | NULL | None | Certification timestamp |
+| `payment_reference` | `VARCHAR(100)` | NULL | None | Bank tax payment reference |
+| `paid_at` | `TIMESTAMPTZ` | NULL | None | Tax settlement timestamp |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
+
+- **Integrity Constraint**: `UNIQUE (tenant_id, vat_period_id)`
+
+---
+
+---
+
 ## 8. Advanced Payment Management & Allocation Engine
 
 ### 8.1 Mode 1: Individual Job Payments & Partial Settlements
@@ -2387,153 +2867,585 @@ The system supports flexible, configurable driver compensation models while main
 
 ---
 
-## 11. Approved SAFE DELETE Policy & Operational Lifecycle Rules
+---
 
-To prevent accidental data loss, comply with Sri Lankan legal accounting standards, and maintain complete audit defensibility, the platform enforces the following strict deletion and archival policies across all applications (Admin Web, Admin Mobile, Driver Mobile, and Platform Admin):
+## 11. Granular Role-Based Access Control (RBAC), User Management & Financial Privacy Engine
+
+### 11.1 Admin User Management & Account Creation (Admin Web & Admin Mobile)
+The platform empowers authorized tenant administrators to manage their entire workforce across both the **Admin Web Application** and the **Admin Mobile Application** with identical operational parity:
+1. **Separation of Employee vs. User Account**:
+   - An **Employee Record** (Table 2.63 `employees`) represents an individual's HR employment relationship, NIC, phone, employee type, and compensation profile.
+   - A **User Login Account** (Table 2.2 `profiles` and Supabase `auth.users`) represents authentication credentials.
+   - An employee may exist in the system (e.g. manual yard laborer or office runner) **without requiring a mobile app login account**. Conversely, whenever an employee requires mobile or web access, their login account is linked to their employee record.
+2. **Comprehensive Admin Management Actions**:
+   - Create new employee records and assign employee types (Driver, Helper, Office Assistant, Office Staff, Supervisor, Accountant, Branch Manager, Other).
+   - Provision login accounts, assign branches, link default bowser vehicles, and configure account status (`active`, `suspended`, `probation`, `terminated`).
+   - Initiate secure password recovery workflows and inspect real-time user activity logs (Table 2.62 `user_activity_logs`).
+
+---
+
+### 11.2 Default Roles & Custom Tenant Roles
+Every subscribing company is provisioned with a suite of safe default role templates, while retaining full authority to create custom roles:
+
+```mermaid
+graph TD
+    subgraph SystemDefaultRoles["Standard Tenant Role Templates"]
+        R1["Tenant Owner / Main Admin\n(Proprietor / Full Unrestricted Access)"]
+        R2["Admin\n(Operations Director / General Management)"]
+        R3["Branch Admin\n(Regional Depot Head)"]
+        R4["Office Manager\n(Dispatch & Daily Operations)"]
+        R5["Office Assistant\n(Job Booking & Data Entry)"]
+        R6["Accountant\n(Tax, EPF/ETF, Financial Audit)"]
+        R7["Supervisor\n(Yard & Stock Tank Maintenance)"]
+        R8["Driver\n(Field Bowser Operator)"]
+        R9["Helper\n(Crew Member / Suction Assistant)"]
+    end
+    
+    subgraph CustomRoles["Tenant-Defined Custom Roles"]
+        CR1["Custom Role Template\n(Tailored Module & Action Permissions)"]
+    end
+
+    SystemDefaultRoles --> CustomRoles
+```
+
+- **Role Inheritance & Duplication**: Tenant administrators can clone existing role templates and fine-tune individual permissions.
+- **Authority Boundary Protection**: A standard administrator or custom role can **never grant permissions higher than the authority they possess**, preventing unauthorized privilege escalation.
+
+---
+
+### 11.3 15 Granular Action Primitives across 35 Business Modules
+Permissions are enforced at the intersection of **35 business modules** and **15 independent action primitives**:
+
+| Action Primitive | Functional Scope & Security Governance |
+|---|---|
+| `view` | Read-only visibility into permitted individual module records. |
+| `create` | Authority to draft and submit new operational or financial entries. |
+| `edit` | Authority to update existing draft or unverified business records. |
+| `delete` | Safe hard deletion permitted **only if zero relational dependencies exist**. |
+| `archive` | Authority to archive obsolete master records (`is_active = FALSE`). |
+| `deactivate` | Authority to deactivate active employee, vehicle, or customer accounts. |
+| `approve` | Authority to authorize sensitive entries (expenses, loans, payroll, leaves). |
+| `reject` | Authority to formally reject submitted requests with mandatory reasons. |
+| `reverse` | Authority to execute audited credit notes or financial reversals. |
+| `cancel` | Authority to cancel scheduled bookings, jobs, or pending advances. |
+| `export` | Authority to download CSV, Excel, or structured data extracts. |
+| `print` | Authority to render physical print layouts and printable invoices. |
+| `assign` | Authority to allocate vehicles, drivers, or jobs to operational crew. |
+| `manage` | Broad operational oversight over a specific business module. |
+| `configure` | Authority to alter module parameters, pricing tariffs, or tax rates. |
+
+#### The 35 Independently Securable Business Modules
+1. `dashboard` | 2. `customers` | 3. `bookings` | 4. `jobs` | 5. `drivers` | 6. `helpers` | 7. `employees` | 8. `vehicles` | 9. `gps_tracking` | 10. `fuel` | 11. `driver_expenses` | 12. `fleet_maintenance` | 13. `company_expenses` | 14. `other_business_income` | 15. `invoices` | 16. `payments` | 17. `cash_handovers` | 18. `payroll` | 19. `employee_loans` | 20. `salary_advances` | 21. `epf` | 22. `etf` | 23. `vat` | 24. `disposal_sites` | 25. `stock_tanks` | 26. `waste_movements` | 27. `prepaid_credits` | 28. `reports` | 29. `tax_management` | 30. `leave_requests` | 31. `announcements` | 32. `user_management` | 33. `role_permissions` | 34. `business_settings` | 35. `subscription_management`.
+
+---
+
+### 11.4 Driver & Helper Operational Restriction Boundaries (Absolute Financial Blindness)
+Field crew members (Drivers and Helpers) operate in a strictly partitioned operational sandbox:
+- **Authorized Operational Tasks**:
+  - Inspect assigned trips, customer premises addresses, and Google Maps directions.
+  - Update job milestones (`Dispatched` -> `Arrived` -> `Suction Completed` -> `Disposed`).
+  - Submit measured physical sludge volume (litres) and suction photos.
+  - Submit diesel pump meter photos, odometer readings, and cash refuel receipts.
+  - Record **Blind Previous Pending Cash Collections** received today.
+  - Log physical sludge decanting into company stock tanks or municipal disposal plants.
+  - View **personal salary vouchers**, individual loan balances, and personal advance recovery status.
+- **Strict Financial Blindness Boundaries**:
+  - **Zero Access to Customer Debt**: Drivers cannot view total outstanding customer debt, previous invoice totals, or credit terms.
+  - **Zero Access to Company Financials**: Drivers are blocked from company-wide income, expenses, profit and loss, bank accounts, or financial reports.
+  - **Zero Access to Peer Remuneration**: Drivers cannot inspect other employees' wages, loan balances, or EPF/ETF contributions.
+
+---
+
+### 11.5 Office Staff Profiles & Configurable Separation of Duties
+The platform supports flexible segregation of duties among office personnel:
+- **Office User A (Dispatch Coordinator)**: Permitted to create bookings, schedule jobs, and register customers; **strictly denied access** to company financial statements, banking ledgers, and user administration.
+- **Office User B (Accounts Clerk)**: Permitted to enter supplier bills, record payments, and upload invoices; **denied authority** to approve their own vouchers or view executive net profit dashboards.
+- **Office User C (HR & Fleet Assistant)**: Permitted to update vehicle licenses, log crew attendance, and manage leave requests; **denied access** to corporate tax computations or executive payroll approvals.
+
+---
+
+### 11.6 Mandatory Company Financial Privacy Safeguards
+> [!IMPORTANT]
+> **Strict Financial Confidentiality Policy**:
+> The complete financial position of the tenant company is restricted **exclusively to explicitly authorized Tenant Owner / Main Admin roles**.
+> 
+> The following metrics and registers are permanently hidden from standard users, office staff, drivers, and helpers:
+> - Total company gross revenue and turnover.
+> - Total company operating expenses and fleet maintenance totals.
+> - Consolidated payroll liabilities and company-wide salaries.
+> - Total employer EPF (12%) and ETF (3%) statutory liabilities.
+> - Company net profit, operating margin, and comprehensive balance sheets.
+> - Bank account balances, cash-on-hand summaries, and corporate receivables.
+> 
+> **Decoupled Permission Architecture**: Permission to *create an expense* does NOT grant permission to view *all company expenses*. Permission to *manage a job* does NOT grant permission to view *company net profit*.
+
+---
+
+### 11.7 Financial Approval Workflows
+To maintain internal accounting controls, the platform enforces maker-checker approval workflows:
+- **Expense Authorization**: Expenses entered by office staff or drivers remain in `status = 'pending_review'` until verified and approved by an authorized administrator. Self-approval of sensitive expenses is blocked.
+- **Payment Reversals & Invoice Voiding**: Reversing a cleared payment or voiding a issued invoice requires explicit administrator authorization with mandatory logged reasons.
+- **Payroll, Loan & Advance Approvals**: Batch payroll runs, employee loan disbursements, and salary advances require formal multi-tier approval prior to cash release.
+
+---
+
+### 11.8 Prevention of Privilege Escalation & Secure Server-Side Authorization
+1. **Server-Side Authorization**: Every API request and database query verifies permissions server-side using Supabase Auth JWT claims and PostgreSQL functions. Frontend UI visibility toggles are treated solely as convenience features.
+2. **Privilege Escalation Defense**: A user cannot modify their own role, assign permissions they do not possess, or provision a user account with higher privileges than their own.
+3. **Audit Defense**: All role modifications and user permission overrides are logged in Table 2.62 `user_activity_logs`.
+
+---
+
+## 12. Comprehensive Employee Payroll, Multi-Frequency Schedules & Deduction Engine
+
+### 12.1 Universal Employee Type Coverage
+The payroll engine natively accommodates all personnel across subscribing companies:
+- **Bowser Drivers**: Heavy vehicle operators compensated via turn-based incentives, base salaries, or trip commissions.
+- **Bowser Helpers**: Crew assistants deploying suction hoses and managing tank leveling.
+- **Office Assistants & Coordinators**: Administrative staff managing customer calls, dispatching, and invoicing.
+- **Supervisors**: Field operations and depot yard managers.
+- **Accountants**: Tax professionals managing ledgers, bank reconciliations, and statutory returns.
+- **Branch Managers**: Regional operational heads overseeing provincial depots.
+- **Other Support Staff**: Mechanics, security, and general maintenance laborers.
+
+---
+
+### 12.2 Separation of Salary Calculation Method vs. Salary Payment Frequency
+> [!IMPORTANT]
+> **Fundamental Accounting Decoupling**:
+> The **Salary Calculation Method** (how earnings are computed) and the **Salary Payment Frequency** (when cash is disbursed) are maintained as two completely independent settings in Table 2.64 `employee_salary_profiles`.
+> 
+> *Example*: An employee whose salary is computed on a **commission or per-turn basis** may receive disbursements **weekly** or **monthly**. An employee on a **daily rate** may be settled **weekly**.
+
+---
+
+### 12.3 Multi-Frequency Schedules (Daily, Weekly, Monthly, Custom)
+Table 2.65 `salary_periods` establishes flexible pay cycles:
+1. **Daily Pay Cycles**: For daily-settled temporary crew or contract laborers.
+2. **Weekly Pay Cycles**: For weekly wage earners, featuring a configurable **week-ending day** (e.g. Friday, Saturday, or Sunday).
+3. **Monthly Pay Cycles**: Standard commercial payroll spanning the 1st to the last day of the calendar month.
+4. **Custom Pay Cycles**: Flexible date ranges for seasonal peaks, monsoon surges, or ad-hoc settlements.
+5. **Distinct Cut-Off & Payment Dates**: Every cycle defines an operational transaction cut-off date and a distinct payout due date.
+
+---
+
+### 12.4 Diverse Salary Calculation Algorithms
+- **Daily Rate**: Earnings = `days_worked * daily_rate_lkr`.
+- **Weekly Rate**: Fixed weekly stipend.
+- **Monthly Fixed**: Standard base salary (`monthly_base_salary_lkr`).
+- **Per-Turn (Activity A & Activity B)**:
+  - Activity A: Customer Collection Turns completed * `customer_turn_rate_lkr` (Default: LKR 1,000).
+  - Activity B: Stock Tank Unloading Turns completed * `stock_transfer_turn_rate_lkr` (Default: LKR 500).
+- **Per-Job**: Fixed payment per dispatched job voucher.
+- **Commission Only**: Fixed percentage of collected customer revenue.
+- **Base Plus Commission**: Monthly base salary + volume-based revenue commission.
+- **Base Plus Allowances**: Base salary + turn allowances + food/overnight allowances.
+- **Vehicle-Capacity Based**: Tiered turn allowances scaled by bowser capacity (e.g. 4,000L vs. 7,000L vs. 10,000L).
+- **Custom Combinations**: Multi-tier combinations combining base salary, turn counts, and overtime.
+
+---
+
+### 12.5 Comprehensive Payroll Calculation Workflow
+During batch payroll processing (Table 2.66 `payroll_runs` and Table 2.67 `payroll_items`), the engine computes each employee's payslip through an invariant 11-step sequence:
 
 ```mermaid
 flowchart TD
-    Req["User Requests Delete Action"] --> CheckScope{"Is Record Financial, Operational, or Master Data?"}
-    
-    CheckScope -->|"Financial Record
-(Invoice, Payment, Expense, Tax)"| FinDeny["HARD DELETE STRICTLY FORBIDDEN
-System forces Status Reversal / Cancellation
-Mandatory Reason & Audit Log Entry"]
-    
-    CheckScope -->|"Operational Record
-(Job, Booking, Stock Adjustment, Waste Move)"| OpDeny["HARD DELETE FORBIDDEN
-Allowed: Status Change to 'cancelled' or 'archived'
-Maintains Forensic Operational History"]
-    
-    CheckScope -->|"Ordinary Master Data
-(Customer, Vehicle, Tank, Zone, Category)"| DepCheck{"Are There Existing Foreign Key Dependencies?
-(Historical Jobs, Invoices, Movements)"}
-    
-    DepCheck -->|"YES (Dependencies Exist)"| BlockHard["HARD DELETE BLOCKED BY DATABASE
-System offers Safe Deactivation: is_active = FALSE
-Record preserved for historical reports"]
-    DepCheck -->|"NO (Zero Dependencies / Mistake)"| AllowHard["HARD DELETE PERMITTED
-Super Admin / Tenant Admin can permanently remove
-Action logged in audit_logs"]
-    
-    CheckScope -->|"Audit Logs & Saved Snapshots"| ImmDeny["APPEND-ONLY IMMUTABILITY
-Hard delete & Updates permanently disabled by database triggers"]
+    Step1["1. Base Earnings Calculation\n(Base Salary, Working Days, Completed Turns)"] --> Step2["2. Additional Earnings\n(Commissions, Approved Allowances, Overtime)"]
+    Step2 --> Step3["3. Gross Salary = Base + Turns + Commissions + Allowances + Overtime"]
+    Step3 --> Step4["4. Statutory EPF Base Determination\n(Gross minus Excluded OT & Travel Bonuses)"]
+    Step4 --> Step5["5. Employee EPF Deduction (8%)\n(Deducted from Employee Gross Salary)"]
+    Step4 --> Step6["6. Employer EPF (12%) & ETF (3%) Costs\n(Additional Employer Overhead - NOT Deducted from Salary)"]
+    Step5 --> Step7["7. Employee Loan Instalment Deductions\n(Linked to Active Loan Schedules)"]
+    Step7 --> Step8["8. Salary Advance Deductions\n(Linked to Active Advance Ledgers)"]
+    Step8 --> Step9["9. Other Authorized Deductions\n(Union Dues, Penalties, Approved Taxes)"]
+    Step9 --> Step10["10. Net Salary Payable =\nGross - EPF(8%) - Loans - Advances - Other Deductions"]
+    Step10 --> Step11["11. Total Employer Payroll Cost =\nGross Salary + Employer EPF (12%) + Employer ETF (3%)"]
 ```
 
-### 14.1 Ordinary Master Data (Customers, Vehicles, Tanks, Categories, Zones)
-1. **Zero-Dependency Hard Delete Permitted**: If an administrator accidentally creates an erroneous customer, vehicle, pricing zone, or expense category and **no jobs, invoices, fuel logs, or financial transactions have ever referenced it**, the administrator is permitted to delete the record permanently.
-2. **Dependency-Preserving Soft Deactivation**: If the master record has even one historical transaction linked to it (e.g. a bowser vehicle that completed 50 jobs last year), a database `RESTRICT` foreign key constraint automatically blocks hard deletion. The application UI presents a safe **"Deactivate / Archive"** action setting `is_active = FALSE`. Deactivated records are excluded from dispatch dropdowns but remain fully visible in historical reports and tax filings.
+---
 
-### 14.2 Financial Records (Invoices, Payments, Expenses, Loans, Taxes)
-1. **Absolute Prohibition of Hard Deletion**: Hard deletion of invoices, payment receipts, allocations, expense vouchers, loan repayments, or tax computations is **permanently blocked at the database engine level**.
+### 12.6 Historical Salary Profile & Rate Snapshot Preservation
+- When a payroll run is approved, a complete snapshot of the employee's active salary profile, applicable turn rates, and statutory contribution rates is serialized into `payroll_items.salary_profile_snapshot_json`.
+- Future alterations to company turn rates or employee base salaries **never alter or recalculate historical payroll vouchers**.
+
+---
+
+## 13. Employee Loans, Salary Advances & Three-Account Separation Engine
+
+### 13.1 Employee Commercial Loan Management
+Tenant administrators can issue and service company loans for any employee (Table 2.69 `employee_loans`):
+- **Optional & Configurable Interest**: Interest rates are fully optional (`annual_interest_rate_pct >= 0`). The system **never assumes or mandates interest** on staff welfare loans.
+- **Amortization Schedules**: Table 2.70 `employee_loan_schedules` maintains installment due dates, principal, and interest portions across monthly, weekly, or daily cycles.
+- **Repayment Tracking**: Repayments occur seamlessly via payroll deductions or direct cash/bank settlements, updating `current_outstanding_balance_lkr` in real time.
+- **Early Settlement & Restructuring**: Supports lump-sum early settlements, loan write-offs, or schedule adjustments with full audit history.
+
+---
+
+### 13.2 Salary Advance Management
+Short-term salary advances are managed completely separately from employee loans (Table 2.72 `salary_advances`):
+- **Purpose**: Facilitates mid-month wage advances to assist crew members with emergency living expenses.
+- **Flexible Recovery Schedules**: Supports single-cycle deduction from the immediate next salary, or multi-period fixed deductions.
+- **Duplicate Deduction Prevention**: Deductions link directly to `payroll_deductions`, guaranteeing that each recovery decreases the advance balance exactly once.
+
+---
+
+### 13.3 Mandatory Three-Account Separation Rule
+> [!IMPORTANT]
+> **Strict Non-Offsetting Mandate**:
+> The platform strictly isolates three independent employee financial accounts and **permanently prohibits automatic offsetting**:
+> 
+> 1. **Account A: Company Payable / Driver Cash Handover**:
+>    Money collected by the employee from customers on behalf of the company. It represents company cash and must be handed over in full to depot management.
+> 2. **Account B: Employee Loans**:
+>    Formal commercial loans issued by the company to the employee, amortized over agreed repayment schedules.
+> 3. **Account C: Salary Advances**:
+>    Short-term wage advances recovered via upcoming payroll deductions.
+> 
+> **CRITICAL ARCHITECTURAL RULE**: Under no circumstances does the system merge or offset these three balances into a single net figure. An outstanding cash handover can **never** be silently offset against unpaid salary or an outstanding loan balance. Each account is maintained and displayed with its own independent transaction ledger.
+
+---
+
+### 13.4 Accounting Invariant: Loan Repayments & Advance Recoveries are NEVER Company Operating Expenses
+- **Cash Outflow Accounting**: When a loan or salary advance is disbursed, it represents an asset (receivable from employee) on the company balance sheet—it is **NOT** a business operating expense.
+- **Payroll Deduction Accounting**: When a loan installment or advance recovery is deducted during payroll, it reduces the net cash paid to the employee. It **must NEVER be recorded as an additional company operating expense a second time**, preventing catastrophic financial double-counting.
+
+---
+
+## 14. Statutory EPF & ETF Compliance Engine
+
+### 14.1 Statutory Contribution Rates: EPF 8% Employee / 12% Employer; ETF 3% Employer Only
+The platform implements Sri Lankan statutory social security compliance using effective-dated rules (Table 2.74 `statutory_contribution_rules`):
+- **Employees' Provident Fund (EPF)**:
+  - **Employee Contribution**: **8.00%** deducted from employee eligible earnings.
+  - **Employer Contribution**: **12.00%** paid entirely by the employer as an overhead cost.
+  - **Total EPF Remitted**: **20.00%** remitted to the Central Bank of Sri Lanka EPF Department.
+- **Employees' Trust Fund (ETF)**:
+  - **Employer Contribution**: **3.00%** paid entirely by the employer.
+  - **Employee Contribution**: **0.00%** (**STRICT INVARIANT**).
+
+---
+
+### 14.2 Strict ETF Invariant: ETF is Paid Entirely by Employer and is NEVER Deducted from Employee Salary
+> [!IMPORTANT]
+> **Statutory Zero-Deduction Invariant**:
+> Under the Employees' Trust Fund Act No. 46 of 1980, the 3% ETF contribution is an **exclusive employer liability**.
+> 
+> Table 2.78 `etf_contribution_records` enforces a database check constraint: `CHECK (employee_contribution_lkr = 0.00)`. Under no circumstances does the application, UI, or database deduct ETF from an employee's salary.
+
+---
+
+### 14.3 Configurable & Versioned Included vs. Excluded Earnings Components
+In strict compliance with official Department of Labour and EPF/ETF Board guidelines, eligible earnings components are maintained in versioned JSON configurations:
+- **Included in Eligible Earnings**:
+  - Basic salary and wages.
+  - Cost of living allowances (COLA).
+  - Special allowances and hardship allowances.
+  - Holiday pay and holiday allowances.
+  - Food allowances and cash meal subsidies.
+  - Commissions and piece-rate payments.
+  - Contract-basis fixed remuneration.
+- **Strictly Excluded from Eligible Earnings**:
+  - Overtime payments (OT).
+  - Reimbursable traveling expenses and vehicle mileage allowances.
+  - Annual incentive bonuses and discretionary festival bonuses.
+
+---
+
+### 14.4 Manual Adjustment Modes with Statutory Compliance Warnings
+- **Authorized Adjustments**: Tenant administrators and accountants can adjust calculated EPF or ETF figures to handle complex edge cases (Table 2.77 & 2.78).
+- **Compliance Warnings**: If a manual override deviates from statutory 8%, 12%, or 3% formulas, the system generates an explicit **Statutory Compliance Warning** requiring a mandatory justification and accountant audit sign-off.
+
+---
+
+### 14.5 Statutory Remittance Calendars & Payment Proof Verification
+- **Remittance Deadline**: Monthly EPF and ETF remittances are due by the **last working day of the following month**. The system triggers automated dashboard alerts 7 days and 2 days prior to the statutory deadline.
+- **Remittance Ledger**: Table 2.79 `statutory_payment_records` captures bank transaction reference numbers, payment dates, and uploaded bank deposit receipts.
+- **Electronic Submission Compliance**: Supports data export formats complying with the ETF Board's electronic submission mandates (including mandatory electronic filing for employers with 15+ employees effective from July 2026).
+
+---
+
+### 14.6 Employer Payroll Cost Reconciliation
+The true cost of employment is transparently computed and tracked:
+$$\text{Total Employer Cost} = \text{Gross Salary} + \text{Employer EPF (12\%)} + \text{Employer ETF (3\%)}$$
+Employee EPF (8%) is recognized as a salary deduction and is **never** added to employer cost.
+
+---
+
+## 15. Value Added Tax (VAT) Accounting, Invoice Calculation & Threshold Monitoring Engine
+
+### 15.1 Tenant-Specific VAT Registration Lifecycle
+Because different gully bowser operators maintain different legal formations and turnover levels:
+- **DW Transport Status**: Formally initialized as **`not_registered`**. All customer invoices are issued as ordinary commercial bills without VAT.
+- **Subscribing Tenant Flexibility**: Each tenant independently manages its status in Table 2.80 `tenant_tax_registrations` (`not_registered`, `pending_registration`, `registered`, `suspended`, `cancelled`, `deregistered`).
+- **Effective-Date Gating**: An administrator cannot charge VAT until the certified registration effective date is reached.
+
+---
+
+### 15.2 Effective-Dated VAT Rate Engine
+- Starting standard VAT rate is configured as **18.00%** under the Value Added Tax (Amendment) Act No. 32 of 2023.
+- Table 2.81 `vat_rate_rules` maintains historical and future tax rates with effective dates, ensuring that future gazette changes do not alter historical tax invoices.
+- Supports Standard Rated (18%), Zero Rated (0%), Exempt, and Outside Scope classifications.
+
+---
+
+### 15.3 VAT Exclusive vs. VAT Inclusive Mathematical Formulation & Invoicing Templates
+The engine supports both pricing conventions with full mathematical fidelity:
+
+#### A. VAT Exclusive Formulation (Commercial / Industrial Standard)
+Given an agreed service charge $S = \text{LKR } 10,000$ and VAT rate $r = 18\%$:
+$$\text{Taxable Value} = S = \text{LKR } 10,000.00$$
+$$\text{Output VAT} = S \times r = 10,000 \times 0.18 = \text{LKR } 1,800.00$$
+$$\text{Total Tax Invoice Amount} = \text{Taxable Value} + \text{Output VAT} = \text{LKR } 11,800.00$$
+
+#### B. VAT Inclusive Formulation (Residential / Retail Standard)
+Given an agreed total payment $P = \text{LKR } 11,800$ and VAT rate $r = 18\%$:
+$$\text{Taxable Value} = \frac{P}{1 + r} = \frac{11,800}{1.18} = \text{LKR } 10,000.00$$
+$$\text{Output VAT} = P - \text{Taxable Value} = 11,800 - 10,000 = \text{LKR } 1,800.00$$
+
+---
+
+### 15.4 Input VAT on Business Purchases & 4-Tier Eligibility Classification
+When a tenant pays VAT on diesel, spare parts, vacuum pump overhauls, or workshop repairs, the tax is recorded in Table 2.84 `purchase_tax_lines`:
+- **Eligible in Full (`eligible_full`)**: VAT directly incurred on revenue-generating gully bowser operations, deductible against Output VAT.
+- **Ineligible / Blocked (`ineligible_blocked`)**: Non-deductible input tax under statutory regulations (e.g. staff entertainment, personal assets).
+- **Partially Eligible (`partially_eligible`)**: Overhead expenses requiring apportionment.
+- **Pending Review (`pending_accountant_review`)**: Default initial state requiring certified accountant verification.
+
+---
+
+### 15.5 Rolling Statutory VAT Threshold Monitoring (> LKR 15M/Quarter; > LKR 60M/12-Month)
+Table 2.85 `vat_periods` continuously tracks each tenant's cumulative taxable supplies:
+1. **Quarterly Threshold**: LKR 15,000,000 per calendar quarter.
+2. **Annual Threshold**: LKR 60,000,000 over any consecutive 12-month rolling period.
+3. **Automated Warning Trigger**: When cumulative turnover reaches 85% of either threshold, the dashboard displays an active **VAT Registration Advisory Warning**, advising the proprietor to consult a certified tax practitioner.
+
+---
+
+### 15.6 Provisional VAT Return Calculation Worksheet & Accountant Certification
+At the close of each tax period, Table 2.86 `vat_return_summaries` calculates:
+$$\text{Net VAT Position} = \text{Total Output VAT Collected} - \text{Total Eligible Input VAT Claimed}$$
+- If positive: Balance VAT payable to the Inland Revenue Department.
+- If negative: VAT credit balance carried forward or claimed as refund.
+- All worksheets are explicitly tagged with a mandatory disclaimer: *Provisional system calculation prepared for certified accountant review and statutory Inland Revenue Department filing.*
+
+---
+
+### 15.7 VAT Credit Notes, Debit Notes & Audit History
+- Previously issued tax invoices are **never silently edited**. Corrections, discounts, or cancellations are executed strictly through formal **VAT Credit Notes** or **Debit Notes** (Table 2.86 `vat_adjustments`) preserving full statutory auditability.
+
+---
+
+## 16. Employee Mobile App: "My Salary & Finance" Experience & Privacy Safeguards
+
+### 16.1 My Salary Dashboard
+Authorized employees (drivers, helpers, office staff) access their personal compensation records via the **"My Salary & Finance"** section in the mobile app:
+- Current active pay period and salary payment cadence (daily, weekly, monthly).
+- Real-time breakdown of base earnings, completed customer turns (Activity A), and stock transfer turns (Activity B).
+- Overtime earnings and approved travel/food allowances.
+- Itemized deductions: Employee EPF (8%), loan installments, and advance recoveries.
+- Net salary payable and downloadable digital PDF payslips.
+
+---
+
+### 16.2 My Employee Loans
+- Active loan account details: original principal, start date, installment amount, and repayment cadence.
+- Complete historical repayment journal distinguishing principal repaid from interest.
+- Remaining loan balance and next scheduled deduction date.
+
+---
+
+### 16.3 My Salary Advances
+- Disbursed advance sums, issue dates, and recovery schedules.
+- Historical deductions logged per salary cycle and current outstanding balance.
+
+---
+
+### 16.4 My Company Payable
+For employees with cash collection duties (Drivers):
+- Real-time ledger of cash collected today from customers.
+- Approved on-road expenses disbursed from pocket cash.
+- Cumulative cash handed over to depot management and remaining cash balance due.
+
+---
+
+### 16.5 Absolute Data Privacy Guardrails
+> [!IMPORTANT]
+> **Zero Exposure of Peer or Corporate Data**:
+> The employee mobile view is strictly isolated:
+> - Employees can **NEVER view other staff members' wages, loans, or advances**.
+> - Employees can **NEVER view company-wide financial turnover, fleet profit, or bank accounts**.
+> - Employees can **NEVER view total employer EPF (12%) or ETF (3%) liabilities across the company**.
+> - **ETF is NEVER displayed as a salary deduction**—it is presented purely as an employer-funded social security entitlement.
+
+---
+
+---
+
+## 17. Approved SAFE DELETE Policy & Operational Lifecycle Rules
+
+To prevent catastrophic data loss, comply with Sri Lankan legal accounting standards, and maintain complete audit defensibility, the platform enforces strict deletion and archival policies across all applications (Admin Web, Admin Mobile, Driver Mobile, and Platform Admin):
+
+```mermaid
+flowchart TD
+    Req["User Requests Delete Action"] --> CheckScope{"Is Record Financial, Statutory, Payroll, Operational, or Master Data?"}
+    
+    CheckScope -->|"Financial, Statutory or Payroll Record\n(Invoice, Payment, EPF, ETF, VAT, Loan, Salary)"| FinDeny["HARD DELETE STRICTLY FORBIDDEN\nSystem forces Status Reversal / Cancellation\nMandatory Reason & Audit Log Entry"]
+    
+    CheckScope -->|"Operational Record\n(Job, Booking, Stock Adjustment, Waste Move)"| OpDeny["HARD DELETE FORBIDDEN\nAllowed: Status Change to 'cancelled' or 'archived'\nMaintains Forensic Operational History"]
+    
+    CheckScope -->|"Ordinary Master Data\n(Customer, Vehicle, Tank, Zone, Category)"| DepCheck{"Are There Existing Foreign Key Dependencies?\n(Historical Jobs, Invoices, Movements)"}
+    
+    DepCheck -->|"YES (Dependencies Exist)"| BlockHard["HARD DELETE BLOCKED BY DATABASE\nSystem offers Safe Deactivation: is_active = FALSE\nRecord preserved for historical reports"]
+    DepCheck -->|"NO (Zero Dependencies / Mistake)"| AllowHard["HARD DELETE PERMITTED\nSuper Admin / Tenant Admin can permanently remove\nAction logged in user_activity_logs"]
+    
+    CheckScope -->|"Audit Logs & Saved Snapshots"| ImmDeny["APPEND-ONLY IMMUTABILITY\nHard delete & Updates permanently disabled by database triggers"]
+```
+
+### 17.1 Ordinary Master Data (Customers, Vehicles, Tanks, Categories, Zones, Roles)
+1. **Zero-Dependency Hard Delete Permitted**: If an administrator accidentally creates an erroneous customer, vehicle, pricing zone, role, or category and **no jobs, invoices, fuel logs, payroll items, or financial transactions have ever referenced it**, the administrator is permitted to delete the record permanently.
+2. **Dependency-Preserving Soft Deactivation**: If the master record has even one historical transaction linked to it (e.g. a vehicle that completed 50 jobs last year, or a role assigned to past users), a database `RESTRICT` foreign key constraint automatically blocks hard deletion. The application UI presents a safe **"Deactivate / Archive"** action setting `is_active = FALSE`. Deactivated records are excluded from dispatch dropdowns but remain fully visible in historical reports and tax filings.
+
+### 17.2 Financial, Statutory & Payroll Records (Invoices, Payments, EPF, ETF, VAT, Loans, Salaries)
+1. **Absolute Prohibition of Hard Deletion**: Hard deletion of invoices, payment receipts, payroll runs, EPF/ETF contribution records, VAT lines, employee loans, or salary advances is **permanently blocked at the database engine level**.
 2. **Audited Reversals & Cancellations**: Erroneous financial entries must be corrected via formal accounting cancellations or reversal credit notes:
    - Invoices are marked `payment_status = 'void'` with a mandatory cancellation explanation.
    - Payments are reversed with `is_cancelled = TRUE` and recorded in `audit_logs`.
-   - Expenses are marked `status = 'cancelled'` requiring senior administrator approval.
-   - Tax computations remain preserved in versioned snapshots.
+   - Payroll runs are marked `status = 'cancelled'` prior to payout disbursal.
+   - VAT invoices are corrected strictly via formal **VAT Credit Notes** or **Debit Notes**.
 
-### 14.3 Operational Records (Bookings, Jobs, Stock Movements, Fuel Logs)
+### 17.3 Operational Records (Bookings, Jobs, Stock Movements, Fuel Logs)
 1. **Integrity Preservation**: Field service trips, completed suction turns, waste movement entries, and diesel logs represent physical historical events that cannot be un-happened.
 2. **Archival & Cancellation Workflow**:
    - Cancelled customer bookings transition to `booking_status = 'cancelled'`.
    - Failed or aborted customer trips transition to `job_status = 'failed'` triggering callout transport charges.
    - Erroneous stock tank readings are never erased; they are corrected via offsetting `stock_adjustments` entries with documented physical dip-tape readings.
 
-### 14.4 Audit Logs & Frozen Financial Snapshots
-1. **Append-Only Immutability**: Tables `audit_logs`, `platform_audit_logs`, `subscription_lifecycle_logs`, and `custom_financial_reports.frozen_report_data` are append-only.
+### 17.4 Audit Logs & Frozen Financial Snapshots
+1. **Append-Only Immutability**: Tables `audit_logs`, `platform_audit_logs`, `subscription_lifecycle_logs`, `user_activity_logs`, and `custom_financial_reports.frozen_report_data` are append-only.
 2. **Database Engine Triggers**: PostgreSQL triggers reject any incoming `UPDATE` or `DELETE` SQL statements against these tables, even if initiated by a Tenant Admin or Super Admin.
 
 ---
 
-## 12. Security, Row-Level Security (RLS) & Database Validation Rules
+## 18. Security, Row-Level Security (RLS) Policy Matrix (86 Tables) & Database Validation Rules
 
-### 15.1 Row-Level Security (RLS) Policy Matrix (57 Tables)
+### 18.1 Row-Level Security (RLS) Policy Matrix (86 Tables)
 
-All tables in the database enforce PostgreSQL Row-Level Security. Logical tenant data isolation is enforced through server-validated JWT session claims, guaranteeing that no tenant can ever read, write, update, or delete another company's records.
+All 86 tables in the database enforce PostgreSQL Row-Level Security. Logical tenant data isolation is enforced through server-validated JWT session claims, guaranteeing that no tenant can ever read, write, update, or delete another company's records.
 
-| # | Table Name | Scope | Super Admin Platform Access | Tenant Admin Access | Tenant Accountant Access | Tenant Manager Access | Tenant Driver & Helper Access |
-|---|---|---|---|---|---|---|---|
-| **Tier 1: Global Platform & SaaS Governance (11 Tables)** |
-| 1 | `tenants` | Global | Full Access (CRUD) | Read Own Tenant Profile | Read Own Tenant Profile | Read Own Tenant Profile | Read Own Tenant Name/ID |
-| 2 | `subscription_plans` | Global | Full Access (CRUD) | Read Active Plans | Read Active Plans | Read Active Plans | No Access |
-| 3 | `subscription_plan_features`| Global | Full Access (CRUD) | Read Own Plan Features | Read Own Plan Features | Read Own Plan Features | No Access |
-| 4 | `tenant_subscriptions` | Global | Full Access (CRUD) | Read Own Subscription | Read Own Subscription | Read Own Subscription | No Access |
-| 5 | `subscription_invoices` | Global | Full Access (CRUD) | Read Own Platform Invoices | Read Own Platform Invoices | Read Own Platform Invoices | No Access |
-| 6 | `subscription_payments` | Global | Full Access (Verify) | Create Payment Proof, Read Own | Create Payment Proof, Read Own | Read Own Payment History | No Access |
-| 7 | `subscription_lifecycle_logs`| Global | Read All (Insert via System) | Read Own Transitions | Read Own Transitions | Read Own Transitions | No Access |
-| 8 | `platform_subscription_configs`| Global | Full Access (CRUD) | Read Public Policies | Read Public Policies | Read Public Policies | No Access |
-| 9 | `platform_announcements` | Global | Full Access (CRUD) | Read Targeted Notices | Read Targeted Notices | Read Targeted Notices | Read Targeted Notices |
-| 10 | `platform_audit_logs` | Global | Append-Only (Super Admin Audit) | No Access | No Access | No Access | No Access |
-| 11 | `support_access_grants` | Global / Security | Full Access (Request & Audit) | Approve / Revoke For Own Tenant | Read Active Grants | Read Active Grants | No Access |
-| **Tier 2: Tenant-User Membership Bridge (1 Table)** |
-| 12 | `tenant_memberships` | Global Bridge | Full Access (CRUD) | Full Manage Own Memberships | Read Own Memberships | Read Own Memberships | Read Own Membership |
+| # | Table Name | Scope | Super Admin Platform Access | Tenant Owner / Admin Access | Tenant Accountant Access | Tenant Manager Access | Office Staff Access | Driver & Helper Access |
+|---|---|---|---|---|---|---|---|---|
+| **Tier 1: Global Platform & SaaS Governance (12 Tables)** |
+| 1 | `tenants` | Global | Full Access (CRUD) | Read Own Tenant Profile | Read Own Tenant Profile | Read Own Tenant Profile | Read Profile | Read Own Tenant Name/ID |
+| 2 | `subscription_plans` | Global | Full Access (CRUD) | Read Active Plans | Read Active Plans | Read Active Plans | No Access | No Access |
+| 3 | `subscription_plan_features`| Global | Full Access (CRUD) | Read Own Plan Features | Read Own Plan Features | Read Own Plan Features | No Access | No Access |
+| 4 | `tenant_subscriptions` | Global | Full Access (CRUD) | Read Own Subscription | Read Own Subscription | Read Own Subscription | No Access | No Access |
+| 5 | `subscription_invoices` | Global | Full Access (CRUD) | Read Own Platform Invoices | Read Own Platform Invoices | Read Own Platform Invoices | No Access | No Access |
+| 6 | `subscription_payments` | Global | Full Access (Verify) | Create Payment Proof, Read Own | Create Payment Proof, Read Own | Read Own Payment History | No Access | No Access |
+| 7 | `subscription_lifecycle_logs`| Global | Read All (Insert via System) | Read Own Transitions | Read Own Transitions | Read Own Transitions | No Access | No Access |
+| 8 | `platform_subscription_configs`| Global | Full Access (CRUD) | Read Public Policies | Read Public Policies | Read Public Policies | No Access | No Access |
+| 9 | `platform_announcements` | Global | Full Access (CRUD) | Read Targeted Notices | Read Targeted Notices | Read Targeted Notices | Read Targeted Notices | Read Targeted Notices |
+| 10 | `platform_audit_logs` | Global | Append-Only (Super Admin Audit) | No Access | No Access | No Access | No Access | No Access |
+| 11 | `support_access_grants` | Global / Security | Full Access (Request & Audit) | Approve / Revoke For Own Tenant | Read Active Grants | Read Active Grants | No Access | No Access |
+| 12 | `permission_definitions`| Global Reference | Full Access (CRUD) | Read Permission Catalog | Read Permission Catalog | Read Permission Catalog | Read Permission Catalog | No Access |
+| **Tier 2: Tenant-User Membership & Granular RBAC (5 Tables)** |
+| 13 | `tenant_memberships` | Global Bridge | Full Access (CRUD) | Full Manage Own Memberships | Read Own Memberships | Read Own Memberships | Read Own Membership | Read Own Membership |
+| 14 | `tenant_roles` | Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Read Roles | Read Roles | Read Assigned Role | Read Assigned Role |
+| 15 | `role_permissions` | Tenant-Owned | Emergency Support Only | Full Manage (Configure) | Read Permissions | Read Permissions | No Access | No Access |
+| 16 | `user_permission_overrides`| Tenant-Owned | Emergency Support Only | Full Manage (Grant/Deny) | Read Overrides | Read Overrides | No Access | No Access |
+| 17 | `user_activity_logs` | Tenant-Owned | Emergency Support Only | Read Own Logs (Append Only) | Read Own Logs | Read Own Logs | Read Own Logs | No Access |
 | **Tier 3: Core Operational & Financial Tenant Tables (43 Tables)** |
-| 13 | `business_profile` | Tenant-Owned | Emergency Support Only | Full Manage (Update Profile) | Read Profile | Read Profile | Read Profile |
-| 14 | `profiles` | Tenant-Owned | Emergency Support Only | Full Manage Own Staff | Read Staff Credentials | Read Staff Profiles | Read/Update Own Profile Photo |
-| 15 | `customers` | Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Read All | Full Manage (CRUD) | Read Assigned Job Customers |
-| 16 | `vehicles` | Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Read All | Full Manage (CRUD) | Read Assigned Vehicles |
-| 17 | `disposal_sites` | Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Read All | Full Manage (CRUD) | Read Active Sites |
-| 18 | `stock_tanks` | Tenant-Owned | Emergency Support Only | Full Manage (Edit Capacity) | Read Levels | Full Manage (Edit Details) | Read Tank Levels |
-| 19 | `stock_adjustments` | Tenant-Owned | Emergency Support Only | Full Manage (Audited Adjust) | Read All | Insert Adjustment | No Access |
-| 20 | `waste_movements` | Tenant-Owned | Emergency Support Only | Full Manage (Audit/Verify) | Read All | Full Manage (Audit/Verify) | Insert Own Trip Movements |
-| 21 | `disposal_site_credits`| Tenant-Owned | Emergency Support Only | Full Manage (Top-Up/Audit) | Read & Reconcile | Full Manage (Top-Up) | Read Balance |
-| 22 | `service_zones` | Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Read All | Full Manage (CRUD) | Read Zones |
-| 23 | `pricing_rules` | Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Read All | Full Manage (CRUD) | No Access |
-| 24 | `transport_charge_rules`| Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Read All | Full Manage (CRUD) | No Access |
-| 25 | `bookings` | Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Read All | Full Manage (CRUD) | Read Assigned Trips |
-| 26 | `jobs` | Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Read All | Full Manage (CRUD) | Update Assigned Job & Status |
-| 27 | `job_stages` | Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Read All | Full Manage (CRUD) | Insert Stage Telemetry & Photos |
-| 28 | `invoices` | Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Full Manage (Audit/Tax) | Full Manage (Issue Invoices) | No Access (Blind) |
-| 29 | `invoice_items` | Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Full Manage (Audit/Tax) | Full Manage (Items) | No Access (Blind) |
-| 30 | `other_business_incomes`| Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Full Manage (Audit/Tax) | Create / Read | No Access |
-| 31 | `payments` | Tenant-Owned | Emergency Support Only | Full Manage (Verify/Allocate) | Full Manage (Reconcile) | Verify / Allocate Payments | Insert Collected Cash Only |
-| 32 | `payment_allocations` | Tenant-Owned | Emergency Support Only | Full Manage (Allocate Debt) | Full Manage (Audit Debt) | Allocate Debt | No Access (Blind) |
-| 33 | `cash_handovers` | Tenant-Owned | Emergency Support Only | Full Manage (Verify Handover) | Read All | Verify Handover | Insert Driver Handover |
-| 34 | `fuel_logs` | Tenant-Owned | Emergency Support Only | Full Manage (Verify Logs) | Read All | Full Manage (Verify Logs) | Insert Own Fuel Log & Photos |
-| 35 | `expense_categories` | Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Full Manage (Tax Config) | Read Categories | Read On-Road Categories |
-| 36 | `expenses` | Tenant-Owned | Emergency Support Only | Full Manage (Approve/Reject) | Full Manage (Audit) | Approve / Reject Expenses | Insert On-Road Expense & Slips |
-| 37 | `company_expenses` | Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Full Manage (Audit/Tax) | Read / Insert Overheads | No Access |
-| 38 | `expense_documents` | Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Full Manage (Audit Docs) | Full Manage (Docs) | Upload Own Expense Slips |
-| 39 | `business_loans` | Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Full Manage (Schedule) | Read Loans | No Access |
-| 40 | `loan_repayments` | Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Full Manage (Reconcile) | Read Repayments | No Access |
-| 41 | `proprietor_drawings` | Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Full Manage (Audit) | No Access | No Access |
-| 42 | `proprietor_other_incomes`| Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Full Manage (Audit) | No Access | No Access |
-| 43 | `tax_year_configs` | Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Full Manage (Configure) | Read Current Tax Year | No Access |
-| 44 | `capital_assets` | Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Full Manage (Register) | Read Assets | No Access |
-| 45 | `capital_allowance_schedules`| Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Full Manage (Compute) | Read Schedules | No Access |
-| 46 | `tax_adjustments` | Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Full Manage (Certify) | Read Adjustments | No Access |
-| 47 | `annual_tax_computations`| Tenant-Owned | Emergency Support Only | Full Manage (Approve/Sign) | Full Manage (Certify) | Read Computations | No Access |
-| 48 | `tax_computation_line_items`| Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Full Manage (Worksheet) | Read Worksheets | No Access |
-| 49 | `accountant_reviews` | Tenant-Owned | Emergency Support Only | Full Manage (View/Sign) | Full Manage (Certify Sign-off)| Read Reviews | No Access |
-| 50 | `compensation_rules` | Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Read Payroll Rules | Read Payroll Rules | No Access |
-| 51 | `crew_settlements` | Tenant-Owned | Emergency Support Only | Full Manage (Approve/Pay) | Full Manage (Audit/Tax) | Read Settlements | Read Own Payroll Settlement |
-| 52 | `staff_leave_requests`| Tenant-Owned | Emergency Support Only | Full Manage (Approve/Reject) | Read Roster | Full Manage (Approve) | Insert Own Request, Read Own |
-| 53 | `broadcast_messages` | Tenant-Owned | Emergency Support Only | Full Manage (Broadcast) | Read Notices | Full Manage (Broadcast) | Read Targeted Notices |
-| 54 | `message_read_receipts`| Tenant-Owned | Emergency Support Only | Read All Receipts | Read Receipts | Read All Receipts | Insert Own Read Receipt |
-| 55 | `audit_logs` | Tenant-Owned | Emergency Support Only | Read Own Logs (Append Only) | Read Own Logs | Read Own Logs | No Access |
-| **Tier 4: Custom Financial Report Generator Tables (2 Tables)** |
-| 56 | `custom_financial_reports`| Tenant-Owned | Emergency Support Only | Full Manage (Generate/Save/PDF)| Read & Audit Frozen Reports | Read Saved Reports | No Access |
-| 57 | `custom_report_items` | Tenant-Owned | Emergency Support Only | Full Manage (Select Items) | Read Linked Items | Read Linked Items | No Access |
+| 18 | `business_profile` | Tenant-Owned | Emergency Support Only | Full Manage (Update Profile) | Read Profile | Read Profile | Read Profile | Read Profile |
+| 19 | `profiles` | Tenant-Owned | Emergency Support Only | Full Manage Own Staff Users | Read Staff Credentials | Read Staff Profiles | Read Own Profile | Read/Update Own Profile Photo |
+| 20 | `customers` | Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Read All | Full Manage (CRUD) | Per Granular RBAC | Read Assigned Job Customers |
+| 21 | `vehicles` | Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Read All | Full Manage (CRUD) | Per Granular RBAC | Read Assigned Vehicles |
+| 22 | `disposal_sites` | Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Read All | Full Manage (CRUD) | Per Granular RBAC | Read Active Sites |
+| 23 | `stock_tanks` | Tenant-Owned | Emergency Support Only | Full Manage (Edit Capacity) | Read Levels | Full Manage (Edit Details) | Per Granular RBAC | Read Tank Levels |
+| 24 | `stock_adjustments` | Tenant-Owned | Emergency Support Only | Full Manage (Audited Adjust) | Read All | Insert Adjustment | Per Granular RBAC | No Access |
+| 25 | `waste_movements` | Tenant-Owned | Emergency Support Only | Full Manage (Audit/Verify) | Read All | Full Manage (Audit/Verify) | Per Granular RBAC | Insert Own Trip Movements |
+| 26 | `disposal_site_credits`| Tenant-Owned | Emergency Support Only | Full Manage (Top-Up/Audit) | Read & Reconcile | Full Manage (Top-Up) | Per Granular RBAC | Read Balance |
+| 27 | `service_zones` | Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Read All | Full Manage (CRUD) | Per Granular RBAC | Read Zones |
+| 28 | `pricing_rules` | Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Read All | Full Manage (CRUD) | Per Granular RBAC | No Access |
+| 29 | `transport_charge_rules`| Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Read All | Full Manage (CRUD) | Per Granular RBAC | No Access |
+| 30 | `bookings` | Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Read All | Full Manage (CRUD) | Per Granular RBAC | Read Assigned Trips |
+| 31 | `jobs` | Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Read All | Full Manage (CRUD) | Per Granular RBAC | Update Assigned Job & Status |
+| 32 | `job_stages` | Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Read All | Full Manage (CRUD) | Per Granular RBAC | Insert Stage Telemetry & Photos |
+| 33 | `invoices` | Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Full Manage (Audit/Tax) | Full Manage (Issue Invoices) | Per Granular RBAC | No Access (Blind) |
+| 34 | `invoice_items` | Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Full Manage (Audit/Tax) | Full Manage (Items) | Per Granular RBAC | No Access (Blind) |
+| 35 | `other_business_incomes`| Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Full Manage (Audit/Tax) | Create / Read | Per Granular RBAC | No Access |
+| 36 | `payments` | Tenant-Owned | Emergency Support Only | Full Manage (Verify/Allocate) | Full Manage (Reconcile) | Verify / Allocate Payments | Per Granular RBAC | Insert Collected Cash Only |
+| 37 | `payment_allocations` | Tenant-Owned | Emergency Support Only | Full Manage (Allocate Debt) | Full Manage (Audit Debt) | Allocate Debt | Per Granular RBAC | No Access (Blind) |
+| 38 | `cash_handovers` | Tenant-Owned | Emergency Support Only | Full Manage (Verify Handover) | Read All | Verify Handover | Per Granular RBAC | Insert Driver Handover |
+| 39 | `fuel_logs` | Tenant-Owned | Emergency Support Only | Full Manage (Verify Logs) | Read All | Full Manage (Verify Logs) | Per Granular RBAC | Insert Own Fuel Log & Photos |
+| 40 | `expense_categories` | Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Full Manage (Tax Config) | Read Categories | Per Granular RBAC | Read On-Road Categories |
+| 41 | `expenses` | Tenant-Owned | Emergency Support Only | Full Manage (Approve/Reject) | Full Manage (Audit) | Approve / Reject Expenses | Per Granular RBAC | Insert On-Road Expense & Slips |
+| 42 | `company_expenses` | Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Full Manage (Audit/Tax) | Read / Insert Overheads | Per Granular RBAC | No Access |
+| 43 | `expense_documents` | Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Full Manage (Audit Docs) | Full Manage (Docs) | Per Granular RBAC | Upload Own Expense Slips |
+| 44 | `business_loans` | Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Full Manage (Schedule) | Read Loans | No Access | No Access |
+| 45 | `loan_repayments` | Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Full Manage (Reconcile) | Read Repayments | No Access | No Access |
+| 46 | `proprietor_drawings` | Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Full Manage (Audit) | No Access | No Access | No Access |
+| 47 | `proprietor_other_incomes`| Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Full Manage (Audit) | No Access | No Access | No Access |
+| 48 | `tax_year_configs` | Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Full Manage (Configure) | Read Current Tax Year | No Access | No Access |
+| 49 | `capital_assets` | Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Full Manage (Register) | Read Assets | No Access | No Access |
+| 50 | `capital_allowance_schedules`| Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Full Manage (Compute) | Read Schedules | No Access | No Access |
+| 51 | `tax_adjustments` | Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Full Manage (Certify) | Read Adjustments | No Access | No Access |
+| 52 | `annual_tax_computations`| Tenant-Owned | Emergency Support Only | Full Manage (Approve/Sign) | Full Manage (Certify) | Read Computations | No Access | No Access |
+| 53 | `tax_computation_line_items`| Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Full Manage (Worksheet) | Read Worksheets | No Access | No Access |
+| 54 | `accountant_reviews` | Tenant-Owned | Emergency Support Only | Full Manage (View/Sign) | Full Manage (Certify Sign-off)| Read Reviews | No Access | No Access |
+| 55 | `compensation_rules` | Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Read Payroll Rules | Read Payroll Rules | No Access | No Access |
+| 56 | `crew_settlements` | Tenant-Owned | Emergency Support Only | Full Manage (Approve/Pay) | Full Manage (Audit/Tax) | Read Settlements | No Access | Read Own Payroll Settlement |
+| 57 | `staff_leave_requests`| Tenant-Owned | Emergency Support Only | Full Manage (Approve/Reject) | Read Roster | Full Manage (Approve) | Per Granular RBAC | Insert Own Request, Read Own |
+| 58 | `broadcast_messages` | Tenant-Owned | Emergency Support Only | Full Manage (Broadcast) | Read Notices | Full Manage (Broadcast) | Per Granular RBAC | Read Targeted Notices |
+| 59 | `message_read_receipts`| Tenant-Owned | Emergency Support Only | Read All Receipts | Read Receipts | Read All Receipts | Per Granular RBAC | Insert Own Read Receipt |
+| 60 | `audit_logs` | Tenant-Owned | Emergency Support Only | Read Own Logs (Append Only) | Read Own Logs | Read Own Logs | No Access | No Access |
+| **Tier 4: Custom Financial Report Generator (2 Tables)** |
+| 61 | `custom_financial_reports`| Tenant-Owned | Emergency Support Only | Full Manage (Generate/Save/PDF)| Read & Audit Frozen Reports | Read Saved Reports | No Access | No Access |
+| 62 | `custom_report_items` | Tenant-Owned | Emergency Support Only | Full Manage (Select Items) | Read Linked Items | Read Linked Items | No Access | No Access |
+| **Tier 5: Enterprise Employee Registry, Payroll & Employee Finance (11 Tables)** |
+| 63 | `employees` | Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Read Employees | Full Manage (CRUD) | Per Granular RBAC | Read Own Employee Profile |
+| 64 | `employee_salary_profiles`| Tenant-Owned | Emergency Support Only | Full Manage (Configure) | Read Salary Profiles | No Access | No Access | Read Own Profile Snapshot |
+| 65 | `salary_periods` | Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Read Periods | Read Periods | No Access | Read Active Period |
+| 66 | `payroll_runs` | Tenant-Owned | Emergency Support Only | Full Manage (Approve/Pay) | Audit Payroll Runs | No Access | No Access | No Access |
+| 67 | `payroll_items` | Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Audit Payroll Vouchers | No Access | No Access | Read Own Payslip Only |
+| 68 | `payroll_deductions` | Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Audit Deductions | No Access | No Access | Read Own Deductions Only |
+| 69 | `employee_loans` | Tenant-Owned | Emergency Support Only | Full Manage (Approve/Disburse)| Audit Loans | Read Approved Loans | No Access | Read Own Loan Balance Only |
+| 70 | `employee_loan_schedules`| Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Audit Schedules | Read Schedules | No Access | Read Own Schedule Only |
+| 71 | `employee_loan_repayments`| Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Audit Repayments | Read Repayments | No Access | Read Own Repayments Only |
+| 72 | `salary_advances` | Tenant-Owned | Emergency Support Only | Full Manage (Approve/Disburse)| Audit Advances | Read Approved Advances | No Access | Read Own Advance Balance Only |
+| 73 | `salary_advance_repayments`| Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Audit Recoveries | Read Recoveries | No Access | Read Own Deductions Only |
+| **Tier 6: Statutory EPF, ETF & VAT Tax Compliance (13 Tables)** |
+| 74 | `statutory_contribution_rules`| Tenant-Owned | Emergency Support Only | Full Manage (Configure) | Full Manage (Audit Rules) | Read Rules | No Access | No Access |
+| 75 | `employee_epf_profiles`| Tenant-Owned | Emergency Support Only | Full Manage (Enroll) | Full Manage (Verify) | Read Profiles | No Access | Read Own EPF Membership |
+| 76 | `employee_etf_profiles`| Tenant-Owned | Emergency Support Only | Full Manage (Enroll) | Full Manage (Verify) | Read Profiles | No Access | Read Own ETF Enrollment |
+| 77 | `epf_contribution_records`| Tenant-Owned | Emergency Support Only | Full Manage (Review/Remit) | Full Manage (Audit/Certify) | No Access | No Access | Read Own 8% Deduction Only |
+| 78 | `etf_contribution_records`| Tenant-Owned | Emergency Support Only | Full Manage (Review/Remit) | Full Manage (Audit/Certify) | No Access | No Access | Read Own 3% Entitlement |
+| 79 | `statutory_payment_records`| Tenant-Owned | Emergency Support Only | Full Manage (Remit) | Full Manage (Verify Slips)| No Access | No Access | No Access |
+| 80 | `tenant_tax_registrations`| Tenant-Owned | Emergency Support Only | Full Manage (Configure) | Full Manage (Tax Filing) | Read Registration | No Access | No Access |
+| 81 | `vat_rate_rules` | Tenant-Owned | Emergency Support Only | Full Manage (Configure) | Full Manage (Tax Rates) | Read Rates | No Access | No Access |
+| 82 | `vat_tax_categories` | Tenant-Owned | Emergency Support Only | Full Manage (Configure) | Full Manage (Categories) | Read Categories | No Access | No Access |
+| 83 | `invoice_tax_lines` | Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Full Manage (Tax Audit) | Read Invoices | Per Granular RBAC | No Access (Blind) |
+| 84 | `purchase_tax_lines` | Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Full Manage (Input Tax) | Read Expenses | Per Granular RBAC | No Access |
+| 85 | `vat_periods` | Tenant-Owned | Emergency Support Only | Full Manage (Threshold Alert) | Full Manage (Filing) | Read Periods | No Access | No Access |
+| 86 | `vat_return_summaries` | Tenant-Owned | Emergency Support Only | Full Manage (Review/Approve) | Full Manage (CPA Certify)| No Access | No Access | No Access |
 
 ---
 
-### 15.2 Exact Supabase PostgreSQL RLS Policy Implementation
+### 18.2 Exact Supabase PostgreSQL RLS Policy Implementation
 
-#### 1. Trusted JWT Tenant Context Extraction
+#### 1. Core Tenant Context & Support Grant Evaluation
 ```sql
--- Function to extract current tenant ID from trusted JWT claims
+-- Trusted JWT tenant context
 CREATE OR REPLACE FUNCTION auth.current_tenant_id()
 RETURNS UUID AS $$
   SELECT NULLIF(current_setting('request.jwt.claims', true)::jsonb ->> 'tenant_id', '')::UUID;
 $$ LANGUAGE SQL STABLE SECURITY DEFINER;
 
--- Function to check if user is a platform Super Admin
+-- Super Admin platform status
 CREATE OR REPLACE FUNCTION auth.is_super_admin()
 RETURNS BOOLEAN AS $$
   SELECT COALESCE((current_setting('request.jwt.claims', true)::jsonb ->> 'is_super_admin')::BOOLEAN, FALSE);
 $$ LANGUAGE SQL STABLE SECURITY DEFINER;
 
--- Function to check if active emergency support access grant exists
+-- Audited Emergency Support Access Verification
 CREATE OR REPLACE FUNCTION auth.has_active_support_grant(target_tenant_id UUID)
 RETURNS BOOLEAN AS $$
   SELECT EXISTS (
@@ -2546,73 +3458,103 @@ RETURNS BOOLEAN AS $$
 $$ LANGUAGE SQL STABLE SECURITY DEFINER;
 ```
 
-#### 2. Tenant-Level Data Isolation Policy (Applied to all 43 Core + 2 Report Tables)
+#### 2. Granular Module & Action Permission Check Function
 ```sql
--- Example applied to table: jobs
-ALTER TABLE public.jobs ENABLE ROW LEVEL SECURITY;
+CREATE OR REPLACE FUNCTION auth.has_permission(p_module VARCHAR, p_action VARCHAR)
+RETURNS BOOLEAN AS $$
+DECLARE
+  v_user_id UUID := auth.uid();
+  v_tenant_id UUID := auth.current_tenant_id();
+  v_override VARCHAR;
+  v_role_allowed BOOLEAN;
+BEGIN
+  -- 1. Check for user-specific explicit override
+  SELECT override_type INTO v_override
+  FROM public.user_permission_overrides
+  WHERE tenant_id = v_tenant_id
+    AND user_id = v_user_id
+    AND module_key = p_module
+    AND action_key = p_action
+    AND (expires_at IS NULL OR expires_at > NOW());
 
--- Tenant users can only access records matching their tenant_id
-CREATE POLICY tenant_isolation_jobs ON public.jobs
-  FOR ALL
-  USING (
-    tenant_id = auth.current_tenant_id()
-    OR (auth.is_super_admin() AND auth.has_active_support_grant(tenant_id))
-  )
-  WITH CHECK (
-    tenant_id = auth.current_tenant_id()
-  );
+  IF v_override = 'deny' THEN
+    RETURN FALSE;
+  ELSIF v_override = 'grant' THEN
+    RETURN TRUE;
+  END IF;
+
+  -- 2. Check role permissions
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.tenant_memberships tm
+    JOIN public.tenant_roles tr ON tr.tenant_id = tm.tenant_id AND tr.role_code = tm.tenant_role
+    JOIN public.role_permissions rp ON rp.role_id = tr.id
+    WHERE tm.tenant_id = v_tenant_id
+      AND tm.user_id = v_user_id
+      AND tm.membership_status = 'active'
+      AND rp.module_key = p_module
+      AND rp.action_key = p_action
+      AND rp.is_allowed = TRUE
+  ) INTO v_role_allowed;
+
+  RETURN v_role_allowed;
+END;
+$$ LANGUAGE plpgsql STABLE SECURITY DEFINER;
 ```
 
-#### 3. Driver Financial Blindness Policy
+#### 3. Employee Self-Record Isolation Policy (Applied to `payroll_items`, `employee_loans`, `salary_advances`)
 ```sql
--- Drivers can NEVER read invoices, invoice items, or debt allocations
-ALTER TABLE public.invoices ENABLE ROW LEVEL SECURITY;
+-- Employees can view ONLY their own payroll item vouchers
+ALTER TABLE public.payroll_items ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY driver_invoice_blindness ON public.invoices
+CREATE POLICY employee_self_payroll_view ON public.payroll_items
   FOR SELECT
   USING (
     tenant_id = auth.current_tenant_id()
     AND (
-      current_setting('request.jwt.claims', true)::jsonb ->> 'user_role' IN ('admin', 'manager', 'accountant')
-      OR (auth.is_super_admin() AND auth.has_active_support_grant(tenant_id))
+      auth.has_permission('payroll', 'view')
+      OR employee_id IN (
+        SELECT id FROM public.employees WHERE user_id = auth.uid()
+      )
     )
   );
 ```
 
 ---
 
-## 13. Multi-Tenant Technical Architecture & Monorepo Structure
+## 19. Multi-Tenant Technical Architecture & Monorepo Structure
 
-The platform preserves the approved **npm workspaces monorepo** architecture, expanded to cleanly host the new Super Admin Platform Portal alongside tenant web and mobile clients:
+The platform preserves the approved **npm workspaces monorepo** architecture, hosting four client applications and shared domain packages:
 
 ```
 dw-transport-saas/
 ├── apps/
-│   ├── platform-admin/             # [NEW] Next.js 14 Super Admin SaaS Control Portal
-│   │   ├── app/(dashboard)/        # Tenant directory, subscription plans, MRR analytics
-│   │   └── lib/                    # Super Admin telemetry & support access controllers
-│   ├── admin-web/                  # Next.js 14 Tenant Admin & Accountant Web Application
+│   ├── platform-admin/             # Super Admin SaaS Platform Management Portal (Next.js 14)
+│   ├── admin-web/                  # Tenant Admin, Manager & Accountant Web Portal (Next.js 14)
 │   │   ├── app/(dispatch)/         # Live booking dispatch, bowser telemetry, fleet roster
-│   │   ├── app/(financials)/       # Invoices, multi-job allocations, company expenses
+│   │   ├── app/(payroll)/          # Enterprise Payroll, Employee Loans & Salary Advances
+│   │   ├── app/(compliance)/       # Statutory EPF (8%/12%), ETF (3%), and VAT (18%) Ledgers
 │   │   ├── app/(reports)/          # Custom Final Financial Report Generator (Manual Picker)
-│   │   ├── app/(tax)/              # Sole proprietorship tax computation & accountant portal
-│   │   └── app/(settings)/         # Vehicles, drivers, stock tanks, pricing tariffs
+│   │   └── app/(tax)/              # Sole proprietorship tax computation & accountant portal
 │   ├── admin-mobile/               # Expo React Native App for Tenant Business Owner / Admin
 │   │   ├── src/screens/jobs/       # Job approvals, cash collection allocation
+│   │   ├── src/screens/payroll/    # Loan/advance approvals, payroll run reviews
 │   │   ├── src/screens/tanks/      # Non-hardcoded stock tank capacity & volume management
 │   │   └── src/screens/reports/    # Saved report preview & native WhatsApp PDF sharing
 │   └── driver-mobile/              # Expo React Native App for Drivers & Helpers (Rugged)
 │       ├── src/screens/dispatch/   # Assigned trip details, Google Maps navigation
 │       ├── src/screens/intake/     # Blind Previous Pending Cash Collection entry
+│       ├── src/screens/finance/    # "My Salary & Finance" Personal Dashboard
 │       ├── src/screens/fuel/       # 4-angle photo diesel log & odometer capture
 │       └── src/screens/waste/      # Sludge movement logging (Bowser -> Site / Yard Tank)
 ├── packages/
-│   ├── shared-types/               # TypeScript interfaces for all 57 database tables
+│   ├── shared-types/               # TypeScript interfaces & DTOs for all 86 database tables
 │   ├── business-logic/             # Pure math algorithms:
 │   │   ├── src/pricing/            # Dual-pricing, callout fees, access lane surcharges
+│   │   ├── src/payroll/            # Multi-frequency payroll, turn allowances, deduction priorities
+│   │   ├── src/compliance/         # EPF (8%/12%), ETF (3%), VAT (18% inclusive/exclusive)
 │   │   ├── src/tax/                # Sri Lankan IRA No. 24 progressive brackets & wear-and-tear
-│   │   ├── src/payroll/            # Turn-based driver salary (Activity A: 1000, Activity B: 500)
-│   │   └── src/reports/            # 12 Anti-Double-Counting Calculation Rules Engine
+│   │   └── src/reports/            # Comprehensive Anti-Double-Counting Calculation Rules Engine
 │   └── database/                   # Supabase client, query repositories, RLS helpers
 ├── supabase/
 │   ├── migrations/                 # Versioned SQL migrations (Phase 3 implementation)
@@ -2622,18 +3564,18 @@ dw-transport-saas/
 
 ---
 
-## 14. Scalability, Cost & Disaster Recovery
+## 20. Scalability, Cost & Disaster Recovery
 
-### 14.1 Commercial Readiness & Multi-Tenant Scalability
-1. **Tenant-Aware Query Indexing**: Every query against the central database filters primarily on `tenant_id`. High-volume tables (`jobs`, `waste_movements`, `fuel_logs`, `expenses`, `payments`) feature composite indexes: `CREATE INDEX ON table_name(tenant_id, created_at DESC)`.
-2. **Connection Pooling**: Supabase PgBouncer / Supavisor connection pooling is leveraged to handle concurrent connections across hundreds of mobile drivers and web administrators.
-3. **Storage Isolation**: Multi-tenant document storage partitions files into structured storage buckets: `tenants/{tenant_id}/expenses/{year}/{file_name}`, `tenants/{tenant_id}/fuel/{vehicle_id}/{file_name}`. Cross-tenant file access is blocked by Supabase Storage RLS policies.
+### 20.1 Commercial Readiness & Multi-Tenant Scalability
+1. **Tenant-Aware Query Indexing**: Every query against the central database filters primarily on `tenant_id`. High-volume tables (`jobs`, `waste_movements`, `fuel_logs`, `expenses`, `payroll_items`, `epf_contribution_records`, `invoice_tax_lines`) feature composite indexes: `CREATE INDEX ON table_name(tenant_id, created_at DESC)`.
+2. **Connection Pooling**: Supabase PgBouncer / Supavisor connection pooling handles concurrent connections across hundreds of mobile drivers and web administrators.
+3. **Storage Partitioning**: Multi-tenant document storage partitions files into structured storage buckets: `tenants/{tenant_id}/expenses/`, `tenants/{tenant_id}/payslips/`, `tenants/{tenant_id}/tax/`. Cross-tenant file access is blocked by Supabase Storage RLS policies.
 
-### 14.2 Infrastructure Cost Control
-1. **Non-Unlimited Quotas**: The system avoids unviable promises of "unlimited storage" or "unlimited vehicles". Storage and fleet quotas are strictly bounded by subscription tier (Silver: 5GB; Gold: 20GB; Premium: 100GB).
-2. **Storage Optimization**: Mobile uploads automatically compress high-resolution photos client-side to < 1.5MB before uploading to Supabase Storage, preventing runaway cloud egress and storage costs.
+### 20.2 Infrastructure Cost Control
+1. **Tiered Storage Quotas**: Storage and vehicle limits are strictly bounded by subscription tier (Silver: 5GB; Gold: 20GB; Premium: 100GB).
+2. **Client-Side Compression**: Mobile uploads automatically compress high-resolution photos client-side to < 1.5MB before uploading to Supabase Storage, preventing runaway cloud egress and storage costs.
 
-### 14.3 Configurable Backup & Disaster Recovery
+### 20.3 Configurable Backup & Disaster Recovery
 1. **Continuous Point-in-Time Recovery (PITR)**: Supabase PostgreSQL continuous WAL archiving allows restoring the entire platform database to any specific second within the preceding 7 to 30 days.
 2. **Daily Logical Offline Backups**: Automated nightly pg_dump snapshots stored in encrypted, geographically segregated cloud storage (AWS S3 / Cloudflare R2).
 3. **Disaster Recovery Objectives**:
@@ -2642,101 +3584,133 @@ dw-transport-saas/
 
 ---
 
-## 15. Assumptions & Confirmed Business Settings
+## 21. Assumptions & Confirmed Business Settings (Incorporating Qualified Accountant & Tax Advisor Confirmation)
 
-### 15.1 Confirmed Business Settings & Final Logic Validations
+### 21.1 Confirmed Business Settings & Final Logic Validations
 1. **DW Transport as Founding Pilot Tenant**: DW Transport is initialized as Tenant 1 with full operational data, two bowsers, and yard stock tanks.
-2. **Initial VAT Status**: Initialized as **NOT REGISTERED** for DW Transport. Can be configured per tenant during onboarding.
+2. **Initial VAT Status**: Initialized as **`not_registered`** for DW Transport. Other tenants configure their status independently.
 3. **Physical Sludge vs. Financial Revenue**: `jobs.actual_waste_liters` represents physical sludge volume only. It never represents or inflates financial turnover.
 4. **Driver Compensation Independence**:
    - Activity A: Customer Collection Turn (Default: LKR 1,000 per completed trip).
    - Activity B: Stock Tank to Ja-Ela Garden Unloading Turn (Default: LKR 500 per completed trip).
-   - Configurable independently per vehicle and per tenant.
+   - Configurable independently per vehicle, per employee, and per tenant.
 5. **Driver Financial Blindness**: Drivers see zero customer balances, zero previous invoice debt, and zero financial turnover reports. Drivers enter blind cash collections only.
 6. **Stock Tank Non-Hardcoded Capacities**: Tank capacities are non-hardcoded and editable via Admin Web and Admin Mobile.
 7. **Fuel Pilferage Verification**: Diesel logs capture odometer, fuel litres, cost, and 4 verification photos.
 8. **Previous Cash Collection Allocation**: Driver blind collection is stored as unallocated cash until Admin reviews and maps it to original invoices.
 9. **Failed Job Callout Charges**: Callout transport charges are billed separately from service charges.
-10. **Other Business Income**: Non-bowser income is isolated in Table 2.18 `other_business_incomes`.
-11. **Sole Proprietorship Tax Compliance**: Inland Revenue Act No. 24 of 2017 compliant; assessment year 01 April to 31 March; personal drawings separated from business expenses; loan principal separated from tax-deductible interest.
-12. **Capital Allowances**: Asset-category specific wear-and-tear schedules (no blanket 20% assumption).
-13. **Custom Final Financial Report Generator**: Manual transaction picker supporting non-contiguous dates, independent category selection, and strict exclusion of the word "Selected" from the final PDF.
-14. **12 Anti-Double-Counting Calculation Rules**: Prevents duplicate counting of invoices and payments, separates accounting profit from cash balance, and displays salaries separately.
-15. **Immutable Saved Report Snapshots**: Frozen JSON payload in `custom_financial_reports.frozen_report_data` ensures reports never change even if underlying historical records are modified.
-16. **Subscription Tier Starting Prices**: Silver = LKR 5,000/mo, Gold = LKR 8,500/mo, Premium = LKR 10,500/mo. All pricing and quotas are dynamically editable by Super Admin.
-17. **Subscription Expiry Policy**: Approved **Grace Period + Read-Only Access**. Subscriptions past due enter a configurable grace period, then transition to `READ_ONLY` mode. Data is never deleted upon expiry; preserved for at least 365 days.
-18. **Two Financial Universes**: SaaS platform subscription revenue (MRR) is strictly separated from tenant gully-bowser operating revenue.
-19. **Approved Safe Delete Policy**: Hard deletion allowed only for master data with zero dependencies; financial, operational, and audit records use soft deactivation or audited reversals.
-20. **Monorepo Technology Stack**: Next.js 14, React Native, Expo, Supabase PostgreSQL 15+, TypeScript, netlify, Expo EAS.
+10. **Three-Account Separation**: Company Payable, Employee Loans, and Salary Advances are strictly isolated; automatic cross-offsetting is permanently prohibited.
+11. **Employee Loan Interest**: Interest is optional and configurable per loan; zero interest is supported.
+12. **Salary Advance Duplicate Prevention**: Advances link directly to payroll deductions and are never counted as operating expenses twice.
+13. **Statutory EPF Rates**: 8% employee deduction from salary; 12% employer overhead cost.
+14. **Statutory ETF Invariant**: 3% employer-only overhead cost; 0% employee deduction strictly enforced.
+15. **VAT Standard Rate**: 18.00% default configurable rate; supports exclusive and inclusive calculations.
+16. **VAT Threshold Monitoring**: Rolling 12-month LKR 60M and quarterly LKR 15M thresholds with automated dashboard warnings.
+17. **12 Anti-Double-Counting Rules**: Prevents duplicate counting of invoices and payments, separates accounting profit from cash balance, and displays salaries separately.
+18. **Custom Financial Report Terminology**: Strict exclusion of the word "Selected" from all final PDF and Excel outputs.
+19. **Immutable Saved Report Snapshots**: Frozen JSON payload in `custom_financial_reports.frozen_report_data` ensures reports never change even if underlying historical records are modified.
+20. **Subscription Expiry Policy**: Approved **Grace Period + Read-Only Access**. Subscriptions past due enter a configurable grace period, then transition to `READ_ONLY` mode. Data is never deleted upon expiry; preserved for at least 365 days.
+21. **Approved Safe Delete Policy**: Hard deletion allowed only for master data with zero dependencies; financial, operational, and audit records use soft deactivation or audited reversals.
 
-### 15.2 Questions for Business Owner & Qualified Accountant Confirmation
-1. **Progressive Personal Tax Brackets**: Verified against Inland Revenue Department Amendment Act No. 45 of 2022 (tax slabs: 6%, 12%, 18%, 24%, 30%, 36%).
-2. **Category-Specific Capital Allowance Rates**: Verified (Motor vehicles: 20% over 5 years; Plant & Machinery: 20%; IT hardware: 25% over 4 years; Buildings/tanks: 10% over 10 years).
-3. **Emergency Support Access Time Limit**: Confirmed at a strict maximum of 2 hours per session, requiring an explicit recorded justification and tenant admin authorization where feasible.
-4. **Offline Mobile Synchronization**: Driver Mobile will store offline job completion and fuel photos in local SQLite storage, auto-syncing with Supabase once network connectivity is re-established.
+### 21.2 Assumptions Requiring Formal Sign-Off by Qualified Sri Lankan Professionals
+> [!NOTE]
+> In compliance with strict engineering governance, the following assumptions are documented for review by a qualified Sri Lankan Chartered Accountant, Tax Consultant, and Labour Law Specialist prior to Phase 3 database implementation:
+> 1. **EPF/ETF Earnings Inclusions & Exclusions**: Confirmation of specific allowances (e.g. food allowances, attendance incentives, turn allowances) qualifying for the statutory EPF/ETF earnings base under the Employees' Provident Fund Act No. 15 of 1958 and ETF Act No. 46 of 1980.
+> 2. **Electronic ETF Submission Thresholds**: Confirmation of ETF Board electronic submission mandates (mandatory e-remittance for 15+ employees from July 2026).
+> 3. **VAT Registration Threshold Applicability**: Formal verification of taxable supply definitions, exempt supplies, and voluntary registration rules under the Value Added Tax Act No. 14 of 2002 (as amended).
+> 4. **Progressive Personal Income Tax Slabs**: Review of progressive individual tax slabs (6% to 36%) and personal tax-free allowances under Inland Revenue (Amendment) Act No. 45 of 2022.
 
 ---
 
-## 16. Complete Summary of Proposed Tables (57 Tables)
+## 22. Complete Summary of Proposed Tables (86 Tables)
 
 | # | Table Name | Module | Ownership Scope | Short Functional Description |
 |---|---|---|---|---|
-| 1 | `business_profile` | Module 1 | Tenant-Owned | Tenant company identity, BRN, TIN, address, and VAT registration status |
-| 2 | `profiles` | Module 1 | Tenant-Owned | User employee credentials, roles, NIC, driving licenses, and avatar |
-| 3 | `customers` | Module 2 | Tenant-Owned | Residential, commercial, and municipal customer accounts and credit terms |
-| 4 | `vehicles` | Module 3 | Tenant-Owned | Gully bowser fleet assets, tank capacities, and telemetry |
-| 5 | `disposal_sites` | Module 3 | Tenant-Owned | Municipal plants, private gardens, and dumping fee structures |
-| 6 | `stock_tanks` | Module 3 | Tenant-Owned | Yard holding tanks with editable non-hardcoded capacities |
-| 7 | `stock_adjustments`| Module 3 | Tenant-Owned | Audited manual stock level modifications and dip-tape reconciliations |
-| 8 | `waste_movements` | Module 3 | Tenant-Owned | Sludge movement audit tracking all physical sludge transfers |
-| 9 | `disposal_site_credits`| Module 3 | Tenant-Owned | Prepaid credit ledger for municipal dumping facilities |
-| 10 | `service_zones` | Module 4 | Tenant-Owned | Geographical service districts and base distance allowances |
-| 11 | `pricing_rules` | Module 4 | Tenant-Owned | Tariffs, dual residential/commercial pricing, and hose extension rates |
-| 12 | `transport_charge_rules`| Module 4 | Tenant-Owned | Callout rates and transport charges for failed suction attempts |
-| 13 | `bookings` | Module 5 | Tenant-Owned | Customer service orders and scheduled dispatch appointments |
-| 14 | `jobs` | Module 5 | Tenant-Owned | Executed bowser service operations and physical sludge volume |
-| 15 | `job_stages` | Module 5 | Tenant-Owned | Real-time GPS and milestone telemetry (Dispatched -> Pumping -> Dumped) |
-| 16 | `invoices` | Module 6 | Tenant-Owned | Customer commercial invoices, callout fees, discounts, and payment states |
-| 17 | `invoice_items` | Module 6 | Tenant-Owned | Itemized charges forming the customer invoice |
-| 18 | `other_business_incomes`| Module 6 | Tenant-Owned | Non-bowser commercial revenue (equipment rental, compost, consultation) |
-| 19 | `payments` | Module 6 | Tenant-Owned | Actual payment receipts (cash, cheques, bank deposits) |
-| 20 | `payment_allocations`| Module 6 | Tenant-Owned | Relational bridge allocating single payments across multiple jobs |
-| 21 | `cash_handovers` | Module 6 | Tenant-Owned | Physical cash transfers from field drivers to depot management |
-| 22 | `custom_financial_reports`| Module 6 | Tenant-Owned | Saved custom reports, non-contiguous date filters, and immutable JSON |
-| 23 | `custom_report_items`| Module 6 | Tenant-Owned | Relational links mapping custom reports to selected transaction IDs |
-| 24 | `fuel_logs` | Module 7 | Tenant-Owned | Diesel refuelling ledger with 4 pump photo attachments and pilferage checks |
-| 25 | `expense_categories`| Module 7 | Tenant-Owned | Configurable Chart of Accounts for fleet and company expenses |
-| 26 | `expenses` | Module 7 | Tenant-Owned | Bowser maintenance, spare parts, and driver on-road operational costs |
-| 27 | `company_expenses`| Module 7 | Tenant-Owned | Corporate administrative expenses, yard rent, utilities, and professional fees |
-| 28 | `expense_documents`| Module 7 | Tenant-Owned | Scanned receipts, bills, and payment vouchers attached to expenses |
-| 29 | `business_loans` | Module 8 | Tenant-Owned | Commercial loans, leasing facilities, and bank borrowing accounts |
-| 30 | `loan_repayments` | Module 8 | Tenant-Owned | Repayments strictly split into principal vs. tax-deductible interest |
-| 31 | `proprietor_drawings`| Module 9 | Tenant-Owned | Business owner cash withdrawals (strictly non-deductible equity draws) |
-| 32 | `proprietor_other_incomes`| Module 9 | Tenant-Owned | Proprietor global incomes (employment, rental, interest) for individual tax |
-| 33 | `tax_year_configs` | Module 10 | Tenant-Owned | Inland Revenue assessment years (01 April - 31 March) and tax slabs |
-| 34 | `capital_assets` | Module 10 | Tenant-Owned | Capital asset register for bowsers and machinery |
-| 35 | `capital_allowance_schedules`| Module 10 | Tenant-Owned | Annual wear-and-tear deductions computed under IRA No. 24 of 2017 |
-| 36 | `tax_adjustments` | Module 10 | Tenant-Owned | Certified tax add-backs (fines, depreciation) and allowable deductions |
-| 37 | `annual_tax_computations`| Module 10 | Tenant-Owned | Comprehensive sole proprietorship income tax computation worksheet |
-| 38 | `tax_computation_line_items`| Module 10 | Tenant-Owned | Itemized lines backing the annual tax computation worksheet |
-| 39 | `accountant_reviews`| Module 10 | Tenant-Owned | Certified tax accountant reviews, audit opinions, and professional sign-offs |
-| 40 | `compensation_rules`| Module 11 | Tenant-Owned | Payroll tariffs: Activity A customer turn & Activity B stock transfer turn |
-| 41 | `crew_settlements` | Module 11 | Tenant-Owned | Monthly crew payroll journals, turn-based bonuses, and net payouts |
-| 42 | `staff_leave_requests`| Module 11 | Tenant-Owned | Crew leave applications, approvals, and dispatch availability blocking |
-| 43 | `broadcast_messages`| Module 11 | Tenant-Owned | Depot broadcast notices and safety bulletins sent to crew mobile devices |
-| 44 | `message_read_receipts`| Module 11 | Tenant-Owned | Verification acknowledgments that crew members read broadcast notices |
-| 45 | `audit_logs` | Module 11 | Tenant-Owned | Immutable security audit trail recording all changes in tenant workspace |
-| 46 | `tenants` | Module 12 | Global Platform | Top-level directory of all subscribing gully-bowser companies |
-| 47 | `tenant_memberships`| Module 12 | Global Bridge | Maps authenticated users to specific tenant companies with roles and branches |
-| 48 | `subscription_plans`| Module 12 | Global Platform | SaaS tier catalog (Silver, Gold, Premium) and operational quotas |
-| 49 | `subscription_plan_features`| Module 12 | Global Platform | Dynamic feature entitlements linking modules and capabilities to plans |
-| 50 | `tenant_subscriptions`| Module 12 | Global Platform | Active tenant subscription contracts, billing cycles, and renewal status |
-| 51 | `subscription_invoices`| Module 12 | Global Platform | Platform billing invoices issued by SaaS platform owner to tenant companies |
-| 52 | `subscription_payments`| Module 12 | Global Platform | Subscription payment receipts collected from tenants with audit states |
-| 53 | `subscription_lifecycle_logs`| Module 12 | Global Platform | Immutable state audit trail tracking all subscription lifecycle changes |
-| 54 | `platform_subscription_configs`| Module 12 | Global Platform | Global policies: grace periods, read-only retention days, and alerts |
-| 55 | `platform_announcements`| Module 12 | Global Platform | Super Admin system notices broadcast to tenant company administrators |
-| 56 | `platform_audit_logs`| Module 12 | Global Platform | Dedicated audit log tracking Super Admin operations across the platform |
-| 57 | `support_access_grants`| Module 12 | Global / Security | Audited, time-limited emergency diagnostic access to tenant workspaces |
+| 1 | `tenants` | Module 12 | Global Platform | Top-level directory of all subscribing gully-bowser companies |
+| 2 | `subscription_plans` | Module 12 | Global Platform | SaaS tier catalog (Silver, Gold, Premium) and operational quotas |
+| 3 | `subscription_plan_features`| Module 12 | Global Platform | Dynamic feature entitlements linking modules and capabilities to plans |
+| 4 | `tenant_subscriptions` | Module 12 | Global Platform | Active tenant subscription contracts, billing cycles, and renewal status |
+| 5 | `subscription_invoices` | Module 12 | Global Platform | Platform billing invoices issued by SaaS platform owner to tenant companies |
+| 6 | `subscription_payments` | Module 12 | Global Platform | Subscription payment receipts collected from tenants with audit states |
+| 7 | `subscription_lifecycle_logs`| Module 12 | Global Platform | Immutable state audit trail tracking all subscription lifecycle changes |
+| 8 | `platform_subscription_configs`| Module 12 | Global Platform | Global policies: grace periods, read-only retention days, and alerts |
+| 9 | `platform_announcements` | Module 12 | Global Platform | Super Admin system notices broadcast to tenant company administrators |
+| 10 | `platform_audit_logs` | Module 12 | Global Platform | Dedicated audit log tracking Super Admin operations across the platform |
+| 11 | `support_access_grants` | Module 12 | Global / Security | Audited, time-limited emergency diagnostic access to tenant workspaces |
+| 12 | `permission_definitions`| Module 13 | Global Reference | Master catalog of 35 business modules and 15 granular action primitives |
+| 13 | `tenant_memberships` | Module 12 | Global Bridge | Maps authenticated users to specific tenant companies with roles and branches |
+| 14 | `tenant_roles` | Module 13 | Tenant-Owned | Tenant-configurable custom roles and safe default role templates |
+| 15 | `role_permissions` | Module 13 | Tenant-Owned | Relational bridge mapping roles to specific module and action permissions |
+| 16 | `user_permission_overrides`| Module 13 | Tenant-Owned | User-specific permission overrides (explicit grant/deny exceptions) |
+| 17 | `user_activity_logs` | Module 13 | Tenant-Owned | Immutable log tracking user logins, role assignments, and permission changes |
+| 18 | `business_profile` | Module 1 | Tenant-Owned | Tenant company identity, BRN, TIN, address, and VAT registration status |
+| 19 | `profiles` | Module 1 | Tenant-Owned | User employee credentials, roles, NIC, driving licenses, and avatar |
+| 20 | `customers` | Module 2 | Tenant-Owned | Residential, commercial, and municipal customer accounts and credit terms |
+| 21 | `vehicles` | Module 3 | Tenant-Owned | Gully bowser fleet assets, tank capacities, and telemetry |
+| 22 | `disposal_sites` | Module 3 | Tenant-Owned | Municipal plants, private gardens, and dumping fee structures |
+| 23 | `stock_tanks` | Module 3 | Tenant-Owned | Yard holding tanks with editable non-hardcoded capacities |
+| 24 | `stock_adjustments` | Module 3 | Tenant-Owned | Audited manual stock level modifications and dip-tape reconciliations |
+| 25 | `waste_movements` | Module 3 | Tenant-Owned | Sludge movement audit tracking all physical sludge transfers |
+| 26 | `disposal_site_credits` | Module 3 | Tenant-Owned | Prepaid credit ledger for municipal dumping facilities |
+| 27 | `service_zones` | Module 4 | Tenant-Owned | Geographical service districts and base distance allowances |
+| 28 | `pricing_rules` | Module 4 | Tenant-Owned | Tariffs, dual residential/commercial pricing, and hose extension rates |
+| 29 | `transport_charge_rules`| Module 4 | Tenant-Owned | Callout rates and transport charges for failed suction attempts |
+| 30 | `bookings` | Module 5 | Tenant-Owned | Customer service orders and scheduled dispatch appointments |
+| 31 | `jobs` | Module 5 | Tenant-Owned | Executed bowser service operations and physical sludge volume |
+| 32 | `job_stages` | Module 5 | Tenant-Owned | Real-time GPS and milestone telemetry (Dispatched -> Pumping -> Dumped) |
+| 33 | `invoices` | Module 6 | Tenant-Owned | Customer commercial invoices, callout fees, discounts, and payment states |
+| 34 | `invoice_items` | Module 6 | Tenant-Owned | Itemized charges forming the customer invoice |
+| 35 | `other_business_incomes`| Module 6 | Tenant-Owned | Non-bowser commercial revenue (equipment rental, compost, consultation) |
+| 36 | `payments` | Module 6 | Tenant-Owned | Actual payment receipts (cash, cheques, bank deposits) |
+| 37 | `payment_allocations` | Module 6 | Tenant-Owned | Relational bridge allocating single payments across multiple jobs |
+| 38 | `cash_handovers` | Module 6 | Tenant-Owned | Physical cash transfers from field drivers to depot management |
+| 39 | `custom_financial_reports`| Module 6 | Tenant-Owned | Saved custom reports, non-contiguous date filters, and immutable JSON |
+| 40 | `custom_report_items` | Module 6 | Tenant-Owned | Relational links mapping custom reports to selected transaction IDs |
+| 41 | `fuel_logs` | Module 7 | Tenant-Owned | Diesel refuelling ledger with 4 pump photo attachments and pilferage checks |
+| 42 | `expense_categories` | Module 7 | Tenant-Owned | Configurable Chart of Accounts for fleet and company expenses |
+| 43 | `expenses` | Module 7 | Tenant-Owned | Bowser maintenance, spare parts, and driver on-road operational costs |
+| 44 | `company_expenses` | Module 7 | Tenant-Owned | Corporate administrative expenses, yard rent, utilities, and professional fees |
+| 45 | `expense_documents` | Module 7 | Tenant-Owned | Scanned receipts, bills, and payment vouchers attached to expenses |
+| 46 | `business_loans` | Module 8 | Tenant-Owned | Commercial fleet financing and bank borrowing facilities |
+| 47 | `loan_repayments` | Module 8 | Tenant-Owned | Commercial loan repayments split into principal vs. tax-deductible interest |
+| 48 | `proprietor_drawings` | Module 9 | Tenant-Owned | Business owner cash withdrawals (strictly non-deductible equity draws) |
+| 49 | `proprietor_other_incomes`| Module 9 | Tenant-Owned | Proprietor global incomes (employment, rental, interest) for individual tax |
+| 50 | `tax_year_configs` | Module 10 | Tenant-Owned | Inland Revenue assessment years (01 April - 31 March) and tax slabs |
+| 51 | `capital_assets` | Module 10 | Tenant-Owned | Capital asset register for bowsers and machinery |
+| 52 | `capital_allowance_schedules`| Module 10 | Tenant-Owned | Annual wear-and-tear deductions computed under IRA No. 24 of 2017 |
+| 53 | `tax_adjustments` | Module 10 | Tenant-Owned | Certified tax add-backs (fines, depreciation) and allowable deductions |
+| 54 | `annual_tax_computations`| Module 10 | Tenant-Owned | Comprehensive sole proprietorship income tax computation worksheet |
+| 55 | `tax_computation_line_items`| Module 10 | Tenant-Owned | Itemized lines backing the annual tax computation worksheet |
+| 56 | `accountant_reviews` | Module 10 | Tenant-Owned | Certified tax accountant reviews, audit opinions, and professional sign-offs |
+| 57 | `compensation_rules` | Module 11 | Tenant-Owned | Legacy crew turn rates (Activity A: LKR 1,000 & Activity B: LKR 500) |
+| 58 | `crew_settlements` | Module 11 | Tenant-Owned | Legacy bowser crew turn settlements and bonuses |
+| 59 | `staff_leave_requests` | Module 11 | Tenant-Owned | Crew leave applications, approvals, and dispatch availability blocking |
+| 60 | `broadcast_messages` | Module 11 | Tenant-Owned | Depot broadcast notices and safety bulletins sent to crew mobile devices |
+| 61 | `message_read_receipts`| Module 11 | Tenant-Owned | Verification acknowledgments that crew members read broadcast notices |
+| 62 | `audit_logs` | Module 11 | Tenant-Owned | Immutable security audit trail recording all changes in tenant workspace |
+| 63 | `employees` | Module 14 | Tenant-Owned | Universal employee registry covering drivers, helpers, office staff, and managers |
+| 64 | `employee_salary_profiles`| Module 14 | Tenant-Owned | Decoupled salary frequency (daily/weekly/monthly) and calculation methods |
+| 65 | `salary_periods` | Module 15 | Tenant-Owned | Payroll period schedules, week-ending days, and cut-off deadlines |
+| 66 | `payroll_runs` | Module 15 | Tenant-Owned | Batch payroll execution headers, gross, statutory deductions, and net payouts |
+| 67 | `payroll_items` | Module 15 | Tenant-Owned | Individual employee payslip vouchers with frozen salary profile snapshots |
+| 68 | `payroll_deductions` | Module 15 | Tenant-Owned | Itemized deduction lines linking to loans, advances, or other deductions |
+| 69 | `employee_loans` | Module 16 | Tenant-Owned | Staff loans with optional interest, repayment frequencies, and balances |
+| 70 | `employee_loan_schedules`| Module 16 | Tenant-Owned | Granular installment amortization schedules with due dates |
+| 71 | `employee_loan_repayments`| Module 16 | Tenant-Owned | Repayment transactions via payroll deductions or manual settlement |
+| 72 | `salary_advances` | Module 16 | Tenant-Owned | Short-term wage advances, recovery modes, and outstanding balances |
+| 73 | `salary_advance_repayments`| Module 16 | Tenant-Owned | Advance recovery transactions updating balances exactly once |
+| 74 | `statutory_contribution_rules`| Module 17 | Tenant-Owned | Versioned statutory rules for EPF (8%/12%), ETF (3%), and included earnings |
+| 75 | `employee_epf_profiles`| Module 17 | Tenant-Owned | Employee EPF enrollment, membership numbers, and statutory applicability |
+| 76 | `employee_etf_profiles`| Module 17 | Tenant-Owned | Employee ETF enrollment enforcing zero employee deduction |
+| 77 | `epf_contribution_records`| Module 17 | Tenant-Owned | Monthly statutory EPF ledger calculating 8% employee deduction & 12% employer cost |
+| 78 | `etf_contribution_records`| Module 17 | Tenant-Owned | Monthly statutory ETF ledger computing 3% employer-only contribution |
+| 79 | `statutory_payment_records`| Module 17 | Tenant-Owned | Central Bank EPF & ETF Board remittance records with bank proof slips |
+| 80 | `tenant_tax_registrations`| Module 18 | Tenant-Owned | Tenant VAT registration status, TIN, VAT numbers, and effective dates |
+| 81 | `vat_rate_rules` | Module 18 | Tenant-Owned | Effective-dated VAT rate table (18% standard, zero-rated, exempt) |
+| 82 | `vat_tax_categories` | Module 18 | Tenant-Owned | Mapping service tariffs and expense categories to VAT treatments |
+| 83 | `invoice_tax_lines` | Module 18 | Tenant-Owned | Calculated Output VAT per invoice item (VAT exclusive & inclusive modes) |
+| 84 | `purchase_tax_lines` | Module 18 | Tenant-Owned | Input VAT on vendor expenses with 4-tier recovery eligibility classification |
+| 85 | `vat_periods` | Module 18 | Tenant-Owned | Quarterly and monthly VAT periods with rolling 15M / 60M threshold tracking |
+| 86 | `vat_return_summaries` | Module 18 | Tenant-Owned | Provisional VAT return calculation worksheet (Output VAT minus eligible Input VAT) |
 
 ---

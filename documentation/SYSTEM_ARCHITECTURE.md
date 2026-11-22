@@ -2,27 +2,27 @@
 
 ## 1. Architecture Overview
 
-The **DW Transport Management System** is built on a commercial, cloud-native, multi-tenant Software-as-a-Service (SaaS) architecture utilizing an **npm workspaces monorepo**. It powers four specialized client applications backed by a single, unified **Supabase PostgreSQL** cloud database engine with strict logical data isolation enforced via **PostgreSQL Row-Level Security (RLS)**.
+The **DW Transport Management System** is built on a commercial, cloud-native, multi-tenant Software-as-a-Service (SaaS) architecture utilizing an **npm workspaces monorepo**. It powers four specialized client applications backed by a single, unified **Supabase PostgreSQL 15+** cloud database engine with strict logical data isolation enforced via **PostgreSQL Row-Level Security (RLS)** across **86 relational database tables organized into 18 modules**.
 
 ```mermaid
 flowchart TB
     subgraph ClientLayer["Client Layer (Applications)"]
         PlatformPortal["Platform Admin Portal\n(Next.js 14 + TypeScript)\nSuper Admin SaaS Governance"]
-        TenantWeb["Tenant Admin Web Portal\n(Next.js 14 + TypeScript)\nDispatch, Financials, Tax & Custom Reports"]
-        TenantApp["Tenant Admin Mobile App\n(React Native + Expo)\nExecutive Controls & WhatsApp Sharing"]
-        DriverApp["Driver Mobile App\n(React Native + Expo)\nAndroid First (Rugged & Blind Intake)"]
+        TenantWeb["Tenant Admin Web Portal\n(Next.js 14 + TypeScript)\nDispatch, Financials, Payroll, EPF/ETF, VAT & Reports"]
+        TenantApp["Tenant Admin Mobile App\n(React Native + Expo)\nExecutive Controls, Payroll Approvals & WhatsApp Sharing"]
+        DriverApp["Driver Mobile App\n(React Native + Expo)\nAndroid First (Rugged, Blind Intake & Personal Finance)"]
     end
 
     subgraph MonorepoPackages["Shared Workspace Packages"]
-        ST["@dw/shared-types\n(57 Table DTOs, Enums, Zod Schemas)"]
-        BL["@dw/business-logic\n(Pricing, IRA No. 24 Tax, 12 Anti-Double-Counting Rules)"]
+        ST["@dw/shared-types\n(86 Table DTOs, Enums, Zod Schemas)"]
+        BL["@dw/business-logic\n(Pricing, IRA No. 24 Tax, EPF/ETF, VAT, 12 Anti-Double-Counting Rules)"]
         DB["@dw/database\n(Supabase Client, Repositories, RLS Helpers)"]
     end
 
     subgraph Backend["Cloud Backend & Infrastructure (Supabase)"]
-        Auth["Supabase Auth\n(JWT Tenant Claims, RBAC, Phone/Email)"]
-        Postgres[("Supabase PostgreSQL 15+\nShared Central Multi-Tenant Database\n(57 Relational Tables & RLS)")]
-        Storage["Supabase Storage\n(Job Photos, Fuel 4-Angle Proofs, Invoices)\nIsolated Buckets per Tenant"]
+        Auth["Supabase Auth\n(JWT Tenant Claims, Granular RBAC, Phone/Email)"]
+        Postgres[("Supabase PostgreSQL 15+\nShared Central Multi-Tenant Database\n(86 Relational Tables & RLS)")]
+        Storage["Supabase Storage\n(Job Photos, Fuel 4-Angle Proofs, Invoices, Payslips)\nIsolated Buckets per Tenant"]
         Realtime["Supabase Realtime\n(Live Fleet Dispatch & Telemetry)"]
     end
 
@@ -65,15 +65,17 @@ The codebase is organized into independent, version-controlled packages under a 
 dw-transport-saas/
 ├── apps/
 │   ├── platform-admin/    # Super Admin SaaS Portal (Next.js 14 App Router, Tailwind CSS)
-│   ├── admin-web/         # Tenant Admin & Accountant Web Portal (Next.js 14 App Router)
+│   ├── admin-web/         # Tenant Admin, Manager & Accountant Web Portal (Next.js 14 App Router)
 │   ├── admin-mobile/      # Tenant Admin Mobile App (React Native with Expo)
 │   └── driver-mobile/     # Driver & Helper Mobile App (React Native with Expo, Android-first)
 ├── packages/
-│   ├── shared-types/      # TypeScript interfaces, enums, DTOs for all 57 database tables
+│   ├── shared-types/      # TypeScript interfaces, enums, DTOs for all 86 database tables
 │   ├── business-logic/    # Pure math calculation engines:
 │   │                      # - Dual residential/commercial pricing & failed callout fees
+│   │                      # - Enterprise multi-frequency payroll (Daily, Weekly, Monthly, Turns)
+│   │                      # - Statutory EPF (8%/12%) and ETF (3% employer-only) calculation rules
+│   │                      # - VAT calculation (18% inclusive/exclusive) and threshold monitoring
 │   │                      # - Sri Lankan Inland Revenue Act No. 24 progressive tax slabs
-│   │                      # - Turn-based driver payroll (Activity A: 1000, Activity B: 500)
 │   │                      # - 12 Anti-Double-Counting Calculation Rules for Custom Reports
 │   └── database/          # Supabase client singletons, query repositories, RLS helpers
 ├── supabase/
@@ -98,12 +100,15 @@ dw-transport-saas/
   - Global system maintenance notices and announcements (`platform_announcements`).
 
 ### 3.2 Tenant Admin Web Portal (`apps/admin-web`)
-- **Target Users**: Tenant Admin (Business Owner) and Certified Accountant.
+- **Target Users**: Tenant Owner / Admin, Operations Manager, and Certified Accountant.
 - **Tech Stack**: Next.js 14 App Router, TypeScript, Tailwind CSS, Shadcn UI, PDF Generation Engine.
 - **Core Responsibilities**:
   - Live dispatch board with GPS vehicle tracking and job stage telemetry.
   - Stock tank volume controls with non-hardcoded editable capacities.
-  - Invoicing, multi-job cash allocations, and company operating expense ledger.
+  - Granular RBAC and user permission management across 35 business modules.
+  - Enterprise multi-frequency payroll runs, employee loans, and salary advance recoveries.
+  - Statutory EPF (8%/12%) and ETF (3%) contribution registers and bank remittance logging.
+  - VAT management: Tax invoice creation (exclusive/inclusive), input VAT classification, and threshold tracking (15M/60M).
   - **Custom Final Financial Report Generator**: Manual transaction picker across non-contiguous dates with zero "Selected" terminology.
   - **Sole Proprietorship Tax Engine**: Category-specific capital allowance schedules, add-back adjustments, and accountant certification portal.
 
@@ -114,6 +119,7 @@ dw-transport-saas/
   - Executive KPI summary (daily gross revenue, active jobs, bowser status).
   - Real-time stock tank capacity adjustments and volume monitoring.
   - Review and allocate blind previous pending cash collections logged by drivers.
+  - Review and approve employee loans, salary advances, and batch payroll runs.
   - Saved custom financial report preview and native WhatsApp PDF sharing.
 
 ### 3.4 Driver Mobile App (`apps/driver-mobile`)
@@ -125,19 +131,20 @@ dw-transport-saas/
   - **Blind Previous Pending Cash Collection Intake**: Driver logs amount received today without seeing customer debt or history.
   - **Fuel Tracking**: Diesel log capture with odometer and 4 pump verification photos.
   - **Waste Movement Logging**: Bowser-to-site, bowser-to-yard tank, and yard tank-to-garden sludge flows.
-  - **Driver Financial Blindness**: Absolute block on financial reports, customer balances, and corporate invoices.
+  - **"My Salary & Finance" Personal Dashboard**: Inspect personal earnings, payslips, loan balances, and advance recovery status.
+  - **Driver Financial Blindness**: Absolute block on company-wide financial reports, customer balances, and corporate invoices.
 
 ---
 
 ## 4. Multi-Tenant Database Architecture & Row-Level Security
 
-All client applications connect to a single **Supabase PostgreSQL 15+** database hosting **57 relational tables**.
+All client applications connect to a single **Supabase PostgreSQL 15+** database hosting **86 relational tables**.
 
 ```mermaid
 flowchart TD
     subgraph JWTClaims["Authenticated Session JWT"]
         TID["tenant_id (UUID)"]
-        ROL["user_role (admin, manager, accountant, driver, helper)"]
+        ROL["user_role (tenant_owner, admin, manager, accountant, driver, helper)"]
         SAD["is_super_admin (BOOLEAN)"]
     end
 
@@ -145,8 +152,10 @@ flowchart TD
 
     subgraph RLSPolicies["Row-Level Security (RLS) Engine"]
         P1["tenant_isolation_policy:\nWHERE tenant_id = auth.current_tenant_id()"]
-        P2["driver_blindness_policy:\nWHERE user_role != 'driver' FOR invoices, reports"]
-        P3["super_admin_emergency_policy:\nWHERE is_super_admin = TRUE AND has_active_support_grant()"]
+        P2["rbac_permission_check:\nauth.has_permission(module, action)"]
+        P3["employee_self_record_policy:\nWHERE employee_id = auth.current_employee_id()"]
+        P4["driver_blindness_policy:\nWHERE user_role != 'driver' FOR invoices, company P&L"]
+        P5["super_admin_emergency_policy:\nWHERE is_super_admin = TRUE AND has_active_support_grant()"]
     end
 
     PostgresEngine --> RLSPolicies
@@ -154,15 +163,21 @@ flowchart TD
 ```
 
 ### 4.1 Tenant Isolation Strategy
-1. **Mandatory Foreign Key**: Every tenant-owned table (43 core tables + 2 custom report tables) carries `tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE RESTRICT`.
+1. **Mandatory Foreign Key**: Every tenant-owned table carries `tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE RESTRICT`.
 2. **Server-Side Identity**: The `tenant_id` is derived strictly from trusted JWT claims via `auth.current_tenant_id()`—never from client-supplied URL parameters or query payloads.
 3. **Emergency Support Protocol**: Super Admins cannot casually browse tenant business records. Exceptional support access requires a formal record in `support_access_grants` with an explicit reason, tenant admin authorization, and an automatic expiration (maximum 2 hours).
 
 ### 4.2 Two Strictly Separated Financial Universes
 - **SaaS Platform Ledger**: Tables `subscription_invoices` and `subscription_payments` record SaaS platform revenue (e.g. LKR 8,500/mo) and are accessible only to the Super Admin.
-- **Tenant Business Ledger**: Tables `invoices`, `payments`, `expenses`, and `company_expenses` record the gully bowser company's revenue and costs. They are completely invisible to other tenants and SaaS platform accounting.
+- **Tenant Business Ledger**: Tables `invoices`, `payments`, `expenses`, `payroll_runs`, `employee_loans`, `epf_contribution_records`, and `vat_return_summaries` record the company's revenue and costs. They are completely invisible to other tenants and SaaS platform accounting.
 
-### 4.3 Approved Subscription Expiry Policy
+### 4.3 Mandatory Three-Account Separation Engine
+- **Account A: Company Payable / Cash Handover**: Money collected from customers on behalf of the company.
+- **Account B: Employee Loans**: Long-term loans amortized over agreed repayment schedules.
+- **Account C: Salary Advances**: Short-term wage advances recovered via payroll deductions.
+- **Invariant**: Automatic cross-offsetting between these three accounts is **strictly prohibited**.
+
+### 4.4 Approved Subscription Expiry Policy
 When a company's subscription payment is overdue:
 1. An automated grace period (default 7 days) begins.
 2. If the grace period expires without verified payment, the database activates **`READ_ONLY` mode**.
@@ -177,10 +192,13 @@ Supabase Storage is partitioned into structured directories enforcing tenant bou
 - `tenants/{tenant_id}/jobs/{job_id}/`: Pre-suction and post-suction site proof photos.
 - `tenants/{tenant_id}/fuel/{vehicle_id}/`: Pump meter, odometer, and refuel bay photos (up to 4 per refuel).
 - `tenants/{tenant_id}/expenses/{expense_id}/`: Scanned supplier invoices and workshop receipts.
+- `tenants/{tenant_id}/payslips/{payroll_run_id}/`: Digital PDF payslips for employees.
+- `tenants/{tenant_id}/statutory/{period}/`: Scanned bank deposit slips for EPF and ETF remittances.
+- `tenants/{tenant_id}/tax/{tax_year}/`: Capital asset purchase vouchers and accountant audit sign-offs.
 - `tenants/{tenant_id}/reports/{report_id}/`: Generated and frozen custom financial report PDFs.
 - `platform/invoices/{invoice_id}/`: SaaS subscription invoices issued to tenants.
 
-Cross-tenant storage access is permanently blocked via Supabase Storage RLS policies verifying `auth.current_tenant_id()`.
+Cross-tenant storage access is permanently blocked via Supabase Storage RLS policies checking `auth.current_tenant_id()`.
 
 ---
 

@@ -6,9 +6,9 @@ The **DW Transport Management System** is a commercial, cloud-based, multi-compa
 
 While initially commissioned to digitize and automate the fleet and accounting operations of **DW Transport**—a premier gully bowser operator in the Western Province—the platform has been architected from the ground up as a scalable, multi-tenant commercial SaaS solution. It enables independent gully bowser service companies across Sri Lanka (e.g., *ABC Gully Bowser Service*, *XYZ Environmental Services*, and future regional operators) to register, subscribe across flexible monthly or annual tiers, and operate their own isolated business management systems.
 
-- **DW Transport as Pilot Tenant**: **DW Transport** serves as the founding reference customer (Tenant 1) of the platform.
-- **Strict Multi-Tenant Isolation**: Every subscribing company operates within a logically isolated environment governed by PostgreSQL Row-Level Security (RLS). One tenant can **never** view, search, modify, export, or access another company's customers, jobs, financial records, pricing tariffs, or fleet telemetry.
-- **Unified Central Infrastructure**: All tenants are powered by a centrally maintained npm workspaces monorepo and a unified **Supabase PostgreSQL** cloud backend.
+- **DW Transport as Pilot Tenant**: **DW Transport** serves as the founding reference customer (**Tenant 1**) of the platform.
+- **Strict Multi-Tenant Isolation**: Every subscribing company operates within a logically isolated environment governed by PostgreSQL Row-Level Security (RLS). One tenant can **never** view, search, modify, export, or access another company's customers, jobs, financial records, employee salaries, loans, EPF/ETF returns, VAT records, pricing tariffs, or fleet telemetry.
+- **Unified Central Infrastructure**: All tenants are powered by a centrally maintained npm workspaces monorepo and a unified **Supabase PostgreSQL 15+** cloud backend hosting **86 relational tables across 18 cohesive operational and compliance modules**.
 
 ---
 
@@ -42,8 +42,11 @@ Gully bowsers (vacuum tankers) are specialized heavy commercial vehicles equippe
 | **Booking & Smart Dispatch** | Phone calls written in paper diaries; frequent double-booking. | Centralized dispatch board with GPS-based vehicle allocation, access lane constraints, and hose extension tracking. |
 | **Sludge & Stock Management** | Sludge decanted into yard tanks without volume auditing. | Multi-tank inventory ledger with non-hardcoded capacities, dip-tape reconciliations, and physical sludge flow tracking. |
 | **Driver Cash Collections** | Disputed cash handovers and confusion over historical debt. | Blind driver cash intake; driver enters amount collected today without seeing customer balances; Admin allocates to invoices. |
-| **Custom Financial Reporting** | Rigid monthly reports mixing unwanted dates or double-counting debt. | Manual transaction picker allowing selection across non-contiguous dates, full itemized PDF export, and zero "Selected" terminology. |
-| **Statutory Tax Compliance** | Complex end-of-year scramble to segregate drawings and loan interest. | Sri Lankan Inland Revenue Act No. 24 of 2017 compliant engine with asset-specific capital allowances and certified accountant reviews. |
+| **Workforce Administration** | HR managed on paper; rigid monthly pay models. | Universal employee registry for all staff types; decoupled pay frequencies (daily/weekly/monthly) and calculation methods. |
+| **Employee Loans & Advances** | Mixed informal loans confused with cash handovers. | Three-account strict separation: Company Payable vs. Employee Loans vs. Salary Advances; zero cross-offsetting. |
+| **Statutory EPF & ETF** | Manual calculations; errors in earnings inclusion/exclusion. | Automated effective-dated EPF (8%/12%) and ETF (3% employer-only) calculation, monthly registers, and electronic filing compliance. |
+| **VAT Accounting & Compliance** | Inability to transition from non-registered to registered status. | Configurable VAT status (DW Transport initialized as NOT REGISTERED); 18% standard rate, inclusive/exclusive modes, and 15M/60M threshold tracking. |
+| **Custom Financial Reporting** | Rigid monthly reports mixing unwanted dates or double-counting debt. | Manual transaction picker across non-contiguous dates, full itemized PDF export, and zero "Selected" terminology. |
 | **Subscription Governance** | Manual tracking of software access and subscription renewals. | Automated 10-stage subscription lifecycle with approved **Grace Period + Read-Only Access** policy. |
 
 ---
@@ -53,7 +56,7 @@ Gully bowsers (vacuum tankers) are specialized heavy commercial vehicles equippe
 ### 4.1 Two Strictly Separated Financial Universes
 The platform enforces absolute separation between SaaS platform billing and each tenant's business accounting:
 1. **SaaS Platform Finances**: Platform subscription invoices and payments (e.g. LKR 5,000, LKR 8,500, LKR 10,500) are managed exclusively by the Super Admin. They represent SaaS platform MRR and **never enter any tenant's business revenue or P&L**.
-2. **Tenant Business Finances**: Customer job charges, callout fees, fuel costs, and staff salaries belong exclusively to the subscribing company. They **never appear in SaaS platform income or another company's records**.
+2. **Tenant Business Finances**: Customer job charges, callout fees, fuel costs, staff salaries, loans, and statutory taxes belong exclusively to the subscribing company. They **never appear in SaaS platform income or another company's records**.
 
 ### 4.2 Subscription Tier Catalog
 All pricing, vehicle limits, user quotas, and storage allocations are non-hardcoded and dynamically configurable by Super Admin:
@@ -86,14 +89,16 @@ flowchart TD
     SA["Super Admin\n(SaaS Platform Owner)"]
     
     subgraph TenantWorkspace["Subscribing Company Workspace (e.g. DW Transport)"]
-        TA["Tenant Admin\n(Managing Director / Proprietor)"]
+        TA["Tenant Owner / Main Admin\n(Proprietor / Full Business Control)"]
         TM["Operations Manager\n(Dispatch & Field Supervisor)"]
-        AC["Certified Accountant\n(Tax & Financial Auditor)"]
+        OA["Office Assistant\n(Bookings & Invoicing Clerk)"]
+        AC["Certified Accountant\n(Tax, EPF/ETF & Financial Auditor)"]
         DR["Bowser Driver\n(Fleet Operator)"]
         HL["Bowser Helper\n(Crew Member)"]
         
         TA --> TM
         TA --> AC
+        TM --> OA
         TM --> DR
         TM --> HL
         DR <--> HL
@@ -103,23 +108,24 @@ flowchart TD
 ```
 
 1. **Super Admin (Platform Owner)**: Governs tenant registrations, subscription plans, platform billing invoices, system announcements, and platform audit trails. Emergency access to tenant data requires an audited, time-limited **Support Access Grant** (max 2 hours).
-2. **Tenant Admin (Company Owner / Proprietor)**: Full administrative authority over company fleet, customers, jobs, financial allocations, pricing rules, stock tanks, staff salaries, and tax computations.
-3. **Certified Accountant**: Reviews 100% unaltered operational ledgers, verifies allowable deductions and capital allowances, and provides certified sign-offs for Inland Revenue tax filings.
-4. **Operations Manager**: Manages day-to-day customer bookings, dispatches vehicles, verifies fuel logs, and approves on-road expenses.
-5. **Bowser Driver**: Uses the Driver Mobile App to execute trips, navigate via Google Maps, capture fuel receipts with 4 photos, and log blind cash collections. Strictly blocked from financial turnover and customer debt records.
-6. **Bowser Helper**: Crew member assisting with suction hose extensions; eligible for trip allowances linked to completed loads.
+2. **Tenant Owner / Main Admin (Proprietor)**: Unrestricted authority over company fleet, customers, jobs, financial allocations, pricing rules, stock tanks, staff salaries, employee loans, and tax computations. **Sole role permitted to view consolidated company-wide P&L and financial positions.**
+3. **Certified Accountant**: Reviews 100% unaltered operational ledgers, verifies EPF/ETF statutory contributions, manages input/output VAT registers, and provides certified sign-offs for Inland Revenue tax filings.
+4. **Operations Manager**: Manages day-to-day customer bookings, dispatches vehicles, verifies fuel logs, approves on-road expenses, and manages crew rosters.
+5. **Office Assistant / Clerk**: Handles phone bookings, registers customer details, and drafts invoices without visibility into company net profit or banking ledgers.
+6. **Bowser Driver**: Uses the Driver Mobile App to execute trips, navigate via Google Maps, capture fuel receipts with 4 photos, and log blind cash collections. Strictly blocked from financial turnover and customer debt records.
+7. **Bowser Helper**: Crew member assisting with suction hose extensions; eligible for trip allowances linked to completed loads.
 
 ---
 
 ## 6. Comprehensive Reporting & Custom Financial Generator
 
 The platform incorporates two distinct reporting engines:
-1. **Operational & Management Suite**: Real-time business P&L, customer debt ledgers, bowser fuel efficiency audits, and stock tank balance sheets.
+1. **Operational & Management Suite**: Real-time business P&L, customer debt ledgers, bowser fuel efficiency audits, stock tank balance sheets, monthly EPF/ETF contribution registers, and VAT return summaries.
 2. **Custom Final Financial Report Generator**:
    - Allows administrators to manually pick individual transactions across non-contiguous dates (e.g. 2 jobs from Day 1, 4 from Day 2, all 10 from Day 3).
-   - Independent selection of Income, Expenses, and Salaries.
-   - **Strict Terminology**: The word "Selected" is strictly prohibited in final PDF and Excel outputs (uses clean terms: *Total Income*, *Total Expenses*, *Total Salaries*, *Net Profit / Net Balance*).
-   - **12 Anti-Double-Counting Rules**: Prevents counting invoices and payments twice, separates accounting profit from cash balance, and excludes stock transfers.
+   - Independent selection of Income, Expenses, Salaries, EPF/ETF Remittances, and VAT Lines.
+   - **Strict Terminology**: The word "Selected" is strictly prohibited in final PDF and Excel outputs (uses clean terms: *Total Income*, *Total Expenses*, *Total Salaries*, *Employer EPF Contributions*, *Employer ETF Contributions*, *VAT Payable / Credit Position*, *Net Profit / Net Balance*).
+   - **Comprehensive Anti-Double-Counting Rules**: Prevents counting invoices and payments twice, separates accounting profit from cash balance, excludes stock transfers, and treats employer statutory contributions as distinct overhead costs.
    - **Immutable Snapshots**: Generates frozen JSON snapshots stored in `custom_financial_reports` ensuring reports remain 100% unchanged during future tax audits.
 
 ---
@@ -128,10 +134,10 @@ The platform incorporates two distinct reporting engines:
 
 - **Web Applications**: Next.js 14+ (App Router), React, TypeScript, Tailwind CSS.
   - `apps/platform-admin`: Dedicated Super Admin control portal.
-  - `apps/admin-web`: Full-featured Tenant Admin and Accountant portal.
+  - `apps/admin-web`: Full-featured Tenant Admin, Manager, and Accountant portal.
 - **Mobile Applications**: React Native with Expo (TypeScript).
-  - `apps/admin-mobile`: Executive mobile dashboard with tank capacity editing and WhatsApp report sharing.
-  - `apps/driver-mobile`: High-contrast, touch-optimized Android app with offline queuing.
-- **Shared Packages (Monorepo)**: `@dw/shared-types`, `@dw/business-logic`, `@dw/database`.
-- **Backend & Database**: **Supabase PostgreSQL 15+** with Row-Level Security, Supabase Auth, Storage, and Realtime.
+  - `apps/admin-mobile`: Executive mobile dashboard with tank capacity editing, payroll approvals, and WhatsApp report sharing.
+  - `apps/driver-mobile`: High-contrast, touch-optimized Android app with offline queuing and "My Salary & Finance" personal portal.
+- **Shared Packages (Monorepo)**: `@dw/shared-types` (86 table DTOs), `@dw/business-logic` (pricing, IRA No. 24 tax, EPF/ETF rules, 12 calculation invariants), `@dw/database`.
+- **Backend & Database**: **Supabase PostgreSQL 15+** with Row-Level Security across all 86 tables, Supabase Auth, Storage, and Realtime.
 - **Hosting & CI/CD**: Netlify for web applications, Expo Application Services (EAS) for Android/iOS builds, GitHub repository.
