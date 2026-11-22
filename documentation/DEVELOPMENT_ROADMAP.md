@@ -1,157 +1,185 @@
-# DW Transport Management System — Development Roadmap
+# DW Transport Management System — Multi-Tenant SaaS Development Roadmap
 
-## 1. Roadmap Overview & Strategic Phasing
+## 1. Strategic Phasing Overview
 
-The development lifecycle for the DW Transport Management System is engineered into 9 sequential, milestone-driven phases. Each phase establishes a stable foundation before subsequent modules are integrated.
+The development lifecycle for the **DW Transport Multi-Tenant SaaS Platform** is structured into 10 sequential, milestone-gated phases. Each phase establishes a production-grade foundation before subsequent modules are integrated.
 
 ```mermaid
-flowchart LR
-    P1["Phase 1\nFoundation & Scaffolding"] --> P2["Phase 2\nShared Libraries"]
-    P2 --> P3["Phase 3\nDatabase & Migrations"]
-    P3 --> P4["Phase 4\nWeb Admin Portal"]
-    P4 --> P5["Phase 5\nDriver Mobile App"]
-    P5 --> P6["Phase 6\nAdmin Mobile App"]
-    P6 --> P7["Phase 7\nFinancials & Payroll"]
-    P7 --> P8["Phase 8\nLocalization & QA"]
-    P8 --> P9["Phase 9\nAI Telephone Booking"]
+flowchart TD
+    P1["Phase 1\nSaaS Architecture & 57-Table Schema Review"] --> P2["Phase 2\nShared Monorepo Packages"]
+    P2 --> P3["Phase 3\nSupabase Cloud Database & Multi-Tenant RLS"]
+    P3 --> P4["Phase 4\nSuper Admin Platform Portal"]
+    P3 --> P5["Phase 5\nTenant Admin Web Portal"]
+    P3 --> P6["Phase 6\nDriver Mobile App (Android First)"]
+    P5 --> P7["Phase 7\nTenant Admin Mobile App"]
+    P5 --> P8["Phase 8\nCustom Report Generator & PDF Engine"]
+    P6 --> P9["Phase 9\nBilingual Localization & Field UAT"]
+    P4 --> P10["Phase 10\nPayment Gateways & AI Telephone Booking"]
+    P9 --> P10
 ```
 
 ---
 
 ## 2. Phase-by-Phase Execution Plan
 
-### Phase 1: Project Foundation & Architecture (Current Phase)
-- **Status**: Completed / Awaiting Approval.
+### Phase 1: SaaS Architecture & Database Schema Review (Current Phase)
+- **Status**: Completed / Awaiting Business Owner Approval.
 - **Objectives**:
-  - Establish monorepo structure with npm workspaces (`apps/*`, `packages/*`, `supabase/*`, `documentation/`).
-  - Initialize Git repository and standard `.gitignore`.
-  - Author comprehensive architectural specifications, database schema plans, and operational workflows tailored to Sri Lankan gully bowser logistics.
+  - Author comprehensive architectural specifications and database schema for a commercial multi-company SaaS platform.
+  - Finalize 57-table relational schema across 12 operational, financial, and governance modules.
+  - Establish strict multi-tenant isolation model using Supabase PostgreSQL Row-Level Security (RLS) and server-side JWT claims.
+  - Define Super Admin platform dashboard capabilities (23 features) and emergency support access protocol.
+  - Define 14-step company registration and onboarding workflow.
+  - Specify dynamic subscription plan catalog (Silver: LKR 5,000, Gold: LKR 8,500, Premium: LKR 10,500) and approved Grace Period + Read-Only policy.
+  - Preserve all 43 DW Transport core operational tables (stock tanks, waste movements, turn-based salaries, blind cash intake).
+  - Design Custom Final Financial Report Generator with manual transaction picker and zero "Selected" terminology.
 - **Deliverables**:
-  - `README.md`
-  - `package.json` (workspace configuration)
+  - `documentation/DATABASE_SCHEMA_REVIEW.md` (57 Tables, 2,740+ lines)
   - `documentation/PROJECT_OVERVIEW.md`
   - `documentation/SYSTEM_ARCHITECTURE.md`
-  - `documentation/DATABASE_PLAN.md`
   - `documentation/DEVELOPMENT_ROADMAP.md`
 
 ---
 
-### Phase 2: Shared Packages & Domain Foundations
+### Phase 2: Shared Monorepo Packages & Domain Foundations
 - **Status**: Pending Approval of Phase 1.
 - **Objectives**:
-  - Configure `@dw/shared-types`: TypeScript interfaces for Users, Roles, Customers, Vehicles, Bookings, Jobs, Invoices, Payments, Fuel, and Settlements.
-  - Configure `@dw/business-logic`: Price calculation algorithms (Base charge + per-km fee + capacity multiplier + municipal dump fee), crew trip commission formulas, date/time formatting for `Asia/Colombo`.
-  - Configure `@dw/database`: Typed Supabase client singleton, data access abstractions, and query hooks.
+  - Configure `@dw/shared-types`: TypeScript interfaces, enums, DTOs, and Zod validation schemas for all 57 database tables.
+  - Configure `@dw/business-logic`:
+    - Pricing algorithms (residential/commercial dual rates, access lane fees, failed callout charges).
+    - Turn-based driver payroll engine (Activity A: LKR 1,000, Activity B: LKR 500).
+    - Sri Lankan Inland Revenue Act No. 24 of 2017 progressive tax slabs & capital allowance schedules.
+    - **12 Anti-Double-Counting Calculation Rules Engine** for the Custom Financial Report Generator.
+  - Configure `@dw/database`: Typed Supabase client singleton, repository abstractions, and RLS helper queries.
 - **Verification Criteria**:
-  - Shared types compile without errors across all apps.
-  - Business logic unit tests pass for Sri Lankan price calculation edge cases.
+  - 100% TypeScript compilation across shared packages.
+  - Unit test suite validating calculation engines and anti-double-counting invariants.
 
 ---
 
-### Phase 3: Supabase Cloud Database & RLS Migrations
+### Phase 3: Supabase Cloud Database, Multi-Tenant Migrations & RLS
+- **Status**: Scheduled (Requires Business Owner Sign-Off).
+- **Objectives**:
+  - Author versioned SQL migrations establishing all 57 relational tables.
+  - Implement and test PostgreSQL Row-Level Security (RLS) policies enforcing complete tenant isolation.
+  - Implement driver financial blindness policies (invoices, debts, and reports invisible to driver role).
+  - Implement emergency support access grant validation (`support_access_grants`).
+  - Configure Supabase Storage buckets with tenant folder partitioning.
+  - Populate seed data:
+    - Sri Lankan administrative divisions (Provinces, Districts, Municipal Councils).
+    - Default disposal destinations (Water Board Raddolugama & Ekala, Madampitiya, Udugampola, Ja-Ela).
+    - Default subscription plans (Silver, Gold, Premium) and platform configs.
+    - **Founding Pilot Tenant: DW Transport** with full bowser fleet, stock tanks, and staff accounts.
+- **Verification Criteria**:
+  - Zero migration errors on clean Supabase instance.
+  - Automated RLS penetration tests confirming cross-tenant data access is 100% blocked.
+
+---
+
+### Phase 4: Super Admin Platform Portal (`apps/platform-admin`)
 - **Status**: Scheduled.
 - **Objectives**:
-  - Create Supabase SQL migration files covering all 13 database entities.
-  - Write SQL triggers for automated `updated_at` timestamps and unique serial codes (`BK-...`, `JOB-...`, `INV-...`).
-  - Implement and test Row-Level Security (RLS) policies for `admin`, `manager`, `driver`, and `helper`.
-  - Populate seed scripts with Sri Lankan geographical data (districts, councils), vehicle archetypes (5000L, 7000L, 10000L), and test users.
-  - Provision Supabase Storage buckets (`job-photos`, `fuel-receipts`, `disposal-slips`, `vehicle-documents`).
+  - Initialize Next.js 14 App Router portal for the SaaS platform owner.
+  - Implement tenant directory: view all registered companies, review BRN/TIN, approve registrations.
+  - Implement subscription plan manager: configure monthly prices in LKR, vehicle limits, and user quotas.
+  - Build platform MRR analytics dashboard and subscription invoice tracking.
+  - Build manual subscription payment verification workflow (review bank deposit slips).
+  - Build audited emergency support access generator (max 2-hour duration).
+  - Build platform announcement broadcast tool.
 - **Verification Criteria**:
-  - Clean migration execution with zero schema warnings.
-  - RLS policies validated using simulated role-based queries.
+  - Super Admin can successfully onboard a new company and modify subscription tiers without touching source code.
 
 ---
 
-### Phase 4: Web Admin Portal (`apps/admin-web`)
+### Phase 5: Tenant Admin Web Portal (`apps/admin-web`)
 - **Status**: Scheduled.
 - **Objectives**:
-  - Initialize Next.js 14+ with App Router, TypeScript, and Tailwind CSS.
-  - Implement Supabase Auth integration with protected layout routes.
-  - Develop Modules:
-    1. **Dashboard**: High-level KPIs (active jobs, idle bowsers, revenue today in LKR).
-    2. **Booking Management**: Multi-channel intake, triage, and quote generator.
-    3. **Dispatch Board & Calendar**: Bowser scheduling, crew assignment (driver + helper).
-    4. **Customer CRM**: Residential & corporate directory with GPS coordinates.
-    5. **Fleet Manager**: Bowser status, pump specs, revenue license & insurance expiry tracking.
+  - Initialize Next.js 14 App Router portal for subscribing company owners and managers.
+  - Implement live dispatch board with Google Maps integration and bowser telemetry.
+  - Implement stock tank management: non-hardcoded editable capacities, dip-tape adjustments.
+  - Implement billing & invoicing: issue customer invoices, record multi-job cash allocations.
+  - Implement previous pending cash collection review & allocation engine.
+  - Implement sole proprietorship tax portal: capital asset register, tax adjustments, accountant certification sign-off.
 - **Verification Criteria**:
-  - Full CRUD operations operational on desktop and tablet viewport sizes.
+  - Desktop and tablet responsive UI operational across all core tenant business workflows.
 
 ---
 
-### Phase 5: Driver Mobile App (`apps/driver-mobile`)
+### Phase 6: Driver Mobile App (`apps/driver-mobile`)
 - **Status**: Scheduled.
 - **Objectives**:
-  - Initialize React Native app with Expo (Android-first).
-  - Implement high-contrast, driver-friendly UI with bilingual toggle (Sinhala / English).
-  - Develop Modules:
-    1. **My Trips**: Assigned job schedule with customer contacts and address.
-    2. **Google Maps Navigation**: One-tap turn-by-turn routing to customer site and dumping plant.
-    3. **Trip Stage Execution**: Milestone logger (`En Route` -> `Arrived` -> `Suction Done` -> `Disposed`).
-    4. **Proof Capture**: Camera integration for suction levels, disposal tickets, and fuel receipts.
-    5. **Cash Collection**: Recording on-site cash receipts.
-    6. **Offline Queue**: Safe local caching during cellular dead zones.
+  - Initialize React Native Expo app (Android-first, rugged UI).
+  - Implement bilingual toggle (Sinhala / English) with high-contrast touch controls.
+  - Implement job lifecycle logger (`Dispatched` -> `Arrived` -> `Suction Completed` -> `Disposed`).
+  - **Implement Blind Previous Pending Cash Collection Intake**: Driver enters amount received today without seeing customer balances or debt.
+  - **Implement Fuel Logging**: Odometer entry with 4 required photo attachments.
+  - **Implement Waste Movement Logging**: Bowser-to-site and bowser-to-yard tank sludge transfers.
+  - Implement SQLite offline cache for rural network dead zones.
 - **Verification Criteria**:
-  - Tested on Android device or emulator with GPS simulation.
+  - Drivers can complete end-to-end trip logging offline and auto-sync when reconnected.
 
 ---
 
-### Phase 6: Admin Mobile App (`apps/admin-mobile`)
+### Phase 7: Tenant Admin Mobile App (`apps/admin-mobile`)
 - **Status**: Scheduled.
 - **Objectives**:
-  - Initialize React Native app with Expo for management on the go.
-  - Executive KPI summary and live map view of bowsers.
-  - Quick booking review & instant approval for urgent septic overflows.
-  - Push notifications for job completions, cash collection receipts, and vehicle alerts.
+  - Initialize React Native Expo app for business owners on the go.
+  - Implement executive KPI summary (daily turnover, active trips, bowser status).
+  - Implement stock tank capacity editing and volume monitoring.
+  - Implement review and allocation of driver blind cash collections.
+  - Implement saved custom financial report preview and native WhatsApp PDF sharing.
 - **Verification Criteria**:
-  - Realtime synchronization with Web Admin portal.
+  - Real-time synchronization between Admin Web and Admin Mobile apps.
 
 ---
 
-### Phase 7: Financials, Fuel Tracking & Crew Payroll
+### Phase 8: Custom Financial Report Generator & Full Itemized PDF Engine
 - **Status**: Scheduled.
 - **Objectives**:
-  - Invoicing module: Automated PDF invoice generation in LKR with corporate tax breakdowns.
-  - Payment reconciliation: Cash handover verification between drivers and managers.
-  - Fuel audit module: Odometer vs diesel consumption analytics to spot fuel anomalies.
-  - Crew Settlements: Automated calculation of driver and helper trip allowances linked to completed loads.
+  - Build manual transaction picker interface supporting multi-date non-contiguous selection.
+  - Support independent selection of Income, Expenses, and Salaries with search and multi-filters.
+  - Enforce zero occurrences of "Selected" in final outputs (*Total Income*, *Total Expenses*, *Total Salaries*, *Net Profit / Net Balance*).
+  - Implement PDF rendering engine with repeated table headers, page numbering, and Unicode Sinhala/English font rendering.
+  - Implement immutable JSON report snapshot storage in `custom_financial_reports.frozen_report_data`.
+  - Implement CSV and Excel data export.
 - **Verification Criteria**:
-  - Accurate financial reconciliation ledger matching physical bank deposits and cash vouchers.
+  - Itemized multi-page PDF generates cleanly without truncation or text clipping.
 
 ---
 
-### Phase 8: Bilingual Localization & Sri Lanka Field Testing
+### Phase 9: Bilingual Localization, Field Testing & Sri Lankan UAT
 - **Status**: Scheduled.
 - **Objectives**:
-  - Comprehensive Sinhala (සිංහල) and English (en-LK) translation across all web and mobile screens.
-  - Integration with Sri Lankan SMS gateway (Notify.lk / Dialog / Mobitel) for customer SMS notifications.
-  - End-to-end user acceptance testing (UAT) with real operational scenarios.
+  - Complete Sinhala (`si-LK`) and English (`en-LK`) localization across all screens.
+  - Integrate Sri Lankan transactional SMS gateway (Notify.lk / Dialog / Mobitel).
+  - Conduct field user acceptance testing with DW Transport drivers and operations staff.
+  - Perform live field trials with the two DW Transport bowsers.
 - **Verification Criteria**:
-  - Drivers successfully complete a trip using 100% Sinhala interface.
+  - Drivers successfully operate the mobile app using 100% Sinhala interface.
 
 ---
 
-### Phase 9: AI Telephone Booking Integration
+### Phase 10: Commercial SaaS Scaling & Future Integrations
 - **Status**: Future Roadmap.
 - **Objectives**:
-  - Configure SIP / telephony webhook integration (Twilio / Asterisk).
-  - Implement Speech-to-Text pipeline tuned for Sri Lankan Sinhala and English accents.
-  - Connect LLM agent to extract customer name, telephone, site address, and tank size.
-  - Automatically draft a new record in `bookings` table with audio recording and transcript attached.
-  - Web admin alert notifying manager of incoming AI booking for single-click confirmation.
-- **Verification Criteria**:
-  - Simulated phone calls result in accurate draft bookings in under 15 seconds.
+  - Integrate Sri Lankan online payment gateways (PayHere, WebXPay, Genie) for automated subscription renewal.
+  - Integrate automated SMS and WhatsApp renewal reminders for tenant admins.
+  - Implement AI Telephone Voice Booking agent for 24/7 inbound customer booking triage.
+  - Onboard external gully bowser companies onto the commercial SaaS platform.
 
 ---
 
 ## 3. Milestones & Checkpoint Matrix
 
-| Milestone | Deliverables | Target Gate |
+| Milestone | Key Deliverables | Scope / Gate |
 |---|---|---|
-| **M1: Foundation** | Monorepo structure, Git repo, complete documentation | Task 1 (Current) |
-| **M2: Data & Core Packages** | Shared types, business calculations, Supabase schema & migrations | Task 2 |
-| **M3: Admin Web Portal** | Next.js portal, booking dispatch, fleet management | Task 3 |
-| **M4: Driver Mobile App** | React Native Expo app, GPS tracking, stage logging, camera proof | Task 4 |
-| **M5: Admin Mobile App** | Executive mobile dashboard, live dispatch map, push alerts | Task 5 |
-| **M6: Finance & Crew Payroll** | LKR Invoicing, fuel audits, trip allowances, cash verification | Task 6 |
-| **M7: Localization & UAT** | Sinhala & English complete UI, SMS gateway, field trial | Task 7 |
-| **M8: AI Voice Telephony** | Inbound voice agent, automated draft booking generation | Task 8 |
+| **M1: SaaS Architecture** | 57-table schema review, multi-tenant isolation, subscription plans, report generator | Phase 1 (Current) |
+| **M2: Core Packages** | `@dw/shared-types`, `@dw/business-logic` (pricing, tax, 12 rules), `@dw/database` | Phase 2 |
+| **M3: Database & RLS** | Supabase SQL migrations, RLS tenant isolation, DW Transport pilot seed data | Phase 3 |
+| **M4: Super Admin Portal** | Next.js platform admin, tenant directory, plan catalog, MRR analytics | Phase 4 |
+| **M5: Tenant Web Portal** | Next.js admin web, dispatch board, stock tanks, sole proprietorship tax portal | Phase 5 |
+| **M6: Driver Mobile App** | React Native Expo app, blind cash intake, 4-photo fuel logs, offline cache | Phase 6 |
+| **M7: Admin Mobile App** | React Native Expo app, stock controls, WhatsApp PDF report sharing | Phase 7 |
+| **M8: Custom Report Engine** | Manual transaction picker, itemized multi-page PDF, frozen JSON snapshots | Phase 8 |
+| **M9: Field Trials & UAT** | Bilingual Sinhala/English UI, SMS alerts, DW Transport live fleet trial | Phase 9 |
+| **M10: Commercial Launch** | Online subscription billing, automated renewals, external tenant onboarding | Phase 10 |

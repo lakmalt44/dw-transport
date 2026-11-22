@@ -1,44 +1,45 @@
-# DW Transport Management System — System Architecture
+# DW Transport Management System — Multi-Tenant SaaS System Architecture
 
 ## 1. Architecture Overview
 
-The **DW Transport Management System** is built on a modern, decoupled, cloud-native architecture using an **npm workspaces** monorepo. It powers three distinct client applications backed by a single, unified **Supabase PostgreSQL** cloud database.
+The **DW Transport Management System** is built on a commercial, cloud-native, multi-tenant Software-as-a-Service (SaaS) architecture utilizing an **npm workspaces monorepo**. It powers four specialized client applications backed by a single, unified **Supabase PostgreSQL** cloud database engine with strict logical data isolation enforced via **PostgreSQL Row-Level Security (RLS)**.
 
 ```mermaid
 flowchart TB
-    subgraph Clients["Client Layer (Applications)"]
-        Web["Admin Web Portal\n(Next.js 14 + TypeScript)\nDesktop / Tablet"]
-        AdminApp["Admin Mobile App\n(React Native + Expo)\niOS / Android"]
-        DriverApp["Driver Mobile App\n(React Native + Expo)\nAndroid First (Rugged)"]
+    subgraph ClientLayer["Client Layer (Applications)"]
+        PlatformPortal["Platform Admin Portal\n(Next.js 14 + TypeScript)\nSuper Admin SaaS Governance"]
+        TenantWeb["Tenant Admin Web Portal\n(Next.js 14 + TypeScript)\nDispatch, Financials, Tax & Custom Reports"]
+        TenantApp["Tenant Admin Mobile App\n(React Native + Expo)\nExecutive Controls & WhatsApp Sharing"]
+        DriverApp["Driver Mobile App\n(React Native + Expo)\nAndroid First (Rugged & Blind Intake)"]
     end
 
     subgraph MonorepoPackages["Shared Workspace Packages"]
-        ST["@dw/shared-types\n(TypeScript Models, Enums, DTOs)"]
-        BL["@dw/business-logic\n(Pricing LKR, Distance, Allowances)"]
-        DB["@dw/database\n(Supabase Client, Repositories, RLS)"]
+        ST["@dw/shared-types\n(57 Table DTOs, Enums, Zod Schemas)"]
+        BL["@dw/business-logic\n(Pricing, IRA No. 24 Tax, 12 Anti-Double-Counting Rules)"]
+        DB["@dw/database\n(Supabase Client, Repositories, RLS Helpers)"]
     end
 
     subgraph Backend["Cloud Backend & Infrastructure (Supabase)"]
-        Auth["Supabase Auth\n(JWT, RBAC, Phone/Email)"]
-        Postgres[("Supabase PostgreSQL 15+\nShared Central Database")]
-        Storage["Supabase Storage\n(Job Photos, Fuel Receipts, Dump Slips)"]
-        Realtime["Supabase Realtime\n(Live Driver Dispatch & Geo-Tracking)"]
+        Auth["Supabase Auth\n(JWT Tenant Claims, RBAC, Phone/Email)"]
+        Postgres[("Supabase PostgreSQL 15+\nShared Central Multi-Tenant Database\n(57 Relational Tables & RLS)")]
+        Storage["Supabase Storage\n(Job Photos, Fuel 4-Angle Proofs, Invoices)\nIsolated Buckets per Tenant"]
+        Realtime["Supabase Realtime\n(Live Fleet Dispatch & Telemetry)"]
     end
 
     subgraph External["External Services & APIs"]
         GMaps["Google Maps Platform\n(Geocoding, Distance Matrix, Directions)"]
         SMS["Sri Lankan SMS Gateway\n(Dialog / Mobitel / Notify.lk)"]
-        AIVoice["AI Voice Telephony\n(SIP / Twilio + Sinhala/English LLM)"]
+        AIVoice["AI Voice Telephony\n(Future SIP / Twilio + Sinhala/English LLM)"]
     end
 
-    Web --> ST
-    Web --> BL
-    Web --> DB
-
-    AdminApp --> ST
-    AdminApp --> BL
-    AdminApp --> DB
-
+    PlatformPortal --> ST
+    PlatformPortal --> DB
+    TenantWeb --> ST
+    TenantWeb --> BL
+    TenantWeb --> DB
+    TenantApp --> ST
+    TenantApp --> BL
+    TenantApp --> DB
     DriverApp --> ST
     DriverApp --> BL
     DriverApp --> DB
@@ -48,7 +49,7 @@ flowchart TB
     DB --> Storage
     DB --> Realtime
 
-    Web --> GMaps
+    TenantWeb --> GMaps
     DriverApp --> GMaps
     Backend --> SMS
     AIVoice --> Postgres
@@ -58,116 +59,136 @@ flowchart TB
 
 ## 2. Monorepo Organization (npm Workspaces)
 
-The codebase is organized into independent, version-controlled packages under a root workspace:
+The codebase is organized into independent, version-controlled packages under a unified root workspace:
 
 ```text
-/
+dw-transport-saas/
 ├── apps/
-│   ├── admin-web/       # Next.js 14 App Router, Server & Client Components, Tailwind CSS
-│   ├── admin-mobile/    # React Native with Expo, optimized for management on the go
-│   └── driver-mobile/   # React Native with Expo, Android-first, touch-optimized for drivers
+│   ├── platform-admin/    # Super Admin SaaS Portal (Next.js 14 App Router, Tailwind CSS)
+│   ├── admin-web/         # Tenant Admin & Accountant Web Portal (Next.js 14 App Router)
+│   ├── admin-mobile/      # Tenant Admin Mobile App (React Native with Expo)
+│   └── driver-mobile/     # Driver & Helper Mobile App (React Native with Expo, Android-first)
 ├── packages/
-│   ├── shared-types/    # Domain interfaces, enums, API request/response types, Zod schemas
-│   ├── business-logic/  # Calculation engines (pricing, distances, trip allowances, tax)
-│   └── database/        # Supabase client singletons, query hooks, and data access layer
+│   ├── shared-types/      # TypeScript interfaces, enums, DTOs for all 57 database tables
+│   ├── business-logic/    # Pure math calculation engines:
+│   │                      # - Dual residential/commercial pricing & failed callout fees
+│   │                      # - Sri Lankan Inland Revenue Act No. 24 progressive tax slabs
+│   │                      # - Turn-based driver payroll (Activity A: 1000, Activity B: 500)
+│   │                      # - 12 Anti-Double-Counting Calculation Rules for Custom Reports
+│   └── database/          # Supabase client singletons, query repositories, RLS helpers
 ├── supabase/
-│   ├── migrations/      # Versioned SQL migration files (.sql)
-│   └── seed/            # Seed data for Sri Lankan districts, vehicle types, dump sites
+│   ├── migrations/        # Versioned SQL migrations (.sql)
+│   └── seed/              # Pilot tenant (DW Transport) seed data and Sri Lankan reference lists
+└── documentation/         # Comprehensive engineering blueprints and schema specifications
 ```
 
-### Workspace Dependency Flow
-- `apps/*` depend on `@dw/shared-types`, `@dw/business-logic`, and `@dw/database`.
-- `packages/database` and `packages/business-logic` depend on `@dw/shared-types`.
-- Packages never import code from `apps/*`.
+---
+
+## 3. Client Application Specifications
+
+### 3.1 Platform Admin Portal (`apps/platform-admin`)
+- **Target User**: Super Admin (SaaS Platform Owner).
+- **Tech Stack**: Next.js 14 App Router, TypeScript, Tailwind CSS, Recharts.
+- **Core Responsibilities**:
+  - Global tenant directory (view all subscribing companies, register new tenants, review BRN/TIN).
+  - Subscription tier catalog (configure Silver, Gold, Premium monthly prices, user quotas, vehicle limits).
+  - Platform MRR analytics and subscription revenue tracking in LKR.
+  - Manual payment verification for subscription renewals (bank slip verification).
+  - Audited emergency support access protocol (`support_access_grants`) with strict time bounds (max 2 hours).
+  - Global system maintenance notices and announcements (`platform_announcements`).
+
+### 3.2 Tenant Admin Web Portal (`apps/admin-web`)
+- **Target Users**: Tenant Admin (Business Owner) and Certified Accountant.
+- **Tech Stack**: Next.js 14 App Router, TypeScript, Tailwind CSS, Shadcn UI, PDF Generation Engine.
+- **Core Responsibilities**:
+  - Live dispatch board with GPS vehicle tracking and job stage telemetry.
+  - Stock tank volume controls with non-hardcoded editable capacities.
+  - Invoicing, multi-job cash allocations, and company operating expense ledger.
+  - **Custom Final Financial Report Generator**: Manual transaction picker across non-contiguous dates with zero "Selected" terminology.
+  - **Sole Proprietorship Tax Engine**: Category-specific capital allowance schedules, add-back adjustments, and accountant certification portal.
+
+### 3.3 Tenant Admin Mobile App (`apps/admin-mobile`)
+- **Target User**: Tenant Business Owner on the go.
+- **Tech Stack**: React Native with Expo (iOS and Android).
+- **Core Responsibilities**:
+  - Executive KPI summary (daily gross revenue, active jobs, bowser status).
+  - Real-time stock tank capacity adjustments and volume monitoring.
+  - Review and allocate blind previous pending cash collections logged by drivers.
+  - Saved custom financial report preview and native WhatsApp PDF sharing.
+
+### 3.4 Driver Mobile App (`apps/driver-mobile`)
+- **Target Users**: Bowser Drivers and Helpers (Rugged field environment).
+- **Tech Stack**: React Native with Expo (Android first), SQLite for offline caching.
+- **Core Responsibilities**:
+  - Assigned job schedule with Google Maps turn-by-turn navigation.
+  - Milestone logger (`Dispatched` -> `Arrived` -> `Suction Completed` -> `Disposed at Plant`).
+  - **Blind Previous Pending Cash Collection Intake**: Driver logs amount received today without seeing customer debt or history.
+  - **Fuel Tracking**: Diesel log capture with odometer and 4 pump verification photos.
+  - **Waste Movement Logging**: Bowser-to-site, bowser-to-yard tank, and yard tank-to-garden sludge flows.
+  - **Driver Financial Blindness**: Absolute block on financial reports, customer balances, and corporate invoices.
 
 ---
 
-## 3. Application Specifications
+## 4. Multi-Tenant Database Architecture & Row-Level Security
 
-### 3.1 Web Admin Portal (`apps/admin-web`)
-- **Framework**: Next.js 14+ (App Router), React, TypeScript.
-- **Styling**: Tailwind CSS with Radix UI / Shadcn UI primitives.
-- **Responsiveness**: Responsive grid layout catering to desktop monitors (1920x1080) and operations tablets (iPads / Galaxy Tabs).
-- **Core Capabilities**:
-  - Live Interactive Fleet Map (monitoring bowsers en route).
-  - Drag-and-drop Dispatch Calendar & Scheduler.
-  - Customer CRM & credit balance management.
-  - Invoicing engine generating bilingual LKR PDF invoices.
-  - Financial Ledger: Fuel audit, maintenance costs, disposal gate fee reconciliation.
-  - Crew payroll & monthly trip allowance calculations.
+All client applications connect to a single **Supabase PostgreSQL 15+** database hosting **57 relational tables**.
 
-### 3.2 Admin Mobile App (`apps/admin-mobile`)
-- **Framework**: React Native with Expo (cross-platform iOS & Android).
-- **Use Case**: Enables business owners and field managers to inspect live operations, quickly approve urgent bookings, review cash collections, and contact drivers while away from the office desk.
-
-### 3.3 Driver Mobile App (`apps/driver-mobile`)
-- **Framework**: React Native with Expo (Android first).
-- **Hardware Integrations**:
-  - GPS Geolocation (continuous background pinging during active trips).
-  - Device Camera (capturing septic tank access points, disposal slips, and fuel station receipts).
-  - Offline-first cache (AsyncStorage / WatermelonDB) to safeguard data during cellular dropouts in rural areas.
-- **UI Design**: High-contrast, large touch targets, minimal typing, fully translated into **Sinhala** and **English**.
-
----
-
-## 4. Shared Database & Backend (Supabase)
-
-All client applications connect to a single **Supabase PostgreSQL** instance, ensuring strict consistency across the enterprise.
-
-### 4.1 Authentication & RBAC
-- Built on **Supabase Auth** with custom JWT claims storing the user's role:
-  - `admin`
-  - `manager`
-  - `driver`
-  - `helper`
-- Passwords and sessions managed securely; SMS OTP login planned for drivers.
-
-### 4.2 Row-Level Security (RLS) Strategy
-- Security is enforced at the database level via PostgreSQL RLS policies.
-- Even if a malicious client bypasses the frontend, the database denies unauthorized reads, updates, or deletes.
-- Example rules:
-  - `admin` and `manager` can read and write all records.
-  - `driver` can only read jobs assigned to them, and can only update the job status, odometer, and stage logs for their active assignments.
-  - `helper` has read-only visibility into their assigned trips and allowance summaries.
-
-### 4.3 Supabase Storage Architecture
-Dedicated secure storage buckets:
-- `job-photos`: Pre-suction and post-suction proof photos.
-- `fuel-receipts`: Photos of diesel pump meters and cash/card fuel slips.
-- `disposal-slips`: Municipal wastewater plant entry/dumping tickets.
-- `vehicle-documents`: Revenue licenses, insurance certificates, and emission test cards.
-
-### 4.4 Supabase Realtime
-- Subscriptions on `jobs` and `vehicles` tables allow the Web Admin and Admin Mobile apps to receive instant updates when a driver updates a job stage or logs an arrival.
-
----
-
-## 5. Third-Party Integrations
-
-### 5.1 Google Maps Platform
-- **Distance Matrix API**: Accurately computes road distance between DW Transport vehicle yard, customer location, and nearest municipal dumping station to calculate trip pricing.
-- **Geocoding & Places API**: Pinpoints residential addresses, estate names, and landmarks in Sri Lanka.
-- **Directions API**: Navigates heavy gully bowsers via suitable road networks.
-
-### 5.2 Sri Lankan SMS Gateway
-- Outbound transactional SMS sent via providers such as Notify.lk, Dialog, or Mobitel.
-- Automatically sends booking confirmation, bowser departure alert, and digital invoice links to the customer's mobile number.
-
-### 5.3 AI Telephone Voice Booking Pipeline
 ```mermaid
-flowchart LR
-    Caller[Customer Call] --> SIP[Telephony / Twilio Gateway]
-    SIP --> STT[Speech to Text\nSinhala / English]
-    STT --> LLM[AI Agent / LLM\nIntent & Slot Filling]
-    LLM --> Draft[Create Draft Booking\nin Supabase DB]
-    Draft --> ManagerAlert[Manager Dispatch Alert]
+flowchart TD
+    subgraph JWTClaims["Authenticated Session JWT"]
+        TID["tenant_id (UUID)"]
+        ROL["user_role (admin, manager, accountant, driver, helper)"]
+        SAD["is_super_admin (BOOLEAN)"]
+    end
+
+    JWTClaims --> PostgresEngine["PostgreSQL 15+ Engine (Supabase)"]
+
+    subgraph RLSPolicies["Row-Level Security (RLS) Engine"]
+        P1["tenant_isolation_policy:\nWHERE tenant_id = auth.current_tenant_id()"]
+        P2["driver_blindness_policy:\nWHERE user_role != 'driver' FOR invoices, reports"]
+        P3["super_admin_emergency_policy:\nWHERE is_super_admin = TRUE AND has_active_support_grant()"]
+    end
+
+    PostgresEngine --> RLSPolicies
+    RLSPolicies --> DataAccess["Authorized Row Access Only"]
 ```
+
+### 4.1 Tenant Isolation Strategy
+1. **Mandatory Foreign Key**: Every tenant-owned table (43 core tables + 2 custom report tables) carries `tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE RESTRICT`.
+2. **Server-Side Identity**: The `tenant_id` is derived strictly from trusted JWT claims via `auth.current_tenant_id()`—never from client-supplied URL parameters or query payloads.
+3. **Emergency Support Protocol**: Super Admins cannot casually browse tenant business records. Exceptional support access requires a formal record in `support_access_grants` with an explicit reason, tenant admin authorization, and an automatic expiration (maximum 2 hours).
+
+### 4.2 Two Strictly Separated Financial Universes
+- **SaaS Platform Ledger**: Tables `subscription_invoices` and `subscription_payments` record SaaS platform revenue (e.g. LKR 8,500/mo) and are accessible only to the Super Admin.
+- **Tenant Business Ledger**: Tables `invoices`, `payments`, `expenses`, and `company_expenses` record the gully bowser company's revenue and costs. They are completely invisible to other tenants and SaaS platform accounting.
+
+### 4.3 Approved Subscription Expiry Policy
+When a company's subscription payment is overdue:
+1. An automated grace period (default 7 days) begins.
+2. If the grace period expires without verified payment, the database activates **`READ_ONLY` mode**.
+3. All `INSERT`, `UPDATE`, and `DELETE` queries on tenant tables are rejected by RLS, while `SELECT` queries remain active so the company can review, search, and export historical records.
+4. Tenant records are **never deleted upon expiry** and are preserved for at least **365 days**.
 
 ---
 
-## 6. Offline Tolerance & Data Integrity
+## 5. Storage & File Isolation Architecture
 
-In many parts of Sri Lanka, mobile data signals can fluctuate. The Driver Mobile App incorporates an **Offline Queue Strategy**:
-1. When offline, job stage transitions, timestamps, GPS coordinates, and photos are saved locally.
-2. An upload manager retries syncing once internet connectivity is restored.
-3. Every local mutation is timestamped with the device's monotonic clock to prevent out-of-order stage updates.
+Supabase Storage is partitioned into structured directories enforcing tenant boundaries:
+- `tenants/{tenant_id}/jobs/{job_id}/`: Pre-suction and post-suction site proof photos.
+- `tenants/{tenant_id}/fuel/{vehicle_id}/`: Pump meter, odometer, and refuel bay photos (up to 4 per refuel).
+- `tenants/{tenant_id}/expenses/{expense_id}/`: Scanned supplier invoices and workshop receipts.
+- `tenants/{tenant_id}/reports/{report_id}/`: Generated and frozen custom financial report PDFs.
+- `platform/invoices/{invoice_id}/`: SaaS subscription invoices issued to tenants.
+
+Cross-tenant storage access is permanently blocked via Supabase Storage RLS policies verifying `auth.current_tenant_id()`.
+
+---
+
+## 6. Scalability, High Availability & Disaster Recovery
+
+1. **Connection Pooling**: Managed via Supabase PgBouncer / Supavisor, supporting up to 1,000+ concurrent connections across web and mobile clients.
+2. **Composite Tenant Indexing**: All high-volume tables feature composite indexes `(tenant_id, created_at DESC)` and `(tenant_id, is_active)` ensuring fast query execution as data grows.
+3. **Backup & Disaster Recovery**:
+   - **Continuous Point-in-Time Recovery (PITR)**: Second-by-second WAL archiving allowing database state rollback up to 30 days.
+   - **Daily Encrypted Backups**: Automated nightly logical `pg_dump` exports stored in geographically segregated cloud storage.
+   - **Target SLA**: Recovery Point Objective (RPO) < 5 minutes; Recovery Time Objective (RTO) < 1 hour.

@@ -1,134 +1,137 @@
-# DW Transport Management System — Project Overview
+# DW Transport Management System — Commercial Multi-Tenant SaaS Platform Project Overview
 
 ## 1. Executive Summary
 
-**DW Transport** is a premier environmental logistics and waste management service provider in **Sri Lanka**, specializing in **Gully Bowser Services** (cesspool emptying, septic tank cleaning, wastewater extraction, and industrial sludge transport). 
+The **DW Transport Management System** is a commercial, cloud-based, multi-company **Software-as-a-Service (SaaS)** platform engineered specifically for the **Gully Bowser & Environmental Waste Logistics Industry in Sri Lanka**.
 
-As urbanization and industrial zones expand in the Western Province and across Sri Lanka, the demand for timely, hygienic, and compliant septic waste removal has surged. To overcome the limitations of pen-and-paper booking, phone call disorganization, unaccounted fuel consumption, and delayed invoicing, DW Transport is developing an integrated, cloud-native, multi-platform Transport Management System.
+While initially commissioned to digitize and automate the fleet and accounting operations of **DW Transport**—a premier gully bowser operator in the Western Province—the platform has been architected from the ground up as a scalable, multi-tenant commercial SaaS solution. It enables independent gully bowser service companies across Sri Lanka (e.g., *ABC Gully Bowser Service*, *XYZ Environmental Services*, and future regional operators) to register, subscribe across flexible monthly or annual tiers, and operate their own isolated business management systems.
+
+- **DW Transport as Pilot Tenant**: **DW Transport** serves as the founding reference customer (Tenant 1) of the platform.
+- **Strict Multi-Tenant Isolation**: Every subscribing company operates within a logically isolated environment governed by PostgreSQL Row-Level Security (RLS). One tenant can **never** view, search, modify, export, or access another company's customers, jobs, financial records, pricing tariffs, or fleet telemetry.
+- **Unified Central Infrastructure**: All tenants are powered by a centrally maintained npm workspaces monorepo and a unified **Supabase PostgreSQL** cloud backend.
 
 ---
 
 ## 2. Business Context & Operational Domain in Sri Lanka
 
 ### 2.1 The Gully Bowser Industry in Sri Lanka
-Gully bowsers are heavy commercial vehicles equipped with high-vacuum suction pumps and pressurized sludge tanks (typically ranging from 3,000 to 10,000 liters). Their operations involve:
-- **Residential Clients**: Private house cesspools, soakage pits, and septic tanks.
-- **Commercial & Hospitality**: Hotels, restaurants, shopping centers, and commercial offices with high wastewater volume.
-- **Industrial Facilities**: Factories, garment manufacturing plants (BOI zones e.g., Katunayake, Biyagama), and construction sites.
-- **Municipal Dumps & Wastewater Treatment Plants**: Authorized municipal treatment facilities (e.g., Colombo Municipal Council treatment works, local Pradeshiya Sabha sludge beds) where discharge fees must be paid per load.
+Gully bowsers (vacuum tankers) are specialized heavy commercial vehicles equipped with high-capacity suction pumps and sludge tanks (ranging from 3,000 to 10,000 liters). Their operations in Sri Lanka encompass:
+- **Residential Clients**: Private house cesspools, septic tanks, and soakage pits.
+- **Commercial & Hospitality**: Hotels, restaurants, retail malls, and office complexes requiring periodic wastewater extraction.
+- **Industrial Facilities**: Factories, garment manufacturing plants (BOI export processing zones e.g., Katunayake, Biyagama, Seethawaka), and construction sites.
+- **Municipal Dumps & Wastewater Treatment Plants**: Authorized municipal treatment facilities (e.g., Water Board Raddolugama & Ekala, Madampitiya Pumping Station) where discharge permits and dumping fees apply.
+- **Private Agricultural Lands & Gardens**: Approved disposal sites (e.g., Udugampola Garden, Ja-Ela Garden) requiring specific transport allowance structures.
+- **Company Yard Stock Tanks**: Intermediate holding tanks used for temporary sludge decanting, load splitting, and overnight buffer storage.
 
-### 2.2 Operational Realities & Challenges
-- **Road & Terrain Diversity**: Operations range from congested urban roads with narrow residential access lanes (requiring compact 4,000L bowsers) to open arterial highways suited for 10,000L heavy trucks.
-- **Bilingual Workforce**: Drivers and helpers communicate primarily in **Sinhala (සිංහල)**, while office management and corporate clients frequently utilize **English**.
-- **Cash & Field Payments**: A significant portion of residential customers settle via cash upon job completion. Drivers must record cash collections accurately to prevent discrepancies.
-- **Fuel Tracking & Pilferage Control**: High diesel costs in Sri Lanka mandate strict verification of kilometers travelled, pump station receipts, and vehicle fuel efficiency.
-- **Crew Incentive Structure**: Drivers and helpers receive base salaries supplemented with **trip allowances (ට්‍රිප් දීමනා)** based on successfully completed loads.
+### 2.2 Operational Realities & Field Logistics
+- **Road & Terrain Diversity**: Congested urban lanes requiring compact bowsers vs. open arterial highways for heavy 10,000L trucks.
+- **Bilingual Field Operations**: Drivers and helpers operate primarily in **Sinhala (සිංහල)**, while administrative management and corporate invoicing utilize **English**.
+- **Cash & Field Collections**: High volume of on-site cash collections upon suction completion, mandating strict reconciliation between drivers and depot managers.
+- **Driver Financial Blindness**: To prevent conflicts of interest and maintain business confidentiality, drivers are kept **100% financially blind**—they cannot view customer debt history, previous invoices, or company turnover. Drivers perform blind cash collection entries only.
+- **Fuel Tracking & Pilferage Control**: High diesel costs in Sri Lanka mandate verification of odometer readings, pump meter photos, and vehicle fuel efficiency.
+- **Independent Turn-Based Salary Activities**: Driver remuneration separates customer suction turns (Activity A, e.g. LKR 1,000) from stock tank unloading turns (Activity B, e.g. LKR 500).
 
 ---
 
-## 3. Core Problems Solved by the System
+## 3. Core Problems Solved by the SaaS Platform
 
-| Problem Area | Current Manual Process | DW Transport System Solution |
+| Operational Challenge | Traditional Manual Practice | SaaS Platform Solution |
 |---|---|---|
-| **Booking & Dispatch** | Phone calls written in paper logbooks; high chance of double-booking or lost orders. | Centralized booking dashboard with status tracking, time slots, and smart vehicle dispatch. |
-| **Driver Communication** | Unstructured phone calls explaining customer addresses and landmarks. | Driver Mobile App displaying exact GPS coordinates, Google Maps navigation, and customer contacts. |
-| **Trip Stage Verification** | Management has no visibility into when suction starts, when the truck leaves, or when it dumps. | Step-by-step job stage milestones logged with timestamps and geolocation stamps. |
-| **Billing & Invoicing** | Handwritten paper receipts; delayed corporate invoices leading to late payments. | Instant PDF invoice generation in Sri Lankan Rupees (LKR) with breakdown of base fare, distance, and municipal dumping fees. |
-| **Fuel & Expense Audits** | Paper fuel receipts collected at month-end; difficult to detect inflated claims. | Direct camera upload of fuel receipts, pump meter photos, and odometer readings tagged to trips. |
-| **Crew Payroll** | Time-consuming manual tallying of trip allowances and cash reconciliations. | Automated calculation of trip commissions for drivers and helpers linked to completed jobs. |
-| **Peak-Hour Call Bottlenecks** | Hundreds of calls during monsoon/heavy rain periods leading to missed customer opportunities. | Future AI Telephone Booking Agent to handle inbound calls 24/7 in Sinhala and English. |
+| **Multi-Company Operations** | Isolated desktop spreadsheets or paper logbooks per operator. | Commercial multi-tenant cloud platform with self-service registration and independent company workspaces. |
+| **Data Security & Privacy** | Fear of data leakage between competing operators. | Supabase PostgreSQL Row-Level Security (RLS) enforcing complete cross-tenant data isolation. |
+| **Booking & Smart Dispatch** | Phone calls written in paper diaries; frequent double-booking. | Centralized dispatch board with GPS-based vehicle allocation, access lane constraints, and hose extension tracking. |
+| **Sludge & Stock Management** | Sludge decanted into yard tanks without volume auditing. | Multi-tank inventory ledger with non-hardcoded capacities, dip-tape reconciliations, and physical sludge flow tracking. |
+| **Driver Cash Collections** | Disputed cash handovers and confusion over historical debt. | Blind driver cash intake; driver enters amount collected today without seeing customer balances; Admin allocates to invoices. |
+| **Custom Financial Reporting** | Rigid monthly reports mixing unwanted dates or double-counting debt. | Manual transaction picker allowing selection across non-contiguous dates, full itemized PDF export, and zero "Selected" terminology. |
+| **Statutory Tax Compliance** | Complex end-of-year scramble to segregate drawings and loan interest. | Sri Lankan Inland Revenue Act No. 24 of 2017 compliant engine with asset-specific capital allowances and certified accountant reviews. |
+| **Subscription Governance** | Manual tracking of software access and subscription renewals. | Automated 10-stage subscription lifecycle with approved **Grace Period + Read-Only Access** policy. |
 
 ---
 
-## 4. User Personas & Organizational Structure
+## 4. Multi-Tenant SaaS Commercial & Subscription Model
+
+### 4.1 Two Strictly Separated Financial Universes
+The platform enforces absolute separation between SaaS platform billing and each tenant's business accounting:
+1. **SaaS Platform Finances**: Platform subscription invoices and payments (e.g. LKR 5,000, LKR 8,500, LKR 10,500) are managed exclusively by the Super Admin. They represent SaaS platform MRR and **never enter any tenant's business revenue or P&L**.
+2. **Tenant Business Finances**: Customer job charges, callout fees, fuel costs, and staff salaries belong exclusively to the subscribing company. They **never appear in SaaS platform income or another company's records**.
+
+### 4.2 Subscription Tier Catalog
+All pricing, vehicle limits, user quotas, and storage allocations are non-hardcoded and dynamically configurable by Super Admin:
+
+```mermaid
+graph LR
+    subgraph S["Silver Tier (LKR 5,000 / mo)"]
+        S1["Small Operators\nUp to 2 Vehicles\nUp to 5 Users\nBasic Dispatch & Invoicing"]
+    end
+    subgraph G["Gold Tier (LKR 8,500 / mo)"]
+        G1["Growing Fleets\nUp to 5 Vehicles\nUp to 15 Users\nStock Tanks & Turn Payroll"]
+    end
+    subgraph P["Premium Tier (LKR 10,500 / mo)"]
+        P1["Enterprise Fleets\nUp to 20 Vehicles\nUp to 50 Users\nCustom Reports & Tax Portal"]
+    end
+    S --> G --> P
+```
+
+### 4.3 Approved Subscription Expiry Policy
+- **Grace Period (Default: 7 Days)**: Subscriptions past due enter an active grace period with renewal notifications.
+- **Read-Only Mode**: When the grace period ends without verified payment, the company workspace automatically locks into **`READ_ONLY` mode**. Users can view, search, and export historical data, but all insertions and updates are disabled.
+- **Data Retention Guarantee**: Subscribing company records are **never deleted upon expiry** and are preserved for at least **365 days**.
+
+---
+
+## 5. User Personas & Organizational Roles
 
 ```mermaid
 flowchart TD
-    Admin["Super Admin (Business Owner)"]
-    Manager["Operations Manager"]
-    Driver["Bowser Driver"]
-    Helper["Bowser Helper"]
-    Customer["Customer (Residential / Corporate)"]
-
-    Admin --> Manager
-    Manager --> Driver
-    Manager --> Helper
-    Driver <--> Helper
-    Customer -->|Phone / Web / AI Call| Manager
+    SA["Super Admin\n(SaaS Platform Owner)"]
+    
+    subgraph TenantWorkspace["Subscribing Company Workspace (e.g. DW Transport)"]
+        TA["Tenant Admin\n(Managing Director / Proprietor)"]
+        TM["Operations Manager\n(Dispatch & Field Supervisor)"]
+        AC["Certified Accountant\n(Tax & Financial Auditor)"]
+        DR["Bowser Driver\n(Fleet Operator)"]
+        HL["Bowser Helper\n(Crew Member)"]
+        
+        TA --> TM
+        TA --> AC
+        TM --> DR
+        TM --> HL
+        DR <--> HL
+    end
+    
+    SA -.->|"Global Platform Governance\n(No casual access to private data)"| TenantWorkspace
 ```
 
-### Persona Details
-
-1. **Super Admin (Business Owner / Managing Director)**
-   - Access to consolidated financial dashboards (gross revenue, operating costs, net margins in LKR).
-   - Approval authority for vehicle acquisitions, major maintenance overhauls, and monthly crew payroll.
-   - Comprehensive system audit logs and role configuration.
-
-2. **Operations Manager**
-   - Handles customer inquiries, quotes, and booking triage.
-   - Assigns optimal bowser trucks, drivers, and helpers based on capacity, proximity, and schedule.
-   - Verifies driver cash deposits, approves daily expenses, and issues corporate invoices.
-
-3. **Bowser Driver**
-   - Receives daily scheduled trips via the Driver Mobile App (Android first).
-   - Navigates to customer sites using integrated Google Maps directions.
-   - Updates trip stages (`Dispatched` -> `Arrived` -> `Suction Completed` -> `Disposed at Plant`).
-   - Collects payments (cash or proof of bank transfer) and logs diesel fill-ups with receipts.
-
-4. **Bowser Helper (Crew Member)**
-   - Assists driver with suction hose deployment, tank leveling, and customer premises safety.
-   - Verified on trips for accurate trip allowance allocation.
-
-5. **Customer**
-   - Places service requests via phone, website, or AI voice booking.
-   - Receives booking confirmation SMS, digital receipts, and professional invoices.
+1. **Super Admin (Platform Owner)**: Governs tenant registrations, subscription plans, platform billing invoices, system announcements, and platform audit trails. Emergency access to tenant data requires an audited, time-limited **Support Access Grant** (max 2 hours).
+2. **Tenant Admin (Company Owner / Proprietor)**: Full administrative authority over company fleet, customers, jobs, financial allocations, pricing rules, stock tanks, staff salaries, and tax computations.
+3. **Certified Accountant**: Reviews 100% unaltered operational ledgers, verifies allowable deductions and capital allowances, and provides certified sign-offs for Inland Revenue tax filings.
+4. **Operations Manager**: Manages day-to-day customer bookings, dispatches vehicles, verifies fuel logs, and approves on-road expenses.
+5. **Bowser Driver**: Uses the Driver Mobile App to execute trips, navigate via Google Maps, capture fuel receipts with 4 photos, and log blind cash collections. Strictly blocked from financial turnover and customer debt records.
+6. **Bowser Helper**: Crew member assisting with suction hose extensions; eligible for trip allowances linked to completed loads.
 
 ---
 
-## 5. End-to-End Operational Lifecycle
+## 6. Comprehensive Reporting & Custom Financial Generator
 
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Cust as Customer
-    participant Sys as DW Transport System
-    actor Mgr as Operations Manager
-    actor Drv as Driver & Bowser
-    participant Plant as Municipal Disposal Plant
-
-    Cust->>Sys: Inbound Booking (Web / Phone / AI Voice)
-    Sys->>Mgr: Notify New Booking Request
-    Mgr->>Sys: Assign Vehicle, Driver & Helper
-    Sys->>Drv: Push Notification to Driver App
-    Drv->>Sys: Accept Job & Start Trip (Odometer logged)
-    Drv->>Cust: Arrive at Site & Conduct Suction
-    Drv->>Sys: Mark Suction Done (Waste Volume & Site Photos)
-    Drv->>Plant: Transport Sludge to Municipal Disposal Site
-    Drv->>Sys: Upload Gate Disposal Slip & Exit
-    Drv->>Cust: Issue Invoice & Collect Payment (LKR)
-    Drv->>Sys: Mark Job Complete & Deposit Cash
-    Sys->>Mgr: Reconcile Payment & Settle Crew Trip Allowances
-```
+The platform incorporates two distinct reporting engines:
+1. **Operational & Management Suite**: Real-time business P&L, customer debt ledgers, bowser fuel efficiency audits, and stock tank balance sheets.
+2. **Custom Final Financial Report Generator**:
+   - Allows administrators to manually pick individual transactions across non-contiguous dates (e.g. 2 jobs from Day 1, 4 from Day 2, all 10 from Day 3).
+   - Independent selection of Income, Expenses, and Salaries.
+   - **Strict Terminology**: The word "Selected" is strictly prohibited in final PDF and Excel outputs (uses clean terms: *Total Income*, *Total Expenses*, *Total Salaries*, *Net Profit / Net Balance*).
+   - **12 Anti-Double-Counting Rules**: Prevents counting invoices and payments twice, separates accounting profit from cash balance, and excludes stock transfers.
+   - **Immutable Snapshots**: Generates frozen JSON snapshots stored in `custom_financial_reports` ensuring reports remain 100% unchanged during future tax audits.
 
 ---
 
-## 6. Language & Localization Architecture
+## 7. Technology Stack & Multi-Platform Infrastructure
 
-- **Primary Languages**: Sinhala (**සිංහල**) and English (**English**).
-- **Architecture**: Universal key-based JSON translation tables (`en-LK.json`, `si-LK.json`) managed via standard i18n frameworks.
-- **Cultural Adaptations**:
-  - Sri Lankan phone numbers: `+94 7X XXX XXXX`.
-  - Sri Lankan administrative divisions: Provinces, Districts, and Pradeshiya Sabhas / Municipal Councils.
-  - Number & Currency Formatting: `LKR 12,500.00` or `රු. 12,500.00`.
-  - Date and Time: `Asia/Colombo` timezone (UTC+5:30).
-
----
-
-## 7. Future AI Telephone Booking Vision
-
-During Sri Lankan monsoon seasons, septic tanks fill rapidly, resulting in high call volumes. An integrated **AI Telephone Voice Agent** is designed into the roadmap:
-- Inbound voice calls routed via SIP/telephony webhooks.
-- Automatic language detection (Sinhala or English).
-- Speech-to-Text conversion tailored to Sri Lankan accents and Sinhala vocabulary.
-- Extraction of key parameters: Customer Name, Phone, Address/Town, Tank Capacity, Urgency.
-- Direct insertion of a `Draft Booking` into Supabase for Manager one-click verification and dispatch.
+- **Web Applications**: Next.js 14+ (App Router), React, TypeScript, Tailwind CSS.
+  - `apps/platform-admin`: Dedicated Super Admin control portal.
+  - `apps/admin-web`: Full-featured Tenant Admin and Accountant portal.
+- **Mobile Applications**: React Native with Expo (TypeScript).
+  - `apps/admin-mobile`: Executive mobile dashboard with tank capacity editing and WhatsApp report sharing.
+  - `apps/driver-mobile`: High-contrast, touch-optimized Android app with offline queuing.
+- **Shared Packages (Monorepo)**: `@dw/shared-types`, `@dw/business-logic`, `@dw/database`.
+- **Backend & Database**: **Supabase PostgreSQL 15+** with Row-Level Security, Supabase Auth, Storage, and Realtime.
+- **Hosting & CI/CD**: Netlify for web applications, Expo Application Services (EAS) for Android/iOS builds, GitHub repository.
