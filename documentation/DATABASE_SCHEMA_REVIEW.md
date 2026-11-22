@@ -64,7 +64,7 @@ flowchart TD
 
 ---
 
-## 2. Complete Relational Database Schema Specification (36 Tables)
+## 2. Complete Relational Database Schema Specification (40 Tables)
 
 The database schema is organized into 11 cohesive operational, logistics, and financial modules:
 
@@ -75,6 +75,9 @@ erDiagram
     PROFILES ||--o{ JOBS : "driver_or_helper"
     PROFILES ||--o{ CASH_HANDOVERS : "driver_or_manager"
     PROFILES ||--o{ CREW_SETTLEMENTS : "earns"
+    PROFILES ||--o{ STAFF_LEAVE_REQUESTS : "requests_leave"
+    PROFILES ||--o{ BROADCAST_MESSAGES : "sends_or_receives"
+    PROFILES ||--o{ MESSAGE_READ_RECEIPTS : "reads"
     PROFILES ||--o{ PAYMENTS : "collects_or_verifies"
     PROFILES ||--o{ PAYMENT_ALLOCATIONS : "allocates"
     PROFILES ||--o{ STOCK_ADJUSTMENTS : "adjusts_stock"
@@ -94,14 +97,18 @@ erDiagram
     VEHICLES ||--o| CAPITAL_ASSETS : "capitalized_as"
     VEHICLES ||--o{ BUSINESS_LOANS : "financed_by"
     VEHICLES ||--o{ WASTE_MOVEMENTS : "transports"
+    VEHICLES ||--o{ COMPENSATION_RULES : "vehicle_rates"
     DISPOSAL_SITES ||--o{ JOBS : "dumped_at"
     DISPOSAL_SITES ||--o{ WASTE_MOVEMENTS : "receives_waste"
+    DISPOSAL_SITES ||--o{ DISPOSAL_SITE_CREDITS : "holds_prepaid_credit"
+    DISPOSAL_SITES ||--o{ COMPENSATION_RULES : "transfer_destination_rate"
     STOCK_TANKS ||--o{ STOCK_ADJUSTMENTS : "adjusted_by"
     STOCK_TANKS ||--o{ WASTE_MOVEMENTS : "stores_or_dispatches"
     BOOKINGS ||--o| JOBS : "converts_to"
     JOBS ||--o{ JOB_STAGES : "tracks_milestones"
     JOBS ||--o| INVOICES : "generates"
     JOBS ||--o{ WASTE_MOVEMENTS : "generates_movement"
+    WASTE_MOVEMENTS ||--o| DISPOSAL_SITE_CREDITS : "triggers_gate_deduction"
     INVOICES ||--o{ INVOICE_ITEMS : "contains"
     INVOICES ||--o{ PAYMENT_ALLOCATIONS : "settled_by"
     PAYMENTS ||--o{ PAYMENT_ALLOCATIONS : "distributes_funds_to"
@@ -117,6 +124,7 @@ erDiagram
     CAPITAL_ASSETS ||--o{ CAPITAL_ALLOWANCE_SCHEDULES : "depreciates"
     ANNUAL_TAX_COMPUTATIONS ||--o{ TAX_COMPUTATION_LINE_ITEMS : "details"
     COMPENSATION_RULES ||--o{ CREW_SETTLEMENTS : "determines_pay"
+    BROADCAST_MESSAGES ||--o{ MESSAGE_READ_RECEIPTS : "tracks_read_status"
     PROFILES ||--o{ AUDIT_LOGS : "performed_by"
 ```
 
@@ -145,7 +153,7 @@ erDiagram
 | `updated_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Update timestamp |
 
 #### 2.2 Table: `profiles`
-- **Purpose**: Extends Supabase `auth.users` with company-specific employee information, roles, and professional credentials.
+- **Purpose**: Extends Supabase `auth.users` with company-specific employee information, roles, professional credentials, and driver avatar photo.
 - **Roles**: `admin` (Proprietor / Super Admin), `manager` (Operations Manager), `accountant` (External / Internal Tax Professional), `driver` (Bowser Operator), `helper` (Crew Member).
 
 | Column Name | PostgreSQL Type | Constraints | Default | Description |
@@ -160,6 +168,7 @@ erDiagram
 | `driving_license_number` | `VARCHAR(30)` | UNIQUE, NULL | None | Required for drivers; Heavy vehicle endorsement |
 | `driving_license_expiry` | `DATE` | NULL | None | Required for drivers |
 | `professional_membership_no`| `VARCHAR(50)` | NULL | None | CA Sri Lanka / CIMA / AAT number for Accountants |
+| `profile_photo_url` | `TEXT` | NULL | None | Driver / staff avatar photo stored in Supabase Storage |
 | `preferred_language` | `VARCHAR(5)` | NOT NULL, CHECK (`preferred_language IN ('si', 'en')`) | `'si'` | Preferred UI language (`si`=Sinhala, `en`=English) |
 | `is_active` | `BOOLEAN` | NOT NULL | `TRUE` | Active employment switch |
 | `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Profile creation timestamp |
@@ -227,7 +236,7 @@ erDiagram
 | `updated_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
 
 #### 2.5 Table: `disposal_sites`
-- **Purpose**: Authorized wastewater treatment plants, municipal pumping stations, and private garden sludge destinations. Initialized with 5 core Sri Lankan sites, manageable via Admin Panel.
+- **Purpose**: Authorized wastewater treatment plants, municipal pumping stations, and private garden sludge destinations. Initialized with 5 core Sri Lankan sites, manageable via Admin Panel. Tracks prepaid company gate credit balances.
 
 | Column Name | PostgreSQL Type | Constraints | Default | Description |
 |---|---|---|---|---|
@@ -238,6 +247,9 @@ erDiagram
 | `governing_authority` | `VARCHAR(150)` | NOT NULL | None | e.g. National Water Supply & Drainage Board, Colombo MC |
 | `standard_gate_fee_lkr`| `NUMERIC(10, 2)`| NOT NULL, CHECK (`standard_gate_fee_lkr >= 0`) | `0.00` | Mandatory gate charge per load |
 | `requires_physical_ticket`| `BOOLEAN`| NOT NULL | `TRUE` | Whether disposal requires driver paper slip upload |
+| `accepts_prepaid_credit`| `BOOLEAN`| NOT NULL | `TRUE` | Whether plant operates on prepaid credit account |
+| `prepaid_credit_balance_lkr`| `NUMERIC(12, 2)`| NOT NULL, CHECK (`prepaid_credit_balance_lkr >= 0`) | `0.00` | Available balance with municipal authority |
+| `credit_low_threshold_lkr`| `NUMERIC(12, 2)`| NOT NULL, CHECK (`credit_low_threshold_lkr >= 0`) | `10000.00` | Alert threshold triggering low credit warning |
 | `latitude` | `DECIMAL(10, 7)` | NULL | None | GPS latitude |
 | `longitude` | `DECIMAL(10, 7)` | NULL | None | GPS longitude |
 | `operating_hours` | `VARCHAR(100)` | NULL | None | Operating hours |
@@ -332,6 +344,29 @@ erDiagram
   - If `bowser_to_stock_tank`: `source_type = 'vehicle'`, `vehicle_id`, `driver_id`, `destination_type = 'stock_tank'`, and `destination_stock_tank_id` must be NOT NULL.
   - If `stock_tank_to_external_site`: `source_type = 'stock_tank'`, `source_stock_tank_id`, `destination_type = 'disposal_site'`, and `destination_disposal_site_id` must be NOT NULL.
   - If `stock_tank_to_stock_tank`: `source_type = 'stock_tank'`, `source_stock_tank_id`, `destination_type = 'stock_tank'`, and `destination_stock_tank_id` must be NOT NULL (and source != destination).
+
+#### 2.9 Table: `disposal_site_credits`
+- **Purpose**: Audited ledger tracking prepaid company credit top-ups with municipal/private disposal facilities (e.g. Water Board Raddolugama/Ekala, Madampitiya Pumping Station) and automatic deductions triggered strictly when bowsers complete confirmed waste unloading.
+
+| Column Name | PostgreSQL Type | Constraints | Default | Description |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | `gen_random_uuid()` | Unique credit transaction ID |
+| `transaction_number` | `VARCHAR(30)` | UNIQUE, NOT NULL | None | Sequence (e.g. `CRD-DSP-2026-00045`) |
+| `disposal_site_id` | `UUID` | NOT NULL, FK -> `disposal_sites(id)` ON DELETE RESTRICT | None | Affected disposal site |
+| `transaction_type` | `VARCHAR(30)` | NOT NULL, CHECK (`transaction_type IN ('credit_topup', 'unloading_deduction', 'refund_adjustment')`) | None | Transaction classification |
+| `amount_lkr` | `NUMERIC(12, 2)`| NOT NULL, CHECK (`amount_lkr > 0`) | None | Transaction magnitude in LKR |
+| `previous_balance_lkr`| `NUMERIC(12, 2)`| NOT NULL, CHECK (`previous_balance_lkr >= 0`) | None | Balance before transaction |
+| `new_balance_lkr` | `NUMERIC(12, 2)`| NOT NULL, CHECK (`new_balance_lkr >= 0`) | None | Balance after transaction |
+| `waste_movement_id` | `UUID` | NULL, FK -> `waste_movements(id)` ON DELETE SET NULL | None | Linked movement consuming credit (NULL for topups) |
+| `payment_reference` | `VARCHAR(100)` | NULL | None | Bank transfer / cheque reference for top-up |
+| `proof_document_url` | `TEXT` | NULL | None | Official bank receipt / Water Board deposit slip |
+| `recorded_by_id` | `UUID` | NOT NULL, FK -> `profiles(id)` ON DELETE RESTRICT | None | Admin/Manager who executed transaction |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
+
+- **Integrity Trigger Check**:
+  - For `credit_topup`: `new_balance_lkr = previous_balance_lkr + amount_lkr`.
+  - For `unloading_deduction`: `new_balance_lkr = previous_balance_lkr - amount_lkr`, and `disposal_sites.prepaid_credit_balance_lkr` is updated synchronously.
+  - Credit consumption occurs **only upon confirmed unloading** (`waste_movements` insertion with driver verification).
 
 ---
 
@@ -569,8 +604,8 @@ erDiagram
 | `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
 | `updated_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
 
-#### 2.18 Table: `cash_handovers`
-- **Purpose**: Manages end-of-day driver cash settlement. Reconciles cash collected by drivers from household clients against physical cash handed over to the yard manager.
+#### 2.19 Table: `cash_handovers`
+- **Purpose**: Manages end-of-day driver cash settlement and company payable reconciliation. Reconciles cash collected by drivers from customers, deducts approved on-road driver cash expenses, tracks previous carried-over unpaid payables, and isolates driver salary/advances from company cash.
 
 | Column Name | PostgreSQL Type | Constraints | Default | Description |
 |---|---|---|---|---|
@@ -579,10 +614,15 @@ erDiagram
 | `driver_id` | `UUID` | NOT NULL, FK -> `profiles(id)` ON DELETE RESTRICT | None | Driver handing over cash |
 | `manager_id` | `UUID` | NOT NULL, FK -> `profiles(id)` ON DELETE RESTRICT | None | Manager receiving and auditing cash |
 | `handover_date` | `DATE` | NOT NULL | `CURRENT_DATE` | Date of settlement |
-| `total_cash_collected_lkr`| `NUMERIC(12, 2)`| NOT NULL, CHECK (`total_cash_collected_lkr >= 0`) | None | System-tallied cash from driver's trips |
-| `cash_handed_over_lkr`| `NUMERIC(12, 2)`| NOT NULL, CHECK (`cash_handed_over_lkr >= 0`) | None | Physical currency counted by manager |
-| `discrepancy_amount_lkr`| `NUMERIC(10, 2)`| NOT NULL | `0.00` | `cash_handed_over_lkr - total_cash_collected_lkr` |
-| `discrepancy_reason` | `TEXT` | NULL | None | Explanation if cash is short or over |
+| `total_cash_collected_lkr`| `NUMERIC(12, 2)`| NOT NULL, CHECK (`total_cash_collected_lkr >= 0`) | None | System-tallied cash from completed customer trips |
+| `approved_expenses_deducted_lkr`| `NUMERIC(10, 2)`| NOT NULL, CHECK (`approved_expenses_deducted_lkr >= 0`) | `0.00` | Approved cash expenses (fuel, punctures) paid by driver |
+| `previous_unpaid_payable_lkr`| `NUMERIC(12, 2)`| NOT NULL, CHECK (`previous_unpaid_payable_lkr >= 0`) | `0.00` | Unremitted company payable carried forward from prior shifts |
+| `net_company_payable_lkr`| `NUMERIC(12, 2)`| NOT NULL | None | Total owed to company (`collected - expenses + previous_unpaid`) |
+| `actual_cash_handed_over_lkr`| `NUMERIC(12, 2)`| NOT NULL, CHECK (`actual_cash_handed_over_lkr >= 0`) | None | Physical currency counted and received by manager |
+| `closing_unpaid_payable_lkr`| `NUMERIC(12, 2)`| NOT NULL | `0.00` | Remaining unremitted payable balance carried forward |
+| `discrepancy_amount_lkr`| `NUMERIC(10, 2)`| NOT NULL | `0.00` | Difference between expected and actual cash count |
+| `discrepancy_reason` | `TEXT` | NULL | None | Explanation if cash is short or disputed |
+| `is_salary_or_loan_isolated`| `BOOLEAN`| NOT NULL | `TRUE` | Enforces zero commingling with salary or driver loans |
 | `status` | `VARCHAR(25)` | NOT NULL, CHECK (`status IN ('pending_manager_count', 'verified_match', 'verified_with_shortage', 'disputed')`) | `'pending_manager_count'` | Reconciliation status |
 | `driver_signed_at` | `TIMESTAMPTZ` | NULL | None | Driver digital acknowledgement |
 | `manager_signed_at` | `TIMESTAMPTZ` | NULL | None | Manager physical count confirmation |
@@ -943,29 +983,38 @@ erDiagram
 
 ---
 
-### Module 11: Payroll & Governance Audit Ledger
+### Module 11: Payroll, HR & Governance Audit Ledger
 
-#### 2.34 Table: `compensation_rules`
-- **Purpose**: Configurable, administrator-maintained salary and trip allowance compensation rules for drivers and helpers. Eliminates hardcoded payroll formulas.
+#### 2.35 Table: `compensation_rules`
+- **Purpose**: Configurable, administrator-maintained salary, commission, and turn-based compensation rules for drivers and helpers. Eliminates hardcoded formulas. Supports vehicle-specific rates, driver-specific overrides, and distinguishes Customer Collection Turns from Yard Stock Tank Transfer Turns.
 
 | Column Name | PostgreSQL Type | Constraints | Default | Description |
 |---|---|---|---|---|
 | `id` | `UUID` | PK | `gen_random_uuid()` | Unique rule ID |
-| `rule_name` | `VARCHAR(100)` | NOT NULL | None | e.g. "Standard Driver 2026 Package" |
+| `rule_name` | `VARCHAR(100)` | NOT NULL | None | e.g. "Isuzu 6,000L Primary Driver 2026 Package" |
 | `target_role` | `VARCHAR(20)` | NOT NULL, CHECK (`target_role IN ('driver', 'helper')`) | `'driver'` | Target role |
-| `monthly_base_salary_lkr`| `NUMERIC(10, 2)`| NOT NULL, CHECK (`monthly_base_salary_lkr >= 0`) | `35000.00` | Fixed monthly base salary in LKR |
-| `allowance_per_completed_load_lkr`| `NUMERIC(8, 2)`| NOT NULL, CHECK (`allowance_per_completed_load_lkr >= 0`) | `1200.00` | Allowance paid per successful bowser trip |
-| `distance_bonus_per_km_lkr`| `NUMERIC(6, 2)`| NOT NULL | `15.00` | Per-KM incentive beyond standard radius |
-| `night_trip_bonus_lkr` | `NUMERIC(8, 2)`| NOT NULL | `1000.00` | Extra allowance for late night emergencies |
-| `sunday_poya_holiday_bonus_lkr`| `NUMERIC(8, 2)`| NOT NULL | `1500.00` | Extra incentive for working on Poya / holidays |
+| `vehicle_id` | `UUID` | NULL, FK -> `vehicles(id)` ON DELETE SET NULL | None | Specific vehicle link (NULL = role default across all bowsers) |
+| `staff_id` | `UUID` | NULL, FK -> `profiles(id)` ON DELETE CASCADE | None | Specific driver override (NULL = standard rule for vehicle/role) |
+| `salary_model` | `VARCHAR(30)` | NOT NULL, CHECK (`salary_model IN ('per_turn', 'percentage_commission', 'base_plus_commission', 'base_plus_allowances', 'custom_combination')`) | `'per_turn'` | Compensation model |
+| `monthly_base_salary_lkr`| `NUMERIC(10, 2)`| NOT NULL, CHECK (`monthly_base_salary_lkr >= 0`) | `0.00` | Fixed monthly base salary in LKR |
+| `rate_per_customer_turn_lkr`| `NUMERIC(10, 2)`| NOT NULL, CHECK (`rate_per_customer_turn_lkr >= 0`) | `1000.00` | **Activity A**: Rate per completed customer-service turn |
+| `rate_per_stock_transfer_turn_lkr`| `NUMERIC(10, 2)`| NOT NULL, CHECK (`rate_per_stock_transfer_turn_lkr >= 0`)| `500.00` | **Activity B**: Rate per stock tank unloading turn |
+| `transfer_destination_site_id`| `UUID`| NULL, FK -> `disposal_sites(id)` ON DELETE SET NULL | None | Specific disposal site for Activity B (e.g. Ja-Ela Garden) |
+| `commission_percentage` | `NUMERIC(5, 2)` | NOT NULL, CHECK (`commission_percentage >= 0 AND commission_percentage <= 100`) | `0.00` | Commission % of job invoiced total |
+| `distance_bonus_per_km_lkr`| `NUMERIC(6, 2)`| NOT NULL, CHECK (`distance_bonus_per_km_lkr >= 0`) | `15.00` | Per-KM incentive beyond standard radius |
+| `night_trip_bonus_lkr` | `NUMERIC(8, 2)`| NOT NULL, CHECK (`night_trip_bonus_lkr >= 0`) | `1000.00` | Extra allowance for late night emergencies |
+| `sunday_poya_holiday_bonus_lkr`| `NUMERIC(8, 2)`| NOT NULL, CHECK (`sunday_poya_holiday_bonus_lkr >= 0`) | `1500.00` | Extra incentive for working on Poya / holidays |
 | `effective_start_date` | `DATE` | NOT NULL | None | Activation date |
 | `effective_end_date` | `DATE` | NULL | None | Expiration date |
 | `is_active` | `BOOLEAN` | NOT NULL | `TRUE` | Active rule indicator |
 | `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
 | `updated_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
 
-#### 2.35 Table: `crew_settlements`
-- **Purpose**: Monthly or fortnightly crew payroll statements aggregating base pay, completed load allowances, bonuses, and cash advance deductions.
+- **Integrity Rule**:
+  - Customer collection turns (`jobs.status = 'job_completed'`) and yard stock transfers (`waste_movements.movement_type = 'stock_tank_to_external_site'`) are evaluated independently. Customer turns are never counted as stock transfers and vice versa.
+
+#### 2.36 Table: `crew_settlements`
+- **Purpose**: Monthly or periodic crew payroll statements aggregating customer turns, stock transfer turns, commissions, bonuses, cash advances, and deductions. Enforces frozen historical rate snapshots and duplicate-calculation prevention.
 
 | Column Name | PostgreSQL Type | Constraints | Default | Description |
 |---|---|---|---|---|
@@ -975,27 +1024,95 @@ erDiagram
 | `compensation_rule_id` | `UUID` | NOT NULL, FK -> `compensation_rules(id)` ON DELETE RESTRICT | None | Calculation rule applied |
 | `period_start_date` | `DATE` | NOT NULL | None | Payroll cycle start |
 | `period_end_date` | `DATE` | NOT NULL | None | Payroll cycle end |
-| `total_loads_completed`| `INTEGER` | NOT NULL, CHECK (`total_loads_completed >= 0`) | `0` | Number of verified loads |
-| `base_salary_amount_lkr`| `NUMERIC(10, 2)`| NOT NULL, CHECK (`base_salary_amount_lkr >= 0`) | None | Base component |
-| `trip_allowances_total_lkr`| `NUMERIC(10, 2)`| NOT NULL, CHECK (`trip_allowances_total_lkr >= 0`)| None | Sum of per-trip allowances |
+| `base_salary_amount_lkr`| `NUMERIC(10, 2)`| NOT NULL, CHECK (`base_salary_amount_lkr >= 0`) | `0.00` | Base salary component |
+| `customer_turns_count` | `INTEGER` | NOT NULL, CHECK (`customer_turns_count >= 0`) | `0` | Number of completed customer service jobs |
+| `customer_turn_rate_snapshot_lkr`| `NUMERIC(10, 2)`| NOT NULL, CHECK (`customer_turn_rate_snapshot_lkr >= 0`) | `0.00` | Frozen rate snapshot (e.g. LKR 1,000.00) |
+| `customer_turns_total_pay_lkr`| `NUMERIC(10, 2)`| NOT NULL, CHECK (`customer_turns_total_pay_lkr >= 0`) | `0.00` | Subtotal for customer turns |
+| `stock_transfer_turns_count`| `INTEGER` | NOT NULL, CHECK (`stock_transfer_turns_count >= 0`) | `0` | Number of completed stock tank transfer trips |
+| `stock_transfer_rate_snapshot_lkr`| `NUMERIC(10, 2)`| NOT NULL, CHECK (`stock_transfer_rate_snapshot_lkr >= 0`)| `0.00` | Frozen rate snapshot (e.g. LKR 500.00) |
+| `stock_transfer_total_pay_lkr`| `NUMERIC(10, 2)`| NOT NULL, CHECK (`stock_transfer_total_pay_lkr >= 0`) | `0.00` | Subtotal for stock transfer trips |
+| `commission_rate_snapshot_pct`| `NUMERIC(5, 2)` | NOT NULL, CHECK (`commission_rate_snapshot_pct >= 0`) | `0.00` | Frozen commission rate % |
+| `commission_total_pay_lkr`| `NUMERIC(10, 2)`| NOT NULL, CHECK (`commission_total_pay_lkr >= 0`) | `0.00` | Total commission earned |
 | `special_bonuses_lkr` | `NUMERIC(10, 2)`| NOT NULL, CHECK (`special_bonuses_lkr >= 0`) | `0.00` | Night trips, Poya days, distance bonuses |
-| `deductions_cash_advances_lkr`| `NUMERIC(10, 2)`| NOT NULL, CHECK (`deductions_cash_advances_lkr >= 0`)| `0.00` | Cash advances taken by employee |
-| `deductions_penalties_lkr`| `NUMERIC(10, 2)`| NOT NULL, CHECK (`deductions_penalties_lkr >= 0`)| `0.00` | Cash collection shortages or damages |
-| `net_payable_amount_lkr`| `NUMERIC(10, 2)`| NOT NULL | None | Final net payout |
+| `adjustments_amount_lkr`| `NUMERIC(10, 2)`| NOT NULL | `0.00` | Approved adjustments (+ incentive / - penalty) |
+| `adjustments_reason` | `TEXT` | NULL | None | Mandatory explanation if adjustments applied |
+| `deductions_cash_advances_lkr`| `NUMERIC(10, 2)`| NOT NULL, CHECK (`deductions_cash_advances_lkr >= 0`)| `0.00` | Cash advances deducted from salary |
+| `deductions_penalties_lkr`| `NUMERIC(10, 2)`| NOT NULL, CHECK (`deductions_penalties_lkr >= 0`)| `0.00` | Disciplinary or damage deductions |
+| `net_payable_amount_lkr`| `NUMERIC(10, 2)`| NOT NULL | None | Final net payout amount in LKR |
 | `payout_status` | `VARCHAR(20)` | NOT NULL, CHECK (`payout_status IN ('draft', 'approved_by_admin', 'disbursed')`) | `'draft'` | Payroll lifecycle status |
 | `disbursed_payment_method`| `VARCHAR(20)`| NULL, CHECK (`disbursed_payment_method IN ('bank_transfer', 'cash', 'cheque')`) | NULL | Payout method |
 | `disbursed_at` | `TIMESTAMPTZ` | NULL | None | Date and time funds transferred |
+| `settled_job_ids` | `UUID[]` | NOT NULL | `ARRAY[]::UUID[]` | Array of settled job IDs preventing double-counting |
+| `settled_waste_movement_ids`| `UUID[]`| NOT NULL | `ARRAY[]::UUID[]` | Array of settled movement IDs preventing double-counting |
 | `notes` | `TEXT` | NULL | None | Payroll breakdown notes |
 | `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
 
-#### 2.36 Table: `audit_logs`
+- **Integrity Constraints**:
+  - `UNIQUE (staff_id, period_start_date, period_end_date)`
+  - Frozen rate snapshots ensure modifying rates in `compensation_rules` **never retroactively modifies finalized settlements**.
+
+#### 2.37 Table: `staff_leave_requests`
+- **Purpose**: Tracks driver and helper leave requests, dates, categories, and Admin approval state.
+
+| Column Name | PostgreSQL Type | Constraints | Default | Description |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | `gen_random_uuid()` | Unique leave request ID |
+| `request_number` | `VARCHAR(30)` | UNIQUE, NOT NULL | None | Sequence (e.g. `LEV-2026-00034`) |
+| `staff_id` | `UUID` | NOT NULL, FK -> `profiles(id)` ON DELETE CASCADE | None | Driver or Helper requesting leave |
+| `leave_type` | `VARCHAR(30)` | NOT NULL, CHECK (`leave_type IN ('casual', 'medical', 'annual', 'emergency', 'unpaid')`) | `'casual'` | Leave category |
+| `start_date` | `DATE` | NOT NULL | None | First day of absence |
+| `end_date` | `DATE` | NOT NULL | None | Final day of absence |
+| `total_days` | `INTEGER` | NOT NULL, CHECK (`total_days > 0`) | `1` | Total leave days |
+| `reason` | `TEXT` | NOT NULL | None | Driver's explanation |
+| `status` | `VARCHAR(25)` | NOT NULL, CHECK (`status IN ('pending', 'approved', 'rejected', 'cancelled')`) | `'pending'` | Approval state |
+| `reviewed_by_id` | `UUID` | NULL, FK -> `profiles(id)` | None | Admin/Manager who reviewed request |
+| `reviewed_at` | `TIMESTAMPTZ` | NULL | None | Review timestamp |
+| `reviewer_notes` | `TEXT` | NULL | None | Admin approval/rejection remarks |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
+| `updated_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
+
+- **Validation Constraint**:
+  - `CHECK (end_date >= start_date)`
+
+#### 2.38 Table: `broadcast_messages`
+- **Purpose**: High-priority managerial alerts, dispatch directives, safety notices, and operational instructions broadcast to drivers and crew.
+
+| Column Name | PostgreSQL Type | Constraints | Default | Description |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | `gen_random_uuid()` | Unique broadcast ID |
+| `message_number` | `VARCHAR(30)` | UNIQUE, NOT NULL | None | Sequence (e.g. `MSG-2026-00102`) |
+| `sender_id` | `UUID` | NOT NULL, FK -> `profiles(id)` ON DELETE RESTRICT | None | Admin/Manager sending message |
+| `target_audience` | `VARCHAR(30)` | NOT NULL, CHECK (`target_audience IN ('all_drivers', 'specific_driver', 'all_staff', 'managers_only')`) | `'all_drivers'` | Audience scope |
+| `target_profile_id` | `UUID` | NULL, FK -> `profiles(id)` ON DELETE CASCADE | None | Specific driver recipient (if targeted) |
+| `priority` | `VARCHAR(25)` | NOT NULL, CHECK (`priority IN ('normal', 'high', 'urgent_emergency')`) | `'normal'` | Message urgency |
+| `title` | `VARCHAR(200)` | NOT NULL | None | Announcement headline |
+| `body` | `TEXT` | NOT NULL | None | Message content (Sinhala / English) |
+| `requires_acknowledgement`| `BOOLEAN`| NOT NULL | `FALSE` | Enforces explicit driver "Acknowledge" button tap |
+| `expires_at` | `TIMESTAMPTZ` | NULL | None | Optional expiration timestamp |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Broadcast timestamp |
+
+#### 2.39 Table: `message_read_receipts`
+- **Purpose**: Tracks individual driver read receipts and explicit safety acknowledgements for broadcast messages.
+
+| Column Name | PostgreSQL Type | Constraints | Default | Description |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | `gen_random_uuid()` | Unique receipt ID |
+| `message_id` | `UUID` | NOT NULL, FK -> `broadcast_messages(id)` ON DELETE CASCADE | None | Linked broadcast message |
+| `profile_id` | `UUID` | NOT NULL, FK -> `profiles(id)` ON DELETE CASCADE | None | Driver / staff recipient |
+| `read_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | First view timestamp |
+| `acknowledged_at` | `TIMESTAMPTZ` | NULL | None | Timestamp driver tapped "Acknowledge" |
+
+- **Integrity Constraint**:
+  - `UNIQUE (message_id, profile_id)`
+
+#### 2.40 Table: `audit_logs`
 - **Purpose**: Immutable governance and security audit trail tracking every operational mutation, stock adjustment, tax adjustment, payment creation, loan repayment change, cheque bounce, and role override.
 
 | Column Name | PostgreSQL Type | Constraints | Default | Description |
 |---|---|---|---|---|
 | `id` | `UUID` | PK | `gen_random_uuid()` | Unique log ID |
 | `performed_by_id` | `UUID` | NULL, FK -> `profiles(id)` ON DELETE SET NULL | None | User executing action |
-| `action` | `VARCHAR(50)` | NOT NULL | None | `CREATE`, `UPDATE`, `STOCK_ADJUST`, `TAX_COMPUTATION_SIGN`, `LOAN_REPAYMENT`, `PRICE_OVERRIDE` |
+| `action` | `VARCHAR(50)` | NOT NULL | None | `CREATE`, `UPDATE`, `STOCK_ADJUST`, `TAX_COMPUTATION_SIGN`, `LOAN_REPAYMENT`, `PRICE_OVERRIDE`, `CAPACITY_UPDATE`, `SETTLEMENT_DISBURSE` |
 | `entity_table` | `VARCHAR(50)` | NOT NULL | None | Modified table name |
 | `entity_id` | `UUID` | NOT NULL | None | Primary key of affected record |
 | `old_data` | `JSONB` | NULL | None | Record snapshot before mutation |
@@ -1043,6 +1160,20 @@ erDiagram
 4. **Immutable Financial History**:
    - `ON DELETE RESTRICT` is enforced on `payments` and `payment_allocations`.
    - Historical records are never deleted. Any corrections require an auditable reversal allocation (`status = 'reversed'`) and a compensating entry.
+
+### 3.4 Driver Company Cash Settlement & Cumulative Payable Engine
+Driver daily cash management and company payables enforce strict mathematical and legal boundaries:
+
+1. **Reconciliation Formula**:
+   $$\text{Net Company Payable} = \text{Total Cash Collected from Jobs} - \text{Approved On-Road Cash Expenses} + \text{Previous Unpaid Payable Balance}$$
+   $$\text{Closing Unpaid Balance Carried Forward} = \text{Net Company Payable} - \text{Actual Cash Handed Over to Manager}$$
+
+2. **Strict Component Isolation Invariants**:
+   - **Cash Collected**: Sum of `payments` where `payment_method = 'cash'`, `collected_by_id = driver_id`, and `payment_date = handover_date`. Credit jobs (`invoices.payment_status = 'unpaid'`) and online bank transfers **never** count as driver cash collected.
+   - **Approved Driver Expenses**: Only expenses logged in `expenses` where `payment_method = 'cash'`, `recorded_by_id = driver_id`, and `status = 'approved'` are deducted. Unapproved or pending claims cannot reduce payable cash.
+   - **Isolation of Driver Salary & Loans**: Driver salary payments, trip allowances, and company loans/advances to drivers are handled strictly through `crew_settlements` and are **strictly forbidden from commingling with company cash collections** (`is_salary_or_loan_isolated = TRUE`). Drivers cannot arbitrarily deduct salary from customer cash.
+   - **Online Transfer Verification**: Customer bank transfers logged by drivers on site remain in `accounting_status = 'funds_pending'` until an administrator reviews and verifies the transaction slip in Web/Mobile Admin.
+   - **Cheque Processing Life Cycle**: Cheques follow the four-state machine (`received` -> `deposited` -> `cleared` / `bounced`). Cheques never count as cleared cash until the clearance date is confirmed by the bank.
 
 ---
 
@@ -1209,6 +1340,55 @@ sequenceDiagram
 
 ---
 
+### 4.6 Prepaid Disposal Credit Engine & Consumption Rules
+1. **Prepaid Facility Accounts**: Municipal wastewater plants (Water Board Ekala and Raddolugama) and pumping stations often require advance deposits (e.g. LKR 50,000). Table `disposal_sites` tracks `prepaid_credit_balance_lkr` and `credit_low_threshold_lkr`.
+2. **Deposit / Top-Up Audit**: Management deposits funds via bank transfer or cheque, recorded in `disposal_site_credits` (`transaction_type = 'credit_topup'`).
+3. **Confirmed Unloading Deduction**: Prepaid disposal credits are deducted **strictly and only after confirmed unloading** occurs in `waste_movements`. The database trigger deducts `disposal_sites.standard_gate_fee_lkr` and logs a matching `unloading_deduction` in `disposal_site_credits` referencing `waste_movement_id`.
+4. **Low Balance Alerting**: When `prepaid_credit_balance_lkr` drops below `credit_low_threshold_lkr`, automated push alerts notify Admin Web and Mobile to replenish credits before bowsers are turned away at the plant gates.
+
+---
+
+### 4.7 Multi-Model Driver Compensation & Turn-Based Payroll Engine
+The system supports flexible, configurable driver compensation models while maintaining complete financial auditability:
+
+1. **Independent Turn-Based Salary Activities**:
+   - **Activity A: Customer Collection Turn** (`compensation_rules.rate_per_customer_turn_lkr`):
+     - Paid for each completed customer-service visit/trip (`jobs.status = 'job_completed'`).
+     - Represents a separate service visit to a customer premises.
+     - **It does NOT mean a full tank or fixed litres.** A 1/4 load or 3/4 load at a customer premises counts as 1 customer turn.
+     - Baseline example rate: **LKR 1,000 per turn**.
+   - **Activity B: Stock Tank to Ja-Ela Garden Unloading Turn** (`compensation_rules.rate_per_stock_transfer_turn_lkr`):
+     - Paid for each completed bulk decanting trip from depot yard stock tanks to an external facility (`waste_movements.movement_type = 'stock_tank_to_external_site'` where destination is Ja-Ela Garden or configured site).
+     - Baseline example rate: **LKR 500 per turn**.
+   - **Strict Activity Demarcation**: The system distinguishes customer-service visits (`jobs`) from yard stock transfers (`waste_movements`). One activity is **never** counted or miscalculated as the other.
+
+2. **Vehicle-Specific & Driver-Specific Configuration**:
+   - Rates can be configured per vehicle (`compensation_rules.vehicle_id`, e.g. higher rate for operating a heavy 10,000L bowser vs 4,000L compact).
+   - Rates can be tailored for specific drivers (`compensation_rules.staff_id`) or established as default role benchmarks.
+   - Fully editable from both **Admin Web** and **Admin Mobile**.
+
+3. **Multiple Salary Models Supported**:
+   - **Per-Turn Payment**: Strictly turns completed (Customer turns * Rate A + Stock transfers * Rate B).
+   - **Percentage Commission**: Commission % based on invoiced job revenue (`commission_percentage`).
+   - **Basic Salary Plus Commission**: Guaranteed base salary (`monthly_base_salary_lkr`) plus revenue commission.
+   - **Basic Salary Plus Allowances**: Guaranteed base salary plus per-turn trip allowances and night/Poya bonuses.
+   - **Vehicle-Capacity-Based Rates**: Differentiated rates based on bowser capacity tier.
+   - **Custom Combinations**: Multi-component salary packages tailored per driver.
+
+4. **Frozen Rate Snapshots & Historical Immutability**:
+   - When a settlement is drafted and approved in `crew_settlements`, the active rates are captured in frozen snapshot fields:
+     - `customer_turn_rate_snapshot_lkr`
+     - `stock_transfer_rate_snapshot_lkr`
+     - `commission_rate_snapshot_pct`
+   - **Changing rates in `compensation_rules` NEVER retroactively alters or recalculates finalized past settlements.**
+
+5. **Anti-Duplicate Calculation Architecture**:
+   - Each settlement record tracks arrays of settled IDs: `settled_job_ids UUID[]` and `settled_waste_movement_ids UUID[]`.
+   - Database integrity triggers ensure that no job or waste movement can ever be included in more than one payroll settlement.
+   - Constraint `UNIQUE (staff_id, period_start_date, period_end_date)` prevents duplicate settlement periods for any employee.
+
+---
+
 ## 5. Sole Proprietorship Tax Management & Inland Revenue Statutory Framework
 
 ### 5.1 VAT Registration Status: Strict "NOT REGISTERED" Policy
@@ -1266,7 +1446,7 @@ The schema natively generates three suites of executive reports:
 
 ## 7. Security, Row-Level Security (RLS) & Database Validation Rules
 
-### 7.1 Row-Level Security (RLS) Policy Matrix (36 Tables)
+### 7.1 Row-Level Security (RLS) Policy Matrix (40 Tables)
 
 | Table | `admin` (Owner) | `accountant` (Tax/Audit) | `manager` (Operations) | `driver` | `helper` |
 |---|---|---|---|---|---|
@@ -1278,6 +1458,7 @@ The schema natively generates three suites of executive reports:
 | `stock_tanks` | ALL | SELECT all | ALL | SELECT active | No access |
 | `stock_adjustments`| ALL | SELECT all | SELECT only | No access | No access |
 | `waste_movements`| ALL | SELECT all | ALL | SELECT & INSERT own | No access |
+| `disposal_site_credits`| ALL | SELECT all | ALL & AUDIT | No access | No access |
 | `service_zones` | ALL | SELECT all | ALL | SELECT active | SELECT active |
 | `pricing_rules` | ALL | SELECT all | ALL | SELECT active | No access |
 | `bookings` | ALL | SELECT all | ALL | SELECT assigned | No access |
@@ -1303,8 +1484,11 @@ The schema natively generates three suites of executive reports:
 | `annual_tax_computations`| ALL | ALL | No access | No access | No access |
 | `tax_computation_line_items`| ALL | ALL | No access | No access | No access |
 | `accountant_reviews`| ALL | ALL | No access | No access | No access |
-| `compensation_rules`| ALL | SELECT active | No access | No access | No access |
+| `compensation_rules`| ALL | SELECT active | SELECT active | No access | No access |
 | `crew_settlements`| ALL | SELECT all | SELECT all | SELECT own | SELECT own |
+| `staff_leave_requests`| ALL | SELECT all | ALL & APPROVE | SELECT & INSERT own | SELECT & INSERT own |
+| `broadcast_messages`| ALL | SELECT all | ALL | SELECT relevant | SELECT relevant |
+| `message_read_receipts`| ALL | SELECT all | ALL | SELECT & INSERT own | SELECT & INSERT own |
 | `audit_logs` | SELECT all | SELECT all | SELECT all | No access | No access |
 
 ---
@@ -1318,10 +1502,19 @@ The schema natively generates three suites of executive reports:
    $$\text{Current Stock Balance} = \text{Opening Stock} + \text{Inflows from Jobs} - \text{Dispatches to Disposal Sites} + \text{Adjustment Increases} - \text{Adjustment Decreases}$$
    Anti-double-counting verified across direct job disposal, yard buffering, bulk secondary dispatch, and tank transfers. Stock adjustments never create artificial jobs or revenue.
 4. **Waste Movement Reconciliation**: Confirmed multi-unloading across disposal sites, split unloading between external sites and yard stock tanks, secondary tank-to-site bulk dispatches, and full 8-point metadata tracking with gate pass and flow meter photo proofs.
-5. **Admin and Driver Workflows**: Confirmed Driver Android App logging of discharge destinations and volumes (with offline SQLite caching), and Admin Web / Admin Mobile real-time stock dashboards with live Supabase Realtime event streaming.
-6. **VAT Registration Status**: Formally confirmed as **NOT REGISTERED**. All VAT invoicing remains disabled by default.
-7. **Initial Disposal Destinations**: Configured for Water Board Raddolugama Plant, Water Board Ekala Plant, Madampitiya Pumping Station, Udugampola Garden, and Ja-Ela Garden. Manageable by Administrators.
-8. **Expense Document Policy**: Multi-document support with explicit logging of missing documents (zero fabrication).
+5. **Driver Salary Architecture & Independent Activities**:
+   - **Activity A (Customer Turn)**: LKR 1,000 per completed customer visit (independent of volume/tank size).
+   - **Activity B (Stock Tank to Ja-Ela Garden)**: LKR 500 per completed transfer trip.
+   - Configurable independently per vehicle and per driver; historical settlements frozen with rate snapshots so rate edits never trigger retroactive recalculations.
+   - Distinct database sources (`jobs` vs `waste_movements`) prevent activity mixing and double-counting.
+6. **Driver Cash Settlement & Company Payable Invariants**:
+   - $\text{Net Company Payable} = \text{Cash Collected} - \text{Approved Driver Expenses} + \text{Carried-over Unpaid Payable}$.
+   - Unapproved expenses, credit jobs, driver loans/advances, and driver salary are strictly excluded from company cash payable.
+   - Online transfers remain pending until Admin verification; cheques follow 4-stage lifecycle.
+7. **Prepaid Disposal Credit System**: Table `disposal_sites` tracks prepaid credit balances; automatic deduction occurs strictly upon confirmed unloading in `waste_movements`.
+8. **HR & Communications**: Integrated driver leave requests (`staff_leave_requests`) and high-priority admin broadcast messages with read receipts (`broadcast_messages`, `message_read_receipts`).
+9. **VAT Registration Status**: Formally confirmed as **NOT REGISTERED**. All VAT invoicing remains disabled by default.
+10. **Expense Document Policy**: Multi-document support with explicit logging of missing documents (zero fabrication).
 
 ### 8.2 Questions for Business Owner & Qualified Accountant Confirmation
 1. **WHT / AIT Certificates**: Confirm whether DW Transport receives withholding tax certificates from commercial bank fixed deposits to credit against quarterly self-assessment installments.
@@ -1329,43 +1522,47 @@ The schema natively generates three suites of executive reports:
 
 ---
 
-## 9. Complete Summary of Proposed Tables (36 Tables)
+## 9. Complete Summary of Proposed Tables (40 Tables)
 
 | # | Table Name | Domain Module | Primary Function |
 |---|---|---|---|
 | **1** | `business_profile` | 1. Entity & Identity | Company legal metadata, TIN, and initial VAT status: NOT REGISTERED |
-| **2** | `profiles` | 1. Entity & Identity | Staff accounts, roles (`admin`, `manager`, `accountant`, `driver`, `helper`) |
+| **2** | `profiles` | 1. Entity & Identity | Staff accounts, roles (`admin`, `manager`, `accountant`, `driver`, `helper`) & avatar photo |
 | **3** | `customers` | 2. CRM & Debtors | Household & corporate client directory (TIN, VAT, credit terms) |
 | **4** | `vehicles` | 3. Fleet & Yard Assets | Bowser fleet, tank capacity, hose reach, access lane class |
-| **5** | `disposal_sites` | 3. Fleet & Yard Assets | Wastewater plants (Raddolugama, Ekala, Madampitiya, Udugampola, Ja-Ela) |
+| **5** | `disposal_sites` | 3. Fleet & Yard Assets | Wastewater plants (Raddolugama, Ekala, Madampitiya, Udugampola, Ja-Ela) & prepaid credit balance |
 | **6** | `stock_tanks` | 3. Fleet & Yard Assets | Yard holding tanks with editable capacity, downsizing guard & capacity audit trail |
 | **7** | `stock_adjustments` | 3. Fleet & Yard Assets | Audited manual tank stock corrections (increase/decrease, zero revenue impact) |
 | **8** | `waste_movements` | 3. Fleet & Yard Assets | Sludge movement ledger (Bowser/Tank/Site flows, load splitting, gate/meter proofs) |
-| **9** | `service_zones` | 4. Pricing & Tariffs | Sri Lankan geographic operational logistics zones |
-| **10** | `pricing_rules` | 4. Pricing & Tariffs | Configurable tariffs by zone, capacity tier, and extra hose |
-| **11** | `bookings` | 5. Bookings & Field Ops | Inbound customer requests (fractional loads & custom litres) |
-| **12** | `jobs` | 5. Bookings & Field Ops | Trip orders, driver dispatch, dual price tracking, load volume overrides |
-| **13** | `job_stages` | 5. Bookings & Field Ops | Timestamped GPS milestones and photographic suction/dump logs |
-| **14** | `invoices` | 6. Billing & Allocations | Formal invoices (VAT disabled while unregistered, tracking balances) |
-| **15** | `invoice_items` | 6. Billing & Allocations | Itemized charges: base suction, distance, extra hose, dump fee |
-| **16** | `payments` | 6. Billing & Allocations | Master payment receipts: cash, bank transfer, cheque clearing lifecycle |
-| **17** | `payment_allocations`| 6. Billing & Allocations | Portioned allocations linking payments to jobs/invoices (multi-job & partial) |
-| **18** | `cash_handovers` | 6. Billing & Allocations | Day-end driver-to-manager cash count reconciliation & shortage audit |
-| **19** | `fuel_logs` | 7. Fleet Expenses | Diesel consumption with multi-angle photographic evidence |
-| **20** | `expense_categories` | 7. Fleet Expenses | Configurable chart of accounts with tax deductibility tags |
-| **21** | `expenses` | 7. Fleet Expenses | Operating & fleet expenses with supplier TIN & tax status |
-| **22** | `expense_documents` | 7. Fleet Expenses | Multi-document attachments per expense & missing-receipt tracking |
-| **23** | `business_loans` | 8. Commercial Loans | Bowser financing, leases, and commercial bank loan facilities |
-| **24** | `loan_repayments` | 8. Commercial Loans | Monthly loan installments (Principal vs. Deductible Interest) |
-| **25** | `proprietor_drawings`| 9. Proprietor Finances | Personal drawings strictly isolated from business expenses |
-| **26** | `proprietor_other_incomes`| 9. Proprietor Finances | External employment, rental, interest & dividend streams |
-| **27** | `tax_year_configs` | 10. Tax & Statutory | Sri Lankan tax year (01 Apr - 31 Mar), personal relief, tax slabs |
-| **28** | `capital_assets` | 10. Tax & Statutory | Fixed asset register with category-specific capital allowance rates |
-| **29** | `capital_allowance_schedules`| 10. Tax & Statutory | Annual statutory capital allowance depreciation matrix |
-| **30** | `tax_adjustments` | 10. Tax & Statutory | Statutory add-backs, depreciation reversals & allowances |
-| **31** | `annual_tax_computations`| 10. Tax & Statutory | Master annual individual tax return computation sheet |
-| **32** | `tax_computation_line_items`| 10. Tax & Statutory | Detailed computation lines & statutory Act references |
-| **33** | `accountant_reviews`| 10. Tax & Statutory | Formal certified accountant audit sign-off log (CA/CIMA/AAT) |
-| **34** | `compensation_rules`| 11. Payroll & Governance | Configurable driver/helper base salaries and per-load trip allowances |
-| **35** | `crew_settlements` | 11. Payroll & Governance | Monthly crew payroll statements, trip commissions, and deductions |
-| **36** | `audit_logs` | 11. Payroll & Governance | Immutable security and financial audit trail |
+| **9** | `disposal_site_credits`| 3. Fleet & Yard Assets | Audited ledger of prepaid disposal credits & deductions triggered upon confirmed unloading |
+| **10** | `service_zones` | 4. Pricing & Tariffs | Sri Lankan geographic operational logistics zones |
+| **11** | `pricing_rules` | 4. Pricing & Tariffs | Configurable tariffs by zone, capacity tier, and extra hose |
+| **12** | `bookings` | 5. Bookings & Field Ops | Inbound customer requests (fractional loads & custom litres) |
+| **13** | `jobs` | 5. Bookings & Field Ops | Trip orders, driver dispatch, dual price tracking, load volume overrides |
+| **14** | `job_stages` | 5. Bookings & Field Ops | Timestamped GPS milestones and photographic suction/dump logs |
+| **15** | `invoices` | 6. Billing & Allocations | Formal invoices (VAT disabled while unregistered, tracking balances) |
+| **16** | `invoice_items` | 6. Billing & Allocations | Itemized charges: base suction, distance, extra hose, dump fee |
+| **17** | `payments` | 6. Billing & Allocations | Master payment receipts: cash, bank transfer, cheque clearing lifecycle |
+| **18** | `payment_allocations`| 6. Billing & Allocations | Portioned allocations linking payments to jobs/invoices (multi-job & partial) |
+| **19** | `cash_handovers` | 6. Billing & Allocations | Driver daily cash reconciliation, approved expense deduction, cumulative payable & shortage audit |
+| **20** | `fuel_logs` | 7. Fleet Expenses | Diesel consumption with multi-angle photographic evidence |
+| **21** | `expense_categories` | 7. Fleet Expenses | Configurable chart of accounts with tax deductibility tags |
+| **22** | `expenses` | 7. Fleet Expenses | Operating & fleet expenses with supplier TIN & tax status |
+| **23** | `expense_documents` | 7. Fleet Expenses | Multi-document attachments per expense & missing-receipt tracking |
+| **24** | `business_loans` | 8. Commercial Loans | Bowser financing, leases, and commercial bank loan facilities |
+| **25** | `loan_repayments` | 8. Commercial Loans | Monthly loan installments (Principal vs. Deductible Interest) |
+| **26** | `proprietor_drawings`| 9. Proprietor Finances | Personal drawings strictly isolated from business expenses |
+| **27** | `proprietor_other_incomes`| 9. Proprietor Finances | External employment, rental, interest & dividend streams |
+| **28** | `tax_year_configs` | 10. Tax & Statutory | Sri Lankan tax year (01 Apr - 31 Mar), personal relief, tax slabs |
+| **29** | `capital_assets` | 10. Tax & Statutory | Fixed asset register with category-specific capital allowance rates |
+| **30** | `capital_allowance_schedules`| 10. Tax & Statutory | Annual statutory capital allowance depreciation matrix |
+| **31** | `tax_adjustments` | 10. Tax & Statutory | Statutory add-backs, depreciation reversals & allowances |
+| **32** | `annual_tax_computations`| 10. Tax & Statutory | Master annual individual tax return computation sheet |
+| **33** | `tax_computation_line_items`| 10. Tax & Statutory | Detailed computation lines & statutory Act references |
+| **34** | `accountant_reviews`| 10. Tax & Statutory | Formal certified accountant audit sign-off log (CA/CIMA/AAT) |
+| **35** | `compensation_rules`| 11. Payroll & HR | Configurable multi-model driver rates (Activity A customer turn LKR 1000, Activity B Ja-Ela transfer LKR 500) |
+| **36** | `crew_settlements` | 11. Payroll & HR | Crew payroll statements, frozen rate snapshots, settled job/movement anti-duplicate tracking |
+| **37** | `staff_leave_requests`| 11. Payroll & HR | Driver/crew leave requests and managerial approval workflows |
+| **38** | `broadcast_messages` | 11. Governance & Comm | Admin broadcast announcements, safety directives & high-priority driver alerts |
+| **39** | `message_read_receipts`| 11. Governance & Comm | Driver read receipts and safety acknowledgement tracking |
+| **40** | `audit_logs` | 11. Governance & Comm | Immutable security and financial audit trail |
