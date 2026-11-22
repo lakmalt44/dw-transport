@@ -1,5 +1,5 @@
 # DW Transport Management System — Cloud Database Design Review (Phase 2)
-## Enterprise Multi-Platform Architecture, Payment Engine, Waste Movement Ledger, Stock Tanks, Company Expenses, Other Business Income, Failed Job Transport Charges, Sole Proprietorship Tax Management & Advanced Reporting (43 Tables)
+## Enterprise Multi-Platform Architecture, Payment Engine, Waste Movement Ledger, Stock Tanks, Company Expenses, Other Business Income, Failed Job Transport Charges, Sole Proprietorship Tax Management, Multi-Tenant SaaS Subscriptions & Expiry Governance (48 Tables)
 
 ---
 
@@ -64,12 +64,19 @@ flowchart TD
 
 ---
 
-## 2. Complete Relational Database Schema Specification (43 Tables)
+## 2. Complete Relational Database Schema Specification (48 Tables)
 
-The database schema is organized into 11 cohesive operational, logistics, and financial modules:
+The database schema is organized into 12 cohesive operational, logistics, financial, and multi-tenant SaaS governance modules:
 
 ```mermaid
 erDiagram
+    SUBSCRIPTION_PLANS ||--o{ TENANTS : "defines_tier"
+    PLATFORM_SUBSCRIPTION_CONFIGS ||--o{ TENANTS : "governs_expiry_rules"
+    TENANTS ||--o{ SUBSCRIPTION_BILLING_RECORDS : "billed_for"
+    TENANTS ||--o{ SUBSCRIPTION_LIFECYCLE_LOGS : "logs_transitions"
+    TENANTS ||--o| BUSINESS_PROFILE : "operates_as"
+    TENANTS ||--o{ PROFILES : "employs"
+    PROFILES ||--o{ SUBSCRIPTION_BILLING_RECORDS : "verifies_payment"
     BUSINESS_PROFILE ||--o{ PROFILES : "governs"
     PROFILES ||--o{ BOOKINGS : "manages"
     PROFILES ||--o{ JOBS : "driver_or_helper"
@@ -1267,6 +1274,114 @@ erDiagram
 
 ---
 
+### Module 12: Multi-Tenant SaaS, Subscription Plans & Expiry Governance
+
+#### 2.44 Table: `tenants` (Tenant Organizations / Subscribing Companies)
+- **Purpose**: Root multi-tenant entity representing each subscribing environmental logistics company (with DW Transport as Tenant 1). Governs subscription tier, billing period, and real-time subscription lifecycle states (`active`, `payment_due`, `grace_period`, `read_only`, `suspended`, `cancelled`).
+
+| Column Name | PostgreSQL Type | Constraints | Default | Description |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | `gen_random_uuid()` | Unique tenant identifier |
+| `tenant_slug` | `VARCHAR(50)` | UNIQUE, NOT NULL | None | URL slug (e.g. `dw-transport`, `colombo-gully`) |
+| `company_name` | `VARCHAR(200)` | NOT NULL | None | Legal company trading name |
+| `subscription_plan_id`| `UUID` | NOT NULL, FK -> `subscription_plans(id)` ON DELETE RESTRICT | None | Active subscription tier |
+| `subscription_status` | `VARCHAR(30)` | NOT NULL, CHECK (`subscription_status IN ('trial', 'active', 'payment_due', 'grace_period', 'read_only', 'suspended', 'cancelled')`) | `'active'` | Subscription state |
+| `billing_cycle` | `VARCHAR(20)` | NOT NULL, CHECK (`billing_cycle IN ('monthly', 'quarterly', 'biannual', 'annual')`) | `'monthly'` | Billing cadence |
+| `current_period_start`| `DATE` | NOT NULL | None | Current billing period start date |
+| `current_period_end` | `DATE` | NOT NULL | None | Current billing period expiration date |
+| `payment_due_date` | `DATE` | NOT NULL | None | Date payment is due before grace period |
+| `grace_period_ends_at`| `TIMESTAMPTZ`| NULL | None | Precise timestamp when Grace Period expires |
+| `grace_period_override_days`| `INTEGER`| NULL, CHECK (`grace_period_override_days >= 0`)| None | Custom grace period override by Super Admin |
+| `read_only_entered_at`| `TIMESTAMPTZ`| NULL | None | Timestamp when tenant transitioned to READ_ONLY |
+| `outstanding_amount_lkr`| `NUMERIC(12, 2)`| NOT NULL, CHECK (`outstanding_amount_lkr >= 0`) | `0.00` | Total outstanding subscription balance |
+| `renewal_instructions`| `TEXT` | NULL | None | Bank account, transfer ref & payment gateway details |
+| `is_active` | `BOOLEAN` | NOT NULL | `TRUE` | Tenant active status toggle |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
+| `updated_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
+
+- **Integrity Constraints**:
+  - `CHECK (current_period_end >= current_period_start)`
+  - `CHECK (grace_period_ends_at IS NULL OR grace_period_ends_at >= payment_due_date::TIMESTAMPTZ)`
+
+#### 2.45 Table: `subscription_plans` (SaaS Tier Catalog & Operational Quotas)
+- **Purpose**: Platform-wide catalog of subscription tiers configured and maintained by the Super Admin. Defines pricing in LKR and operational quotas (max vehicles, max drivers, max stock tanks, feature flags).
+
+| Column Name | PostgreSQL Type | Constraints | Default | Description |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | `gen_random_uuid()` | Unique plan ID |
+| `plan_code` | `VARCHAR(50)` | UNIQUE, NOT NULL | None | Code (e.g. `STARTER_3_VEHICLES`, `PRO_10`, `ENTERPRISE`) |
+| `name` | `VARCHAR(100)` | NOT NULL | None | Display name of plan |
+| `monthly_price_lkr` | `NUMERIC(12, 2)`| NOT NULL, CHECK (`monthly_price_lkr >= 0`) | None | Monthly price in LKR |
+| `annual_price_lkr` | `NUMERIC(12, 2)`| NOT NULL, CHECK (`annual_price_lkr >= 0`) | None | Discounted annual price in LKR |
+| `max_vehicles` | `INTEGER` | NOT NULL, CHECK (`max_vehicles > 0`) | `5` | Bowser fleet limit |
+| `max_drivers` | `INTEGER` | NOT NULL, CHECK (`max_drivers > 0`) | `10` | Driver and helper account limit |
+| `max_stock_tanks` | `INTEGER` | NOT NULL, CHECK (`max_stock_tanks >= 0`) | `2` | Yard stock tank limit |
+| `features` | `JSONB` | NOT NULL | `'{}'::JSONB` | Feature flags (AI voice, tax module, export) |
+| `is_active` | `BOOLEAN` | NOT NULL | `TRUE` | Active plan toggle |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
+| `updated_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
+
+#### 2.46 Table: `subscription_billing_records` (Platform Invoices & Renewal Receipts)
+- **Purpose**: Platform-level billing records issued to tenants for subscription fees, tracking payment verification by Super Admin, payment method (bank transfer, cheque, online), and renewal receipts.
+
+| Column Name | PostgreSQL Type | Constraints | Default | Description |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | `gen_random_uuid()` | Unique billing record ID |
+| `invoice_number` | `VARCHAR(50)` | UNIQUE, NOT NULL | None | Sequence (e.g. `SUB-INV-2026-00042`) |
+| `tenant_id` | `UUID` | NOT NULL, FK -> `tenants(id)` ON DELETE RESTRICT | None | Billed tenant organization |
+| `plan_id` | `UUID` | NOT NULL, FK -> `subscription_plans(id)` ON DELETE RESTRICT | None | Subscription tier billed |
+| `billing_period_start`| `DATE` | NOT NULL | None | Coverage start date |
+| `billing_period_end` | `DATE` | NOT NULL | None | Coverage end date |
+| `amount_due_lkr` | `NUMERIC(12, 2)`| NOT NULL, CHECK (`amount_due_lkr > 0`) | None | Subscription invoice amount |
+| `amount_paid_lkr` | `NUMERIC(12, 2)`| NOT NULL, CHECK (`amount_paid_lkr >= 0 AND amount_paid_lkr <= amount_due_lkr`) | `0.00` | Verified payment amount |
+| `due_date` | `DATE` | NOT NULL | None | Payment deadline |
+| `status` | `VARCHAR(25)` | NOT NULL, CHECK (`status IN ('draft', 'issued', 'partially_paid', 'paid', 'overdue', 'waived', 'cancelled')`) | `'issued'` | Platform billing status |
+| `payment_method` | `VARCHAR(25)` | NULL, CHECK (`payment_method IN ('bank_transfer', 'cheque', 'credit_card', 'direct_deposit')`) | NULL | Method of tenant payment |
+| `payment_reference`| `VARCHAR(100)` | NULL | None | Bank slip reference or cheque number |
+| `payment_proof_url` | `TEXT` | NULL | None | Supabase Storage URL of payment receipt slip |
+| `verified_by_super_admin_id`| `UUID`| NULL, FK -> `profiles(id)` | None | Super Admin verifying renewal funds |
+| `verified_at` | `TIMESTAMPTZ` | NULL | None | Verification timestamp |
+| `notes` | `TEXT` | NULL | None | Platform billing remarks |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
+| `updated_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
+
+#### 2.47 Table: `subscription_lifecycle_logs` (State Transitions & Super Admin Auditing)
+- **Purpose**: Immutable audit log of every subscription state transition (`ACTIVE`, `PAYMENT_DUE`, `GRACE_PERIOD`, `READ_ONLY`, `ACTIVE_AFTER_VERIFIED_RENEWAL`), reminder notifications sent to tenant admins, and Super Admin manual interventions.
+
+| Column Name | PostgreSQL Type | Constraints | Default | Description |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | `gen_random_uuid()` | Unique lifecycle log ID |
+| `tenant_id` | `UUID` | NOT NULL, FK -> `tenants(id)` ON DELETE CASCADE | None | Target tenant organization |
+| `previous_status` | `VARCHAR(30)` | NOT NULL | None | Status before transition |
+| `new_status` | `VARCHAR(30)` | NOT NULL | None | Status after transition |
+| `transition_event` | `VARCHAR(60)` | NOT NULL | None | Event code (`PERIOD_EXPIRED`, `GRACE_PERIOD_STARTED`, `READ_ONLY_TRIGGERED`, `RENEWAL_PAYMENT_VERIFIED`, etc.) |
+| `triggered_by_profile_id`| `UUID`| NULL, FK -> `profiles(id)` | None | Super Admin or Tenant Admin (NULL for cron) |
+| `is_automated` | `BOOLEAN` | NOT NULL | `TRUE` | Whether triggered by automated cron worker |
+| `notification_dispatched`| `BOOLEAN`| NOT NULL | `FALSE` | Whether alert dispatched to tenant Admin |
+| `notification_channel`| `VARCHAR(30)` | NULL, CHECK (`notification_channel IN ('system_broadcast', 'email', 'sms', 'push_notification', 'all')`) | NULL | Delivery channel |
+| `reason` | `TEXT` | NOT NULL | None | Justification / transition message |
+| `metadata` | `JSONB` | NOT NULL | `'{}'::JSONB` | Technical payload (amounts, timestamps, IPs) |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Immutable timestamp |
+
+#### 2.48 Table: `platform_subscription_configs` (Super Admin Configurable Policies)
+- **Purpose**: Platform policy configuration ensuring grace periods, reminder schedules, and data retention durations are 100% configurable by the Super Admin (never hardcoded in application logic).
+
+| Column Name | PostgreSQL Type | Constraints | Default | Description |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | `gen_random_uuid()` | Unique config ID |
+| `config_key` | `VARCHAR(50)` | UNIQUE, NOT NULL | `'GLOBAL_SUBSCRIPTION_POLICY'` | Configuration key |
+| `default_grace_period_days`| `INTEGER` | NOT NULL, CHECK (`default_grace_period_days >= 0`) | `7` | **Super Admin Configurable Grace Period** |
+| `pre_due_reminder_days`| `INTEGER[]` | NOT NULL | `ARRAY[7, 3, 1]` | Days before due date to dispatch alerts |
+| `post_due_reminder_days`| `INTEGER[]`| NOT NULL | `ARRAY[1, 3, 5, 7]` | Days during grace period to dispatch alerts |
+| `auto_read_only_transition_enabled`| `BOOLEAN`| NOT NULL | `TRUE` | Automated transition to READ_ONLY switch |
+| `data_retention_period_days`| `INTEGER`| NOT NULL, CHECK (`data_retention_period_days >= 30`) | `365` | Data retention period after termination |
+| `read_only_export_allowed`| `BOOLEAN` | NOT NULL | `TRUE` | Permits data export in read-only mode |
+| `updated_by_super_admin_id`| `UUID` | NULL, FK -> `profiles(id)` | None | Super Admin who updated policies |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
+| `updated_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
+
+---
+
 ## 3. Advanced Payment Management & Allocation Engine
 
 ### 3.1 Mode 1: Individual Job Payments & Partial Settlements
@@ -1798,59 +1913,64 @@ Both Admin Web and Admin Mobile incorporate an enterprise document generator and
 
 ## 7. Security, Row-Level Security (RLS) & Database Validation Rules
 
-### 7.1 Row-Level Security (RLS) Policy Matrix (43 Tables)
+### 7.1 Row-Level Security (RLS) Policy Matrix (48 Tables)
 
-| Table | `admin` (Owner) | `accountant` (Tax/Audit) | `manager` (Operations) | `driver` | `helper` |
-|---|---|---|---|---|---|
-| `business_profile` | ALL | SELECT only | SELECT only | No access | No access |
-| `profiles` | ALL | SELECT all; UPDATE self | SELECT all; UPDATE self | SELECT all; UPDATE self | SELECT self |
-| `customers` | ALL | SELECT all | ALL | SELECT all | SELECT assigned |
-| `vehicles` | ALL | SELECT all | ALL | SELECT all | SELECT assigned |
-| `disposal_sites`| ALL | SELECT all | ALL | SELECT all | SELECT all |
-| `stock_tanks` | ALL | SELECT all | ALL | SELECT active | No access |
-| `stock_adjustments`| ALL | SELECT all | SELECT only | No access | No access |
-| `waste_movements`| ALL | SELECT all | ALL | SELECT & INSERT own | No access |
-| `disposal_site_credits`| ALL | SELECT all | ALL & AUDIT | No access | No access |
-| `service_zones` | ALL | SELECT all | ALL | SELECT active | SELECT active |
-| `pricing_rules` | ALL | SELECT all | ALL | SELECT active | No access |
-| `transport_charge_rules`| ALL | SELECT all | ALL | SELECT active | No access |
-| `bookings` | ALL | SELECT all | ALL | SELECT assigned | No access |
-| `jobs` | ALL | SELECT all | ALL | SELECT & UPDATE assigned | SELECT assigned |
-| `job_stages` | ALL | SELECT all | ALL | SELECT & INSERT assigned | SELECT assigned |
-| `invoices` | ALL | SELECT all | ALL | SELECT assigned | No access |
-| `invoice_items` | ALL | SELECT all | ALL | SELECT assigned | No access |
-| `other_business_incomes`| ALL | ALL | ALL & APPROVE | No access | No access |
-| `payments` | ALL | SELECT all | ALL & VERIFY | INSERT cash on assigned job | No access |
-| `payment_allocations`| ALL | SELECT all | ALL | SELECT own job only; INSERT/UPDATE No access | No access |
-| `cash_handovers`| ALL | SELECT all | ALL & VERIFY | SELECT & INSERT own | No access |
-| `fuel_logs` | ALL | SELECT all | ALL & VERIFY | SELECT & INSERT own | No access |
-| `expense_categories` | ALL | ALL | SELECT active | No access | No access |
-| `expenses` | ALL | ALL & TAX APPROVE | INSERT & OPERATIONAL APPROVE | SELECT & INSERT own | No access |
-| `company_expenses` | ALL | ALL & TAX APPROVE | ALL & OPERATIONAL APPROVE | No access | No access |
-| `expense_documents` | ALL | ALL | ALL | SELECT & INSERT own | No access |
-| `business_loans`| ALL | ALL | SELECT only | No access | No access |
-| `loan_repayments`| ALL | ALL & VERIFY | INSERT & VIEW | No access | No access |
-| `proprietor_drawings`| ALL | ALL & RECONCILE | No access | No access | No access |
-| `proprietor_other_incomes`| ALL | ALL | No access | No access | No access |
-| `tax_year_configs`| ALL | ALL & LOCK | SELECT active | No access | No access |
-| `capital_assets` | ALL | ALL | SELECT all | No access | No access |
-| `capital_allowance_schedules`| ALL | ALL | SELECT all | No access | No access |
-| `tax_adjustments`| ALL | ALL | SELECT only | No access | No access |
-| `annual_tax_computations`| ALL | ALL | No access | No access | No access |
-| `tax_computation_line_items`| ALL | ALL | No access | No access | No access |
-| `accountant_reviews`| ALL | ALL | No access | No access | No access |
-| `compensation_rules`| ALL | SELECT active | SELECT active | No access | No access |
-| `crew_settlements`| ALL | SELECT all | SELECT all | SELECT own | SELECT own |
-| `staff_leave_requests`| ALL | SELECT all | ALL & APPROVE | SELECT & INSERT own | SELECT & INSERT own |
-| `broadcast_messages`| ALL | SELECT all | ALL | SELECT relevant | SELECT relevant |
-| `message_read_receipts`| ALL | SELECT all | ALL | SELECT & INSERT own | SELECT & INSERT own |
-| `audit_logs` | SELECT all | SELECT all | SELECT all | No access | No access |
+| Table | `super_admin` (Platform) | `admin` (Tenant Owner) | `accountant` (Tax/Audit) | `manager` (Operations) | `driver` | `helper` |
+|---|---|---|---|---|---|---|
+| `tenants` | ALL | SELECT own; UPDATE info | SELECT own | SELECT own | No access | No access |
+| `subscription_plans` | ALL | SELECT active | SELECT active | SELECT active | No access | No access |
+| `subscription_billing_records`| ALL & VERIFY | SELECT own | SELECT own | No access | No access | No access |
+| `subscription_lifecycle_logs` | ALL | SELECT own | SELECT own | No access | No access | No access |
+| `platform_subscription_configs`| ALL | SELECT active | SELECT active | No access | No access | No access |
+| `business_profile` | ALL | ALL (Tenant scope) | SELECT only | SELECT only | No access | No access |
+| `profiles` | ALL | ALL (Tenant scope) | SELECT all; UPDATE self | SELECT all; UPDATE self | SELECT all; UPDATE self | SELECT self |
+| `customers` | ALL | ALL (Tenant scope) | SELECT all | ALL | SELECT all | SELECT assigned |
+| `vehicles` | ALL | ALL (Tenant scope) | SELECT all | ALL | SELECT all | SELECT assigned |
+| `disposal_sites`| ALL | ALL (Tenant scope) | SELECT all | ALL | SELECT all | SELECT all |
+| `stock_tanks` | ALL | ALL (Tenant scope) | SELECT all | ALL | SELECT active | No access |
+| `stock_adjustments`| ALL | ALL (Tenant scope) | SELECT all | SELECT only | No access | No access |
+| `waste_movements`| ALL | ALL (Tenant scope) | SELECT all | ALL | SELECT & INSERT own | No access |
+| `disposal_site_credits`| ALL | ALL (Tenant scope) | SELECT all | ALL & AUDIT | No access | No access |
+| `service_zones` | ALL | ALL (Tenant scope) | SELECT all | ALL | SELECT active | SELECT active |
+| `pricing_rules` | ALL | ALL (Tenant scope) | SELECT all | ALL | SELECT active | No access |
+| `transport_charge_rules`| ALL | ALL (Tenant scope) | SELECT all | ALL | SELECT active | No access |
+| `bookings` | ALL | ALL (Tenant scope) | SELECT all | ALL | SELECT assigned | No access |
+| `jobs` | ALL | ALL (Tenant scope) | SELECT all | ALL | SELECT & UPDATE assigned | SELECT assigned |
+| `job_stages` | ALL | ALL (Tenant scope) | SELECT all | ALL | SELECT & INSERT assigned | SELECT assigned |
+| `invoices` | ALL | ALL (Tenant scope) | SELECT all | ALL | SELECT assigned | No access |
+| `invoice_items` | ALL | ALL (Tenant scope) | SELECT all | ALL | SELECT assigned | No access |
+| `other_business_incomes`| ALL | ALL (Tenant scope) | ALL | ALL & APPROVE | No access | No access |
+| `payments` | ALL | ALL (Tenant scope) | SELECT all | ALL & VERIFY | INSERT cash on assigned job | No access |
+| `payment_allocations`| ALL | ALL (Tenant scope) | SELECT all | ALL | SELECT own job only; INSERT/UPDATE No access | No access |
+| `cash_handovers`| ALL | ALL (Tenant scope) | SELECT all | ALL & VERIFY | SELECT & INSERT own | No access |
+| `fuel_logs` | ALL | ALL (Tenant scope) | SELECT all | ALL & VERIFY | SELECT & INSERT own | No access |
+| `expense_categories` | ALL | ALL (Tenant scope) | ALL | SELECT active | No access | No access |
+| `expenses` | ALL | ALL (Tenant scope) | ALL & TAX APPROVE | INSERT & OPERATIONAL APPROVE | SELECT & INSERT own | No access |
+| `company_expenses` | ALL | ALL (Tenant scope) | ALL & TAX APPROVE | ALL & OPERATIONAL APPROVE | No access | No access |
+| `expense_documents` | ALL | ALL (Tenant scope) | ALL | ALL | SELECT & INSERT own | No access |
+| `business_loans`| ALL | ALL (Tenant scope) | ALL | SELECT only | No access | No access |
+| `loan_repayments`| ALL | ALL (Tenant scope) | ALL & VERIFY | INSERT & VIEW | No access | No access |
+| `proprietor_drawings`| ALL | ALL (Tenant scope) | ALL & RECONCILE | No access | No access | No access |
+| `proprietor_other_incomes`| ALL | ALL (Tenant scope) | ALL | No access | No access | No access |
+| `tax_year_configs`| ALL | ALL (Tenant scope) | ALL & LOCK | SELECT active | No access | No access |
+| `capital_assets` | ALL | ALL (Tenant scope) | ALL | SELECT all | No access | No access |
+| `capital_allowance_schedules`| ALL | ALL (Tenant scope) | ALL | SELECT all | No access | No access |
+| `tax_adjustments`| ALL | ALL (Tenant scope) | ALL | SELECT only | No access | No access |
+| `annual_tax_computations`| ALL | ALL (Tenant scope) | ALL | No access | No access | No access |
+| `tax_computation_line_items`| ALL | ALL (Tenant scope) | ALL | No access | No access | No access |
+| `accountant_reviews`| ALL | ALL (Tenant scope) | ALL | No access | No access | No access |
+| `compensation_rules`| ALL | ALL (Tenant scope) | SELECT active | SELECT active | No access | No access |
+| `crew_settlements`| ALL | ALL (Tenant scope) | SELECT all | SELECT all | SELECT own | SELECT own |
+| `staff_leave_requests`| ALL | ALL (Tenant scope) | SELECT all | ALL & APPROVE | SELECT & INSERT own | SELECT & INSERT own |
+| `broadcast_messages`| ALL | ALL (Tenant scope) | SELECT all | ALL | SELECT relevant | SELECT relevant |
+| `message_read_receipts`| ALL | ALL (Tenant scope) | SELECT all | ALL | SELECT & INSERT own | SELECT & INSERT own |
+| `audit_logs` | ALL | SELECT own tenant | SELECT own tenant | SELECT own tenant | No access | No access |
 
 ---
 
 ### 7.2 Complete Admin Management Permissions (Admin Web & Admin Mobile)
-Both Admin Web Application and Admin Mobile Application possess **100% full administrative control** governed by unified server-side Supabase RLS policies and database stored procedures (RPCs):
-- **Full CRUD Capabilities**: Create, read, edit, update, archive, and deactivate records across all 43 tables.
+Both Admin Web Application and Admin Mobile Application possess **100% full administrative control** within their authorized tenant scope, governed by unified server-side Supabase RLS policies and database stored procedures (RPCs):
+- **Full CRUD Capabilities**: Create, read, edit, update, archive, and deactivate records across all tenant operational and financial tables.
 - **Shared Business Logic**: The Admin Mobile app runs the exact same authenticated business logic as the Admin Web dashboard, ensuring zero feature disparity.
 - **Dynamic Configuration**: Admin alone maintains tariff rules (`pricing_rules`), callout rates (`transport_charge_rules`), expense chart of accounts (`expense_categories`), stock tanks, and disposal credit balances.
 
@@ -1873,6 +1993,110 @@ In compliance with statutory accounting rules and Inland Revenue audit standards
    - Reversal reasons are mandatory (`reversal_reason`, `cancellation_reason`).
    - Every mutation automatically writes to Table 2.43 `audit_logs` recording `old_values`, `new_values`, `performed_by_id`, `entity_table`, timestamp, and reason.
 3. **Archival Workflow**: Historical records can be flagged with `is_archived = TRUE` to declutter active operational views while remaining fully retrievable for annual statutory audits.
+
+---
+
+### 7.5 Multi-Tenant SaaS Subscription Expiry & Read-Only Access Engine (Approved Policy)
+
+The business owner has officially approved the **Grace Period + Read-Only Access Policy** for multi-tenant subscription expiry. This policy guarantees business continuity, non-destructive data protection, and strict operational security.
+
+#### 7.5.1 The 5-Stage Subscription Lifecycle State Machine
+
+```mermaid
+stateDiagram-v2
+    [*] --> ACTIVE : Verified Sign-Up / Renewal
+    ACTIVE --> PAYMENT_DUE : Renewal Invoice Issued (Pre-Due Alerts)
+    PAYMENT_DUE --> ACTIVE : Renewal Verified Early
+    PAYMENT_DUE --> GRACE_PERIOD : Period Expiry (Due Date Passed)
+    GRACE_PERIOD --> ACTIVE_AFTER_VERIFIED_RENEWAL : Renewal Payment Verified by Super Admin
+    GRACE_PERIOD --> READ_ONLY : Grace Period Lapsed Without Payment
+    READ_ONLY --> ACTIVE_AFTER_VERIFIED_RENEWAL : Renewal Payment Verified & Processed
+    ACTIVE_AFTER_VERIFIED_RENEWAL --> ACTIVE : System State Restored
+```
+
+1. **Stage 1: ACTIVE (Normal Plan Access)**
+   - Tenant users have full access to all features included in their active subscription plan (`subscription_plans`).
+   - Authorized users can create, view, update, and manage records according to their role and plan permissions.
+   - All mobile and web apps operate with full read/write capabilities.
+
+2. **Stage 2: PAYMENT_DUE (Pre-Due Warning & Invoicing)**
+   - Triggered prior to billing period end according to `platform_subscription_configs.pre_due_reminder_days` (e.g. 7, 3, 1 days before due date).
+   - Platform billing invoice generated in Table 2.46 `subscription_billing_records`.
+   - Automated alerts dispatched to Tenant Admin displaying payment due date, outstanding subscription amount, and renewal instructions.
+   - Full operational read/write access continues without interruption.
+   - All notifications logged in Table 2.47 `subscription_lifecycle_logs`.
+
+3. **Stage 3: GRACE_PERIOD (Post-Expiry Protected Window)**
+   - Triggered automatically when `current_date > payment_due_date` without verified payment.
+   - **Configurable Grace Period Duration**: Governed by Super Admin configuration (`platform_subscription_configs.default_grace_period_days`, e.g. 7, 14, or 30 days; with optional tenant-specific override in `tenants.grace_period_override_days`). **Duration is never hardcoded**.
+   - **Tenant Admin Warning Banner**: Persistent high-priority warning displayed across Admin Web and Admin Mobile showing days remaining in Grace Period, outstanding amount, and bank transfer/gateway instructions.
+   - **Urgency Reminders**: Automated reminders dispatched according to `post_due_reminder_days` (e.g. Days 1, 3, 5, 7 of grace period).
+   - **Full Operational Access Retained**: During the Grace Period, drivers, dispatchers, and managers retain complete operational read/write access so customer waste collections are not abruptly disrupted.
+
+4. **Stage 4: READ_ONLY (Grace Period Lapsed Without Verified Payment)**
+   - When the Grace Period ends without verified renewal payment (`now() > grace_period_ends_at`), the system automatically transitions `tenants.subscription_status = 'read_only'`.
+   - **Database-Level Write Lockdown**:
+     - Enforced at backend and database authorization levels via PostgreSQL trigger function `check_tenant_write_permission()` and Supabase RLS.
+     - **Strictly Prevents**:
+       - Creation of new jobs, bookings, invoices, payments, expenses, company overheads, and crew salary settlements.
+       - Editing, updating, or deleting existing business records.
+       - Direct API or PostgREST mutations.
+   - **Driver Mobile App Enforcement**:
+     - Driver apps cannot submit new operational milestones, suction logs, odometer entries, cash collections, or fuel logs.
+     - Any write attempt receives a standardized HTTP 403 Forbidden payload:
+       ```json
+       {
+         "error": "SUBSCRIPTION_READ_ONLY",
+         "message": "Tenant subscription expired and grace period ended. New job submissions and field updates are temporarily disabled. Please contact your company administrator."
+       }
+       ```
+   - **AI Telephone Voice Agent & Dispatch Integrations**:
+     - Inbound calls to the AI Voice Agent return a polite temporary downtime notice (`TENANT_IN_READ_ONLY`) and reject new booking intake.
+     - Automated dispatch jobs and scheduled workflows are safely paused.
+   - **Mobile Offline Queue Quarantine**:
+     - If a driver or admin mobile device reconnects while the tenant is in `READ_ONLY` mode, queued offline synchronization requests are rejected by the server and quarantined in a local retry queue.
+     - Queued offline writes **are strictly prevented from bypassing subscription restrictions**.
+   - **Historical Record Visibility Preserved**:
+     - Authorized tenant users continue to view their own historical records according to their normal role permissions.
+     - Users can view existing jobs, customer directory, vehicle history, invoices, payment receipts, expenses, salaries, and management reports.
+   - **Report Downloads & Data Export Rights**:
+     - Tenant Admins can view and download previously generated PDF invoices and saved management reports.
+     - Tenant Admins retain full access to data export functions (CSV, Excel `.xlsx`, JSON) to protect their business records and avoid vendor lock-in.
+   - **Strict Privacy Invariant**:
+     - Read-only mode **never bypasses tenant isolation or driver privacy boundaries**.
+     - Drivers still cannot inspect company P&L, overhead expenses, customer debtor balances, or other drivers' collections.
+   - **Authorized Platform Actions**:
+     - Only explicitly authorized platform-level subscription and renewal actions (e.g., Super Admin verifying payments, uploading bank slips) are permitted during `READ_ONLY` mode.
+
+5. **Stage 5: ACTIVE_AFTER_VERIFIED_RENEWAL (Restoration Workflow)**
+   - When tenant submits payment proof and renewal is verified by Super Admin or payment gateway:
+   - System executes atomic database function `restore_tenant_subscription(p_tenant_id, p_billing_record_id, p_verified_by_id)`:
+     - Updates `tenants.subscription_status = 'active'`.
+     - Advances `current_period_start` and `current_period_end` according to billing cycle.
+     - Resets `grace_period_ends_at = NULL` and `read_only_entered_at = NULL`.
+     - Sets `outstanding_amount_lkr = 0.00`.
+     - Updates `subscription_billing_records.status = 'paid'` with verification timestamp and Super Admin ID.
+     - Records full transition audit in `subscription_lifecycle_logs` and `audit_logs`.
+     - Immediately unblocks write permissions across Web Admin, Admin Mobile, Driver Mobile, and AI integrations.
+     - Quarantined offline queues can now successfully sync.
+     - **Guarantees zero data loss, zero duplicated records, and zero schema corruption**.
+
+#### 7.5.2 Data Protection & Anti-Deletion Mandate
+1. **Never Permanently Delete on Expiry**:
+   - Under no circumstances does the system permanently delete, truncate, or wipe tenant records merely because a subscription expires or enters `READ_ONLY` mode.
+   - Historical business records, customer files, invoices, payments, reports, and immutable audit logs are preserved indefinitely during read-only status.
+2. **Separation of Expiry from Account Termination**:
+   - Temporary subscription read-only access is strictly differentiated from formal account termination.
+   - Formal data purging is governed exclusively by Super Admin policy under `platform_subscription_configs.data_retention_period_days` (minimum 365 days after formal termination request), with mandatory multi-party Super Admin authorization and complete export archiving.
+3. **Preservation of SAFE DELETE Policy**:
+   - All tenant entities maintain the approved soft-delete and audited reversal design (`is_archived`, `status = 'cancelled'`, `status = 'reversed'`), ensuring 100% statutory defensibility for Inland Revenue audits.
+
+#### 7.5.3 Super Admin Configuration Governance
+The Super Admin dashboard provides dedicated controls to configure platform-wide and per-tenant subscription rules:
+- **Configurable Grace Period Duration**: Editable slider / input field in days (default: 7 days; configurable to 14, 21, 30 days). Never hardcoded.
+- **Reminder Schedules**: Pre-due and post-due notification intervals.
+- **Manual Grace Period Extension**: Super Admin can grant emergency grace extensions with mandatory reason logging in `subscription_lifecycle_logs`.
+- **Payment Verification Portal**: Review uploaded bank slips, match transaction IDs, verify cheque clearance, and trigger atomic restoration with a single click.
 
 ---
 
@@ -1903,20 +2127,26 @@ In compliance with statutory accounting rules and Inland Revenue audit standards
 13. **Dedicated Company Operating Expenses Module**: Confirmed dedicated Table 2.25 `company_expenses` isolating corporate overheads (rent, electricity, water, telecom, cleaning, supplies) from driver on-road expenses.
 14. **Dedicated Other Business Income Module**: Confirmed dedicated Table 2.18 `other_business_incomes` capturing commercial non-bowser revenue (labour, cleaning, general freight, vehicle/equipment rentals) cleanly separated from bowser trip volumes.
 15. **Advanced Multi-Dimensional Filtering & Itemized Customer Statements**: Confirmed server-side multi-filter queries across 18 dimensions, date presets, and formal customer service history statements preserving debt allocation integrity.
+16. **Approved SaaS Subscription Expiry Policy (Grace Period + Read-Only Access)**: Confirmed official business owner approval for the non-destructive lifecycle: `ACTIVE` ➔ `PAYMENT_DUE` ➔ `GRACE_PERIOD` ➔ `READ_ONLY` ➔ `ACTIVE_AFTER_VERIFIED_RENEWAL`.
+17. **Super Admin Configurable Grace Period (Non-Hardcoded)**: Confirmed that Grace Period duration is fully configurable by the Super Admin in Table 2.48 `platform_subscription_configs.default_grace_period_days` (with optional tenant-specific overrides). Fixed hardcoded values are prohibited.
+18. **Database-Level Read-Only Lockdown**: Confirmed that entering `READ_ONLY` enforces an absolute block on `INSERT`, `UPDATE`, and `DELETE` operations via PostgreSQL triggers and Supabase RLS, barring new jobs, invoices, payments, and driver field submissions, while permitting authorized historical reading and report downloads.
+19. **Anti-Deletion & Data Protection Guarantee**: Confirmed that tenant data is never permanently deleted upon subscription expiry. Preserves all historical financial records, immutable audit logs, and the approved SAFE DELETE policy.
+20. **Tenant Admin Data Export Rights**: Confirmed that tenant Admins retain full rights to download previously generated PDFs and invoke complete data exports during `READ_ONLY` status to safeguard business continuity.
 
 ### 8.2 Questions for Business Owner & Qualified Accountant Confirmation
 1. **WHT / AIT Certificates**: Confirm whether DW Transport receives withholding tax certificates from commercial bank fixed deposits to credit against quarterly self-assessment installments.
 2. **Garden Disposal Permits**: Confirm whether disposal at Udugampola and Ja-Ela private garden sites requires local Pradeshiya Sabha environmental permit numbers to be tracked in `disposal_sites`.
 3. **Transport Charge Invoice Terminology**: Confirm whether uncollected transport charges on failed trips should appear on formal customer statements titled "Transport & Inspection Surcharge" or "Callout Service Fee".
+4. **Subscription Grace Period Default**: Confirm whether the default platform-wide Grace Period should be initialized to **7 days** or **14 days** prior to Super Admin customization.
 
 ---
 
-## 9. Complete Summary of Proposed Tables (43 Tables)
+## 9. Complete Summary of Proposed Tables (48 Tables)
 
 | # | Table Name | Domain Module | Primary Function |
 |---|---|---|---|
 | **1** | `business_profile` | 1. Entity & Identity | Company legal metadata, TIN, and initial VAT status: NOT REGISTERED |
-| **2** | `profiles` | 1. Entity & Identity | Staff accounts, roles (`admin`, `manager`, `accountant`, `driver`, `helper`) & avatar photo |
+| **2** | `profiles` | 1. Entity & Identity | Staff accounts, roles (`super_admin`, `admin`, `manager`, `accountant`, `driver`, `helper`) & avatar photo |
 | **3** | `customers` | 2. CRM & Debtors | Household & corporate client directory (TIN, VAT, credit terms) |
 | **4** | `vehicles` | 3. Fleet & Yard Assets | Bowser fleet, tank capacity, hose reach, access lane class |
 | **5** | `disposal_sites` | 3. Fleet & Yard Assets | Wastewater plants (Raddolugama, Ekala, Madampitiya, Udugampola, Ja-Ela) & prepaid credit balance |
@@ -1958,3 +2188,8 @@ In compliance with statutory accounting rules and Inland Revenue audit standards
 | **41** | `broadcast_messages` | 11. Governance & Comm | Admin broadcast announcements, safety directives & high-priority driver alerts |
 | **42** | `message_read_receipts`| 11. Governance & Comm | Driver read receipts and safety acknowledgement tracking |
 | **43** | `audit_logs` | 11. Governance & Comm | Immutable security and financial audit trail |
+| **44** | `tenants` | 12. Multi-Tenant SaaS | Subscribing company organizations, subscription status & grace period tracking |
+| **45** | `subscription_plans` | 12. Multi-Tenant SaaS | Platform subscription tier catalog, vehicle/driver quotas, pricing in LKR |
+| **46** | `subscription_billing_records`| 12. Multi-Tenant SaaS | Platform subscription invoices, payment proof slips & Super Admin verified renewals |
+| **47** | `subscription_lifecycle_logs` | 12. Multi-Tenant SaaS | Immutable audit trail of subscription status changes, alerts & Super Admin actions |
+| **48** | `platform_subscription_configs`| 12. Multi-Tenant SaaS | Super Admin configurable platform policies (grace duration, reminders, data retention) |
