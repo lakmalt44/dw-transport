@@ -372,7 +372,7 @@ erDiagram
 
 ### Module 4: Pricing, Service Zones & Tariffs
 
-#### 2.9 Table: `service_zones`
+#### 2.10 Table: `service_zones`
 - **Purpose**: Geographical operational areas in Sri Lanka governing localized base tariffs.
 
 | Column Name | PostgreSQL Type | Constraints | Default | Description |
@@ -386,7 +386,7 @@ erDiagram
 | `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
 | `updated_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
 
-#### 2.10 Table: `pricing_rules`
+#### 2.11 Table: `pricing_rules`
 - **Purpose**: Configurable tariff engine removing hardcoded prices from the codebase.
 
 | Column Name | PostgreSQL Type | Constraints | Default | Description |
@@ -413,7 +413,7 @@ erDiagram
 
 ### Module 5: Bookings, Jobs & Live Trip Tracking
 
-#### 2.11 Table: `bookings`
+#### 2.12 Table: `bookings`
 - **Purpose**: Inbound customer requests initiated via office phone, Web Admin, or AI Telephone Voice Agent. Supports fractional loads and precision custom litres.
 
 | Column Name | PostgreSQL Type | Constraints | Default | Description |
@@ -446,7 +446,7 @@ erDiagram
 | `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
 | `updated_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
 
-#### 2.12 Table: `jobs`
+#### 2.13 Table: `jobs`
 - **Purpose**: Central operational trip execution entity. Retains job date, vehicle compatibility, driver assignment/acceptance, trip execution, failure tracking, dual price retention, and load measurement overrides.
 
 | Column Name | PostgreSQL Type | Constraints | Default | Description |
@@ -487,7 +487,7 @@ erDiagram
 | `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Record created |
 | `updated_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Record updated |
 
-#### 2.13 Table: `job_stages`
+#### 2.14 Table: `job_stages`
 - **Purpose**: High-resolution GPS and photographic milestone log during trip execution.
 
 | Column Name | PostgreSQL Type | Constraints | Default | Description |
@@ -505,7 +505,7 @@ erDiagram
 
 ### Module 6: Billing, Invoicing & Multi-Job Payment Allocations
 
-#### 2.14 Table: `invoices`
+#### 2.15 Table: `invoices`
 - **Purpose**: Formal billing records in Sri Lankan Rupees (LKR) with tax flexibility, tracking cleared collections, pending uncleared cheques, and outstanding balances. Enforces that VAT is strictly disabled while `business_profile.is_vat_registered = FALSE`.
 
 | Column Name | PostgreSQL Type | Constraints | Default | Description |
@@ -532,7 +532,7 @@ erDiagram
 | `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
 | `updated_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
 
-#### 2.15 Table: `invoice_items`
+#### 2.16 Table: `invoice_items`
 - **Purpose**: Itemized billing breakdown supporting flexible calculations (base suction, extra hose lengths, distance surcharges, municipal dumping gate fee pass-through).
 
 | Column Name | PostgreSQL Type | Constraints | Default | Description |
@@ -546,19 +546,23 @@ erDiagram
 | `total_lkr` | `NUMERIC(12, 2)`| NOT NULL, CHECK (`total_lkr >= 0`) | None | Line total (`quantity * unit_price_lkr`) |
 | `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
 
-#### 2.16 Table: `payments` (Actual Payment Receipts)
-- **Purpose**: Master ledger of physical and electronic monetary receipts (money received from a customer via cash, bank transfer, or cheque).
+#### 2.17 Table: `payments` (Actual Payment Receipts)
+- **Purpose**: Master ledger of physical and electronic monetary receipts (money received from a customer via cash, bank transfer, or cheque). Supports both current job payments and company-specific previous pending cash collections entered blindly by drivers on site.
 
 | Column Name | PostgreSQL Type | Constraints | Default | Description |
 |---|---|---|---|---|
 | `id` | `UUID` | PK | `gen_random_uuid()` | Unique payment receipt ID |
 | `receipt_number` | `VARCHAR(30)` | UNIQUE, NOT NULL | None | Sequence (e.g. `REC-2026-00412`) |
 | `customer_id` | `UUID` | NOT NULL, FK -> `customers(id)` ON DELETE RESTRICT | None | Customer remitting payment |
+| `collection_type` | `VARCHAR(40)` | NOT NULL, CHECK (`collection_type IN ('current_job', 'previous_pending_collection', 'office_direct', 'customer_advance')`) | `'current_job'` | Distinguishes current job cash from previous pending collection |
+| `originating_job_id` | `UUID` | NULL, FK -> `jobs(id)` ON DELETE SET NULL | None | Current operational job during which cash was collected |
+| `vehicle_id` | `UUID` | NULL, FK -> `vehicles(id)` ON DELETE SET NULL | None | Bowser vehicle operated by driver when cash was received |
 | `payment_method` | `VARCHAR(20)` | NOT NULL, CHECK (`payment_method IN ('cash', 'bank_transfer', 'cheque')`) | `'cash'` | Remittance method |
 | `total_amount_lkr` | `NUMERIC(12, 2)`| NOT NULL, CHECK (`total_amount_lkr > 0`) | None | Total gross payment received in LKR |
 | `allocated_amount_lkr`| `NUMERIC(12, 2)`| NOT NULL, CHECK (`allocated_amount_lkr >= 0 AND allocated_amount_lkr <= total_amount_lkr`) | `0.00` | Sum of all active allocations to jobs |
 | `unallocated_amount_lkr`| `NUMERIC(12, 2)`| GENERATED ALWAYS AS (`total_amount_lkr - allocated_amount_lkr`) STORED | NULL | Remaining unapplied customer credit balance |
 | `payment_date` | `DATE` | NOT NULL | `CURRENT_DATE` | Actual date funds or cheque handed over |
+| `collected_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Precise timestamp of collection |
 | `collected_by_id` | `UUID` | NOT NULL, FK -> `profiles(id)` ON DELETE RESTRICT | None | Driver or Manager who accepted payment |
 | `bank_name` | `VARCHAR(100)` | NULL | None | Payer or receiving bank |
 | `transaction_reference`| `VARCHAR(100)` | NULL | None | Bank transfer transaction slip reference code |
@@ -580,8 +584,8 @@ erDiagram
 | `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
 | `updated_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
 
-#### 2.17 Table: `payment_allocations` (Bridge Between Payments & Jobs)
-- **Purpose**: Handles both **Individual Job Payments** (many allocations to one job) and **Multi-Job Bulk Payments** (one payment allocated across several jobs of the same customer).
+#### 2.18 Table: `payment_allocations` (Bridge Between Payments & Jobs)
+- **Purpose**: Handles both **Individual Job Payments** (many allocations to one job) and **Multi-Job Bulk Payments** (one payment allocated across several jobs of the same customer). Enables Admin to allocate previous pending cash collections across past invoices.
 
 | Column Name | PostgreSQL Type | Constraints | Default | Description |
 |---|---|---|---|---|
@@ -1177,6 +1181,53 @@ Driver daily cash management and company payables enforce strict mathematical an
 
 ---
 
+### 3.5 Company-Specific Previous Pending Cash Collection Engine (Driver Blind Intake & Admin Allocation)
+A critical operational capability for DW Transport is enabling drivers to collect cash for previously completed jobs when on site for a current job at a corporate client (e.g. factory, commercial kitchen, hotel), while maintaining absolute financial confidentiality:
+
+1. **Separation of Cash Receipts**:
+   - When a driver completes a current job for Company A, the payment screen offers two distinct, decoupled input sections:
+     - **Field 1 (Current Job Payment)**: Cash received specifically for today's service trip.
+     - **Field 2 (Previous Pending Cash Collection)**: Optional numeric input for additional cash handed over by the customer for previously completed jobs.
+   - The system generates **two distinct, unentangled payment records** in `payments`:
+     - Receipt 1 (`collection_type = 'current_job'`): Automatically linked to today's job and settled against today's invoice via `payment_allocations`.
+     - Receipt 2 (`collection_type = 'previous_pending_collection'`): Stored as an **unallocated cash receipt** (`unallocated_amount_lkr = total_amount_lkr`), awaiting Admin review and manual allocation.
+
+2. **Complete Driver Information Blindness**:
+   - Drivers are **strictly barred** from viewing:
+     - Previous job numbers or service dates.
+     - Past invoice numbers or billed amounts.
+     - Customer outstanding debt balances or credit limits.
+     - Customer payment history or company financial statements.
+   - The driver interface presents only a clean numeric input: `"Previous Pending Cash Received (LKR)"`. The driver merely enters the physical currency amount received from the customer's cashier or accountant.
+
+3. **5-Point Contextual Audit Linking**:
+   Every previous-pending cash collection is immutably linked in `payments` to:
+   - **Customer**: `payments.customer_id` (automatically populated from the current job's `jobs.customer_id`).
+   - **Originating Job**: `payments.originating_job_id` (the current job visit during which cash changed hands).
+   - **Driver**: `payments.collected_by_id` (authenticated driver UUID).
+   - **Vehicle**: `payments.vehicle_id` (bowser assigned to the current job).
+   - **Timestamp**: `payments.collected_at` (precise date and time of physical cash collection).
+
+4. **Cash-in-Hand & Company Cash Collection Accounting**:
+   - Both Receipt 1 and Receipt 2 enter the driver's daily cash handover ledger (`cash_handovers.total_cash_collected_lkr`).
+   - The cash increases driver cash-in-hand and company cash collections **exactly once**.
+   - Admin allocations **never create duplicate payments, duplicate ledger entries, or phantom cash collections**.
+
+5. **Admin Web & Admin Mobile Allocation Engine**:
+   - Unallocated previous-job collections trigger an actionable review badge in Admin Web and Admin Mobile.
+   - **Admin alone** has authority to execute allocations.
+   - Admin opens the customer's aging ledger, selects one or multiple outstanding past invoices, and portion-allocates the payment:
+     - Allocation 1: e.g. LKR 18,000 -> Past Invoice #142 (cleared).
+     - Allocation 2: e.g. LKR 12,000 -> Past Invoice #168 (partially settled).
+   - **Partial allocations are fully supported**: Any unallocated remainder (`unallocated_amount_lkr > 0`) remains clearly displayed as open customer credit until future invoices are selected.
+
+6. **Row-Level Security (RLS) & Server-Side Data Protection**:
+   - `invoices`: Driver `SELECT` policy permits viewing only invoices where `job_id IN (SELECT id FROM jobs WHERE driver_id = auth.uid())`. Past company invoices are completely invisible to the driver.
+   - `payments`: Driver `SELECT` policy permits viewing only receipts where `collected_by_id = auth.uid()`. Company-wide payments and other drivers' receipts are completely invisible.
+   - `payment_allocations`: Drivers have `NO ACCESS` (`SELECT`, `INSERT`, `UPDATE` denied). Only `admin` and `manager` roles can allocate funds.
+
+---
+
 ## 4. Waste Movement Ledger & Stock Tank Integrity Engine
 
 ### 4.1 Strict Separation: Physical Waste Volume vs. Business Revenue
@@ -1467,7 +1518,7 @@ The schema natively generates three suites of executive reports:
 | `invoices` | ALL | SELECT all | ALL | SELECT assigned | No access |
 | `invoice_items` | ALL | SELECT all | ALL | SELECT assigned | No access |
 | `payments` | ALL | SELECT all | ALL & VERIFY | INSERT cash on assigned job | No access |
-| `payment_allocations`| ALL | SELECT all | ALL | SELECT assigned | No access |
+| `payment_allocations`| ALL | SELECT all | ALL | SELECT own job only; INSERT/UPDATE No access | No access |
 | `cash_handovers`| ALL | SELECT all | ALL & VERIFY | SELECT & INSERT own | No access |
 | `fuel_logs` | ALL | SELECT all | ALL & VERIFY | SELECT & INSERT own | No access |
 | `expense_categories` | ALL | ALL | SELECT active | No access | No access |
@@ -1515,6 +1566,7 @@ The schema natively generates three suites of executive reports:
 8. **HR & Communications**: Integrated driver leave requests (`staff_leave_requests`) and high-priority admin broadcast messages with read receipts (`broadcast_messages`, `message_read_receipts`).
 9. **VAT Registration Status**: Formally confirmed as **NOT REGISTERED**. All VAT invoicing remains disabled by default.
 10. **Expense Document Policy**: Multi-document support with explicit logging of missing documents (zero fabrication).
+11. **Company-Specific Previous Pending Cash Collection**: Confirmed blind driver intake on the current job screen without revealing past debts, linked to customer, current job, vehicle, driver, and timestamp. Stored as an unallocated cash receipt (`payments.collection_type = 'previous_pending_collection'`). Admin alone allocates across past invoices via Admin Web/Mobile. Increases driver cash-in-hand and company cash collection exactly once with zero duplicate payments.
 
 ### 8.2 Questions for Business Owner & Qualified Accountant Confirmation
 1. **WHT / AIT Certificates**: Confirm whether DW Transport receives withholding tax certificates from commercial bank fixed deposits to credit against quarterly self-assessment installments.
@@ -1542,7 +1594,7 @@ The schema natively generates three suites of executive reports:
 | **14** | `job_stages` | 5. Bookings & Field Ops | Timestamped GPS milestones and photographic suction/dump logs |
 | **15** | `invoices` | 6. Billing & Allocations | Formal invoices (VAT disabled while unregistered, tracking balances) |
 | **16** | `invoice_items` | 6. Billing & Allocations | Itemized charges: base suction, distance, extra hose, dump fee |
-| **17** | `payments` | 6. Billing & Allocations | Master payment receipts: cash, bank transfer, cheque clearing lifecycle |
+| **17** | `payments` | 6. Billing & Allocations | Master payment receipts: current job cash & blind previous pending collections, cheque lifecycle |
 | **18** | `payment_allocations`| 6. Billing & Allocations | Portioned allocations linking payments to jobs/invoices (multi-job & partial) |
 | **19** | `cash_handovers` | 6. Billing & Allocations | Driver daily cash reconciliation, approved expense deduction, cumulative payable & shortage audit |
 | **20** | `fuel_logs` | 7. Fleet Expenses | Diesel consumption with multi-angle photographic evidence |
