@@ -1,0 +1,14 @@
+{
+  "name": "@dw/database",
+  "version": "0.1.0",
+  "private": true,
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "echo 'Building @dw/database...'",
+    "lint": "echo 'Linting @dw/database...'"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.39.0"
+  }
+}
