@@ -2,7 +2,7 @@
 
 ## 1. Architecture Overview
 
-The **DW Transport Management System** is built on a commercial, cloud-native, multi-tenant Software-as-a-Service (SaaS) architecture utilizing an **npm workspaces monorepo**. It powers four specialized client applications backed by a single, unified **Supabase PostgreSQL 15+** cloud database engine with strict logical data isolation enforced via **PostgreSQL Row-Level Security (RLS)** across **94 relational database tables organized into 19 modules**.
+The **DW Transport Management System** is built on a commercial, cloud-native, multi-tenant Software-as-a-Service (SaaS) architecture utilizing an **npm workspaces monorepo**. It powers four specialized client applications backed by a single, unified **Supabase PostgreSQL 15+** cloud database engine with strict logical data isolation enforced via **PostgreSQL Row-Level Security (RLS)** across **97 relational database tables organized into 20 modules**.
 
 ```mermaid
 flowchart TB
@@ -14,14 +14,14 @@ flowchart TB
     end
 
     subgraph MonorepoPackages["Shared Workspace Packages"]
-        ST["@dw/shared-types\n(94 Table DTOs, Enums, Zod Schemas)"]
-        BL["@dw/business-logic\n(Pricing, IRA No. 24 Tax, EPF/ETF, VAT, Document Engine, 12 Rules)"]
+        ST["@dw/shared-types\n(97 Table DTOs, Enums, Zod Schemas)"]
+        BL["@dw/business-logic\n(Pricing, IRA No. 24 Tax, EPF/ETF, VAT, Document Engine, Lifecycle & Security, 12 Rules)"]
         DB["@dw/database\n(Supabase Client, Repositories, RLS Helpers)"]
     end
 
     subgraph Backend["Cloud Backend & Infrastructure (Supabase)"]
-        Auth["Supabase Auth\n(JWT Tenant Claims, Granular RBAC, Phone/Email)"]
-        Postgres[("Supabase PostgreSQL 15+\nShared Central Multi-Tenant Database\n(94 Relational Tables & RLS)")]
+        Auth["Supabase Auth\n(JWT Tenant Claims, Granular RBAC, Global Sign-Out)"]
+        Postgres[("Supabase PostgreSQL 15+\nShared Central Multi-Tenant Database\n(97 Relational Tables & RLS)")]
         Storage["Supabase Storage\n(Job Photos, Fuel 4-Angle Proofs, Invoices, Payslips, Documents)\nIsolated Buckets per Tenant"]
         Realtime["Supabase Realtime\n(Live Fleet Dispatch & Telemetry)"]
     end
@@ -69,10 +69,11 @@ dw-transport-saas/
 │   ├── admin-mobile/      # Tenant Admin Mobile App (React Native with Expo)
 │   └── driver-mobile/     # Driver & Helper Mobile App (React Native with Expo, Android-first)
 ├── packages/
-│   ├── shared-types/      # TypeScript interfaces, enums, DTOs for all 94 database tables
+│   ├── shared-types/      # TypeScript interfaces, enums, DTOs for all 97 database tables
 │   ├── business-logic/    # Pure math calculation engines:
 │   │                      # - Dual residential/commercial pricing & failed callout fees
 │   │                      # - Word-like dynamic table engine, quotation math, letterhead geometry, and Unicode (Sinhala)
+│   │                      # - Employee lifecycle state machine, offboarding engine, and account security manager
 │   │                      # - Enterprise multi-frequency payroll (Daily, Weekly, Monthly, Turns)
 │   │                      # - Statutory EPF (8%/12%) and ETF (3% employer-only) calculation rules
 │   │                      # - VAT calculation (18% inclusive/exclusive) and threshold monitoring
@@ -107,6 +108,7 @@ dw-transport-saas/
   - Live dispatch board with GPS vehicle tracking and job stage telemetry.
   - Stock tank volume controls with non-hardcoded editable capacities.
   - Granular RBAC and user permission management across 35 business modules.
+  - **Employee Lifecycle, Offboarding & Security Studio**: Manage recruitment, resignation, AWOL, termination, suspension, and multi-period re-employment; run dedicated offboarding checklist with strict three-account balance verification and asset return; execute immediate account blocking and global session revocation.
   - Enterprise multi-frequency payroll runs, employee loans, and salary advance recoveries.
   - Statutory EPF (8%/12%) and ETF (3%) contribution registers and bank remittance logging.
   - VAT management: Tax invoice creation (exclusive/inclusive), input VAT classification, and threshold tracking (15M/60M).
@@ -122,6 +124,7 @@ dw-transport-saas/
   - Real-time stock tank capacity adjustments and volume monitoring.
   - Review and allocate blind previous pending cash collections logged by drivers.
   - Review and approve employee loans, salary advances, and batch payroll runs.
+  - **Emergency Account Security Actions**: One-tap "Block Account Now" with instant Supabase Auth global sign-out, session revocation, and mobile offboarding sign-off.
   - Document & Quotation review, formal approvals, client dispatch, and invoice conversion.
   - Saved custom financial report preview and native WhatsApp PDF sharing.
 
@@ -131,6 +134,7 @@ dw-transport-saas/
 - **Core Responsibilities**:
   - Assigned job schedule with Google Maps turn-by-turn navigation.
   - Milestone logger (`Dispatched` -> `Arrived` -> `Suction Completed` -> `Disposed at Plant`).
+  - **Server-Enforced Account Status Check & Offline Queue Replay Protection**: Automatic authentication and employment validity checks on launch and reconnect; rejected sync payloads on blocked/suspended status with remote client cache wipe directive.
   - **Blind Previous Pending Cash Collection Intake**: Driver logs amount received today without seeing customer debt or history.
   - **Fuel Tracking**: Diesel log capture with odometer and 4 pump verification photos.
   - **Waste Movement Logging**: Bowser-to-site, bowser-to-yard tank, and yard tank-to-garden sludge flows.
@@ -141,7 +145,7 @@ dw-transport-saas/
 
 ## 4. Multi-Tenant Database Architecture & Row-Level Security
 
-All client applications connect to a single **Supabase PostgreSQL 15+** database hosting **94 relational tables across 19 cohesive modules**.
+All client applications connect to a single **Supabase PostgreSQL 15+** database hosting **97 relational tables across 20 cohesive modules**.
 
 ```mermaid
 flowchart TD
@@ -186,6 +190,15 @@ When a company's subscription payment is overdue:
 2. If the grace period expires without verified payment, the database activates **`READ_ONLY` mode**.
 3. All `INSERT`, `UPDATE`, and `DELETE` queries on tenant tables are rejected by RLS, while `SELECT` queries remain active so the company can review, search, and export historical records.
 4. Tenant records are **never deleted upon expiry** and are preserved for at least **365 days**.
+
+### 4.5 Account Security & Multi-Device Session Revocation Architecture
+When an employee resigns, goes AWOL, is suspended, or terminated:
+1. **Decoupled Identity Invariant**: An employee master record (`employees`) is strictly separated from login credentials (`profiles` / `auth.users`). Blocking, suspending, or deleting a login account **never cascades or deletes historical operational or financial records** (`jobs`, `fuel_logs`, `cash_handovers`, `payroll_items`). The foreign key `employees.user_id` is nulled (`ON DELETE SET NULL`), preserving all business data.
+2. **Immediate Global Sign-Out**: When Admin triggers "Block Account Now", the server invokes Supabase Auth Admin `admin.auth.admin.signOut(userId, 'global')`. This immediately revokes all active refresh tokens across all physical phones, tablets, and desktop browsers without requiring physical access to the device.
+3. **Session Invalidation Check**: Access tokens (JWTs) have a short TTL (15-60 min). On every client app launch, network reconnect, and sensitive API request, the client revalidates account status (`account_status = 'active'` and `employment_status = 'active'`). If suspended or blocked, the server immediately returns HTTP 403 Forbidden with `{ error: 'ACCOUNT_DEACTIVATED', purge_cache: true }`.
+4. **Offline Sync Queue Replay Protection**: If a deactivated employee attempts to replay locally queued offline sync events (e.g. offline job updates, fuel receipts) after reconnecting, the backend gateway validates the user's active status *before* inserting or processing any queue records. The entire batch is rejected with an immutable security audit entry in `employee_account_security_events`.
+5. **Client Local Storage Purge Directive**: When the client app receives an `ACCOUNT_DEACTIVATED` response, it automatically purges all locally cached tenant data in SQLite and removes all stored auth tokens and biometric credentials from device secure storage (Expo SecureStore / React Native EncryptedStorage). The app displays a clear non-dismissible lockout modal: *"Your company account has been deactivated. Please contact your administrator."*
+6. **Honest Personal Device Security Caveat**: Remote session revocation guarantees immediate termination of cloud sync, API access, and automatic wiping of the app's local SQLite database upon reconnection. However, standard mobile operating system sandboxing (iOS/Android) means remote commands cannot access or erase pre-existing personal photo galleries (e.g. screenshots of customer phone numbers or fuel meter photos taken with the native camera app outside the app sandbox).
 
 ---
 

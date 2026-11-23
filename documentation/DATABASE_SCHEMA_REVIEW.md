@@ -1,5 +1,5 @@
 # DW Transport Management System — Commercial Multi-Tenant SaaS Platform Master Database Design Review (Phase 2)
-## Enterprise Multi-Company Architecture, Tenant Isolation, Subscription Plans, Granular RBAC, Comprehensive Payroll, Employee Loans & Advances, Statutory EPF/ETF Compliance, VAT Accounting, Business Document & Letter Management & 94-Table Relational Schema
+## Enterprise Multi-Company Architecture, Tenant Isolation, Subscription Plans, Granular RBAC, Comprehensive Payroll, Employee Loans & Advances, Statutory EPF/ETF Compliance, VAT Accounting, Business Document Engine, Employee Lifecycle & Account Security & 97-Table Relational Schema
 
 ---
 
@@ -49,9 +49,9 @@ flowchart TD
 
 ---
 
-### 1.3 Architectural Classification of the 94 Database Tables
+### 1.3 Architectural Classification of the 97 Database Tables
 
-The master schema comprises **94 tables** categorized into 7 architectural tiers:
+The master schema comprises **97 tables** categorized into 8 architectural tiers:
 
 ```mermaid
 graph TD
@@ -83,12 +83,17 @@ graph TD
         D1["tenant_letterheads\ndocument_templates\ndocuments\ndocument_versions\ndocument_sections\ndocument_tables\ndocument_attachments\ndocument_approval_history"]
     end
 
+    subgraph T8["Tier 8: Employee Lifecycle, Offboarding & Account Security (3 Tables)"]
+        O1["employee_employment_periods\nemployee_offboarding_checklists\nemployee_account_security_events"]
+    end
+
     T1 --> T2
     T2 --> T3
     T3 --> T4
     T3 --> T5
     T5 --> T6
     T3 --> T7
+    T5 --> T8
 ```
 
 1. **Global Platform & SaaS Governance (12 Tables)**: Managed exclusively by the Super Admin platform operator. Governs company registrations, subscription tiers, platform invoices, lifecycle transitions, announcements, support grants, and the global catalog of permission definitions.
@@ -98,6 +103,7 @@ graph TD
 5. **Enterprise Employee Registry, Payroll & Employee Finance (11 Tables)**: Manages all employee types (drivers, helpers, office staff, supervisors, accountants, branch managers), multi-frequency payroll (daily, weekly, monthly, per-turn, commission), employee loans, and salary advances.
 6. **Statutory EPF, ETF & VAT Tax Compliance (13 Tables)**: Manages effective-dated statutory rules for EPF (8%/12%), ETF (3% employer-only), monthly statutory registers, and comprehensive VAT accounting (18% standard, exclusive/inclusive, input tax recovery, and 15M/60M threshold monitoring).
 7. **Business Document, Letter & Quotation Management (8 Tables)**: Word-like document editor, tenant company letterheads, 8 built-in document types, multi-page A4 layout with Sinhala/English Unicode support, dynamic embedded tables, formal approval workflow, immutable PDF snapshots, quotation pricing math, and 1-click duplicate-safe conversion to invoice.
+8. **Employee Lifecycle, Offboarding & Account Security (3 Tables)**: Multi-period employment histories for re-employment, formal offboarding confirmation with strict Three-Account balance separation, asset return tracking, immediate account blocking, and session revocation audit logging.
 
 ---
 
@@ -310,9 +316,9 @@ A summary-only report is strictly rejected. The final export itemizes every sing
 
 ---
 
-## 7. Complete 94-Table Relational Database Schema Specification
+## 7. Complete 97-Table Relational Database Schema Specification
 
-The master database schema is organized into 19 cohesive operational, logistics, financial, payroll, compliance, and document management modules:
+The master database schema is organized into 20 cohesive operational, logistics, financial, payroll, compliance, document management, and employee lifecycle modules:
 
 ```mermaid
 erDiagram
@@ -1883,7 +1889,7 @@ erDiagram
 ### Module 14: Employee Registry & Employment Profiles
 
 #### 2.63 Table: `employees` (Master Employee Record)
-- **Purpose**: Decoupled HR employment entity supporting every employee type (drivers, helpers, office staff, supervisors, accountants). Employees can exist without mobile login credentials.
+- **Purpose**: Decoupled HR employment entity supporting every employee type (drivers, helpers, office staff, supervisors, accountants). Employees exist as permanent human beings in the business ledger independently of mobile/web login credentials (`user_id`). Disabling, blocking, or deleting an authentication user account NEVER deletes or invalidates this master record or historical financial transactions.
 - **Ownership Scope**: **Tenant-Owned**.
 
 | Column Name | PostgreSQL Type | Constraints | Default | Description |
@@ -1891,7 +1897,7 @@ erDiagram
 | `id` | `UUID` | PK | `gen_random_uuid()` | Employee record UUID |
 | `tenant_id` | `UUID` | NOT NULL, FK -> `tenants(id)` ON DELETE RESTRICT | None | Owning tenant organization |
 | `employee_number` | `VARCHAR(50)` | NOT NULL | None | Unique employee identifier (`EMP-001`) |
-| `user_id` | `UUID` | NULL, FK -> `profiles(id)` ON DELETE SET NULL | None | Optional linked login account |
+| `user_id` | `UUID` | NULL, FK -> `profiles(id)` ON DELETE SET NULL | None | Optional linked login account (decoupled) |
 | `full_name` | `VARCHAR(150)` | NOT NULL | None | Full legal employee name |
 | `calling_name` | `VARCHAR(100)` | NOT NULL | None | Common workplace name |
 | `employee_type` | `VARCHAR(30)` | NOT NULL, CHECK (`employee_type IN ('driver', 'helper', 'office_assistant', 'office_staff', 'supervisor', 'accountant', 'branch_manager', 'other')`) | `'driver'` | Employment classification |
@@ -1901,10 +1907,22 @@ erDiagram
 | `residential_address`| `TEXT` | NULL | None | Physical home address |
 | `branch_id` | `UUID` | NULL | None | Assigned company branch depot |
 | `assigned_vehicle_id`| `UUID` | NULL, FK -> `vehicles(id)` ON DELETE SET NULL | None | Default bowser vehicle (if driver) |
-| `employment_start_date`| `DATE` | NOT NULL | `CURRENT_DATE` | Date joined company |
-| `employment_end_date`| `DATE` | NULL | None | Date departed (if resigned/terminated) |
-| `employment_status` | `VARCHAR(20)` | NOT NULL, CHECK (`employment_status IN ('active', 'probation', 'suspended', 'terminated', 'resigned')`) | `'active'` | Employment state |
-| `notes` | `TEXT` | NULL | None | General employment remarks |
+| `employment_status` | `VARCHAR(30)` | NOT NULL, CHECK (`employment_status IN ('active', 'resigned', 'absent_without_notice', 'terminated', 'suspended', 'on_leave', 'inactive')`) | `'active'` | Employment lifecycle status |
+| `account_status` | `VARCHAR(20)` | NOT NULL, CHECK (`account_status IN ('no_account', 'active', 'suspended', 'blocked', 'deleted')`) | `'no_account'` | Current login authentication state |
+| `employment_start_date`| `DATE` | NOT NULL | `CURRENT_DATE` | Date joined company (current tenure) |
+| `last_working_date` | `DATE` | NULL | None | Final physical working date |
+| `employment_end_date` | `DATE` | NULL | None | Official contract termination date |
+| `reason_for_leaving`| `TEXT` | NULL | None | Documented reason for departure / termination |
+| `notice_received` | `BOOLEAN` | NOT NULL | `FALSE` | Indicates whether formal notice was submitted |
+| `notice_date` | `DATE` | NULL | None | Date resignation notice was tendered |
+| `effective_termination_date`| `DATE`| NULL | None | Legal date of termination / resignation |
+| `admin_notes` | `TEXT` | NULL | None | Confidential HR and administrative remarks |
+| `supporting_document_url`| `TEXT`| NULL | None | Storage bucket link to resignation letter or inquiry |
+| `blocked_at` | `TIMESTAMPTZ` | NULL | None | Timestamp of login account block |
+| `blocked_by` | `UUID` | NULL, FK -> `profiles(id)` ON DELETE SET NULL | None | Admin user executing emergency account block |
+| `block_reason` | `TEXT` | NULL | None | Mandatory audit rationale for blocking access |
+| `created_by` | `UUID` | NOT NULL, FK -> `profiles(id)` ON DELETE RESTRICT | None | Creator user ID |
+| `updated_by` | `UUID` | NOT NULL, FK -> `profiles(id)` ON DELETE RESTRICT | None | Last editing user ID |
 | `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
 | `updated_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Update timestamp |
 
@@ -2725,6 +2743,101 @@ erDiagram
 | `ip_address` | `INET` | NULL | None | Client IP address for security audit |
 | `user_agent` | `TEXT` | NULL | None | Browser / mobile user agent string |
 | `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Audit event timestamp |
+
+---
+
+### Module 20: Employee Lifecycle, Offboarding & Account Security Engine
+
+#### 2.95 Table: `employee_employment_periods` (Multi-Period Career & Re-Employment History)
+- **Purpose**: Stores chronological career tenures for every employee. Enables staff who resign, take extended absence, or are terminated to be cleanly re-employed under fresh contracts, preserving distinct start dates, end dates, last working dates, leaving reasons, notice compliance, and past job titles without overwriting historical records.
+- **Ownership Scope**: **Tenant-Owned**.
+
+| Column Name | PostgreSQL Type | Constraints | Default | Description |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | `gen_random_uuid()` | Employment period UUID |
+| `tenant_id` | `UUID` | NOT NULL, FK -> `tenants(id)` ON DELETE RESTRICT | None | Owning tenant organization |
+| `employee_id` | `UUID` | NOT NULL, FK -> `employees(id)` ON DELETE RESTRICT | None | Master employee record |
+| `period_number` | `INTEGER` | NOT NULL | `1` | Sequential period index (1, 2, 3...) |
+| `start_date` | `DATE` | NOT NULL | None | Official start date of this contract period |
+| `end_date` | `DATE` | NULL | None | Formal contract conclusion date |
+| `last_working_date` | `DATE` | NULL | None | Final physical working date of this period |
+| `status` | `VARCHAR(30)` | NOT NULL, CHECK (`status IN ('active', 'resigned', 'absent_without_notice', 'terminated', 'suspended', 'on_leave', 'inactive')`) | `'active'` | Period employment status |
+| `reason_for_leaving`| `TEXT` | NULL | None | Documented rationale for departure |
+| `notice_received` | `BOOLEAN` | NOT NULL | `FALSE` | Indicates whether formal notice was tendered |
+| `notice_date` | `DATE` | NULL | None | Date notice was tendered |
+| `effective_termination_date`| `DATE`| NULL | None | Formal date of exit |
+| `assigned_role` | `VARCHAR(50)` | NULL | None | Job designation during this period |
+| `assigned_branch_id`| `UUID` | NULL | None | Assigned depot / operating branch |
+| `assigned_vehicle_id`| `UUID` | NULL, FK -> `vehicles(id)` ON DELETE SET NULL | None | Assigned vehicle during this period |
+| `admin_notes` | `TEXT` | NULL | None | Confidential administrative remarks |
+| `supporting_document_url`| `TEXT`| NULL | None | Attached resignation letter or inquiry document |
+| `created_by` | `UUID` | NOT NULL, FK -> `profiles(id)` ON DELETE RESTRICT | None | Admin user recording this period |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Creation timestamp |
+| `updated_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Modification timestamp |
+
+- **Integrity Constraint**: `UNIQUE (employee_id, period_number)`
+
+---
+
+#### 2.96 Table: `employee_offboarding_checklists` (Formal Offboarding Verification & Asset Reconciliation)
+- **Purpose**: Formal audit record generated when an employee is offboarded. Consolidates final salary calculation with an independent review of the three separated financial accounts (Account A: Company Payable / Handover, Account B: Employee Loans, Account C: Salary Advances), asset returns, operational tasks, and manager sign-off.
+- **Ownership Scope**: **Tenant-Owned**.
+
+| Column Name | PostgreSQL Type | Constraints | Default | Description |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | `gen_random_uuid()` | Offboarding record UUID |
+| `tenant_id` | `UUID` | NOT NULL, FK -> `tenants(id)` ON DELETE RESTRICT | None | Owning tenant organization |
+| `employee_id` | `UUID` | NOT NULL, FK -> `employees(id)` ON DELETE RESTRICT | None | Subject employee master record |
+| `employment_period_id`| `UUID` | NOT NULL, FK -> `employee_employment_periods(id)` ON DELETE RESTRICT | None | Linked employment period |
+| `initiated_by` | `UUID` | NOT NULL, FK -> `profiles(id)` ON DELETE RESTRICT | None | Admin initiating offboarding |
+| `offboarding_date` | `DATE` | NOT NULL | `CURRENT_DATE` | Date offboarding was initiated |
+| `last_working_date` | `DATE` | NOT NULL | None | Final confirmed working date |
+| `departure_reason` | `VARCHAR(50)` | NOT NULL, CHECK (`departure_reason IN ('resigned', 'absent_without_notice', 'terminated', 'end_of_contract', 'retirement', 'other')`) | None | Official exit categorization |
+| `departure_notes` | `TEXT` | NULL | None | Narrative explanation of circumstances |
+| `notice_given` | `BOOLEAN` | NOT NULL | `FALSE` | Notice compliance flag |
+| `notice_date` | `DATE` | NULL | None | Date notice was provided |
+| `company_payable_balance_lkr`| `NUMERIC(14, 2)`| NOT NULL | `0.00` | Account A: Driver cash collections pending handover |
+| `employee_loan_balance_lkr` | `NUMERIC(14, 2)`| NOT NULL | `0.00` | Account B: Outstanding commercial loan debt |
+| `salary_advance_balance_lkr`| `NUMERIC(14, 2)`| NOT NULL | `0.00` | Account C: Outstanding salary wage advance |
+| `final_salary_settlement_lkr`| `NUMERIC(14, 2)`| NOT NULL | `0.00` | Prorated net salary earned in final period |
+| `financial_settlement_status`| `VARCHAR(30)` | NOT NULL, CHECK (`financial_settlement_status IN ('pending', 'settled', 'disputed', 'waived')`) | `'pending'` | Settlement status |
+| `financial_settlement_notes`| `TEXT` | NULL | None | Remarks regarding repayment or recovery plans |
+| `vehicle_return_status` | `VARCHAR(30)` | NOT NULL, CHECK (`vehicle_return_status IN ('pending', 'returned_complete', 'returned_damaged', 'lost_deducted', 'not_applicable')`) | `'not_applicable'` | Bowser vehicle return verification |
+| `keys_return_status` | `VARCHAR(30)` | NOT NULL, CHECK (`keys_return_status IN ('pending', 'returned_complete', 'lost_deducted', 'not_applicable')`) | `'not_applicable'` | Vehicle / depot keys handover |
+| `fuel_card_return_status` | `VARCHAR(30)` | NOT NULL, CHECK (`fuel_card_return_status IN ('pending', 'returned_complete', 'lost_deducted', 'not_applicable')`) | `'not_applicable'` | Commercial diesel fuel card return |
+| `uniform_gear_return_status`| `VARCHAR(30)` | NOT NULL, CHECK (`uniform_gear_return_status IN ('pending', 'returned_complete', 'lost_deducted', 'not_applicable')`) | `'not_applicable'` | Boots, overalls, safety gear |
+| `company_device_return_status`| `VARCHAR(30)`| NOT NULL, CHECK (`company_device_return_status IN ('pending', 'returned_complete', 'lost_deducted', 'not_applicable')`) | `'not_applicable'` | Company mobile handset return |
+| `pending_jobs_count` | `INTEGER` | NOT NULL | `0` | Count of assigned uncompleted trips |
+| `unapproved_expenses_count` | `INTEGER` | NOT NULL | `0` | Count of unreviewed on-road expense slips |
+| `all_operational_tasks_cleared`| `BOOLEAN`| NOT NULL | `FALSE` | Operational task sign-off |
+| `is_completed` | `BOOLEAN` | NOT NULL | `FALSE` | Overall offboarding completion flag |
+| `completed_by` | `UUID` | NULL, FK -> `profiles(id)` ON DELETE SET NULL | None | Final authorizing manager / admin |
+| `completed_at` | `TIMESTAMPTZ` | NULL | None | Completion timestamp |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
+| `updated_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Update timestamp |
+
+---
+
+#### 2.97 Table: `employee_account_security_events` (Account Blocking, Session Revocation & Security Audit Ledger)
+- **Purpose**: Immutable security audit ledger capturing every administrative account block, suspension, reactivation, session revocation, token invalidation, and post-blocking unauthorized API/login attempt across Admin Web, Admin Mobile, and Driver Mobile.
+- **Ownership Scope**: **Tenant-Owned**.
+
+| Column Name | PostgreSQL Type | Constraints | Default | Description |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | `gen_random_uuid()` | Security event UUID |
+| `tenant_id` | `UUID` | NOT NULL, FK -> `tenants(id)` ON DELETE RESTRICT | None | Owning tenant organization |
+| `employee_id` | `UUID` | NOT NULL, FK -> `employees(id)` ON DELETE RESTRICT | None | Subject employee master record |
+| `auth_user_id` | `UUID` | NULL, FK -> `profiles(id)` ON DELETE SET NULL | None | Associated login profile ID (if existed) |
+| `event_type` | `VARCHAR(50)` | NOT NULL, CHECK (`event_type IN ('account_suspended', 'account_blocked', 'account_reactivated', 'session_revoked', 'tokens_invalidated', 'post_block_login_rejected', 'post_block_api_rejected', 'offline_sync_rejected', 'account_deleted')`) | None | Security event classification |
+| `performed_by` | `UUID` | NULL, FK -> `profiles(id)` ON DELETE SET NULL | None | Admin user or system actor |
+| `reason` | `TEXT` | NOT NULL | None | Documented rationale for action |
+| `session_revoked_count`| `INTEGER` | NOT NULL | `0` | Number of active JWT/refresh tokens revoked |
+| `ip_address` | `INET` | NULL | None | Request IP address |
+| `user_agent` | `TEXT` | NULL | None | Browser / mobile user agent |
+| `metadata` | `JSONB` | NULL | None | Security telemetry payload |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Timestamp |
+
+- **Security Constraint**: **Append-Only**. `UPDATE` and `DELETE` statements are permanently rejected by database triggers.
 
 ---
 
@@ -3716,7 +3829,194 @@ Document and letter operations are governed by 11 granular permissions in Table 
 
 ---
 
-## 18. Approved SAFE DELETE Policy & Operational Lifecycle Rules
+## 18. Employee Lifecycle, Offboarding & Account Security Engine Architecture
+
+### 18.1 Executive Architectural Overview: Decoupled Human Master vs. Authentication Identity
+A fundamental design flaw in traditional business software is equating an employee with a user login account. In the gully bowser and waste logistics industry in Sri Lanka:
+1. **Diverse Workforce Capabilities**: Many field crew members (e.g. casual yard helpers or junior bowser assistants) do not carry company-managed smart devices and therefore do not possess mobile login credentials. However, they must be registered in the system to receive trip turn allowances, draw salary advances, repay loans, and participate in statutory EPF (8%/12%) and ETF (3%) contributions.
+2. **Permanent Decoupling of Identity**: The platform strictly decouples the **Master Employee Entity** (Table 2.63 `employees`) from the **Authentication User Identity** (Table 2.2 `profiles` / Supabase `auth.users`):
+   - All operational transactions (`jobs.driver_id`, `fuel_logs.driver_id`, `cash_handovers.driver_id`, `waste_movements.driver_id`) reference `employees.id`.
+   - All financial and payroll records (`payroll_items.employee_id`, `employee_loans.employee_id`, `salary_advances.employee_id`, `epf_contribution_records.employee_id`) reference `employees.id`.
+   - The login identity (`employees.user_id`) is merely an optional foreign key reference to `profiles(id)` configured `ON DELETE SET NULL`.
+3. **Audit Preservation Invariant**: When an employee leaves, resigns, or is terminated, **their historical operational and financial ledger records are NEVER deleted or orphaned**, even if an administrator permanently disables, blocks, or deletes their authentication login account.
+
+```mermaid
+flowchart TD
+    subgraph PermanentBusinessEntity["1. Permanent Business Entity (Never Deleted)"]
+        EMP["employees (Table 2.63)\n(ID, Full Name, NIC, License, Status, Balances)"]
+        PER["employee_employment_periods (Table 2.95)\n(Period 1, Period 2 Re-hire Tenures)"]
+        OFF["employee_offboarding_checklists (Table 2.96)\n(Final Dues, 3-Account Balances, Asset Handover)"]
+    end
+
+    subgraph AuthenticationAccount["2. Ephemeral Authentication Identity (Managed/Revocable)"]
+        AUTH["Supabase auth.users & profiles (Table 2.2)\n(JWT Claims, Password, Phone, Refresh Tokens)"]
+        SEC["employee_account_security_events (Table 2.97)\n(Block / Suspend / Session Revocation Logs)"]
+    end
+
+    subgraph PermanentHistoricalRecords["3. Permanent Historical Records (Foreign Key -> employees.id)"]
+        PAY["payroll_items (Payslips)"]
+        LOAN["employee_loans & repayments"]
+        ADV["salary_advances & repayments"]
+        EPF["epf_contribution_records (8%/12%)"]
+        ETF["etf_contribution_records (3%)"]
+        JOB["jobs (Suction Trips Completed)"]
+        CASH["cash_handovers (Handover Slips)"]
+        FUEL["fuel_logs (Diesel Verifications)"]
+    end
+
+    EMP ---|"Optional FK: ON DELETE SET NULL"| AUTH
+    EMP --> PER
+    EMP --> OFF
+    AUTH --> SEC
+    EMP --> PermanentHistoricalRecords
+```
+
+---
+
+### 18.2 Complete Employment Status Lifecycle
+The system enforces a formal state machine governing 7 discrete employment statuses:
+
+```mermaid
+stateDiagram-v2
+    [*] --> Active: Recruitment / Onboarding
+    Active --> OnLeave: Approved Staff Leave
+    OnLeave --> Active: Return to Duty
+    Active --> Suspended: Administrative Disciplinary Inquiry
+    Suspended --> Active: Inquiry Reinstatement
+    Active --> Resigned: Voluntary Resignation (with/without notice)
+    Active --> AbsentWithoutNotice: AWOL (Unreachable / Abandoned Job)
+    Active --> Terminated: Formal Discharge / Redundancy
+    Active --> Inactive: Archival / Extended Departure
+    Suspended --> Terminated: Discharge after Inquiry
+    AbsentWithoutNotice --> Terminated: Formal Dismissal
+    Resigned --> Inactive: Archived
+    Terminated --> Inactive: Archived
+    Inactive --> Active: Formal Re-Employment (New Period)
+```
+
+1. **Active**: Standard operating state. Employee can be dispatched, assigned vehicles, log operational stages, and receive scheduled salary.
+2. **On Leave**: Temporarily exempt from fleet dispatch rosters; maintains active employment and payroll accrual.
+3. **Suspended**: Temporarily blocked from dispatch and operations pending formal administrative or legal inquiry. Login account is automatically suspended.
+4. **Resigned**: Voluntary departure tendered by the employee (recording notice date, last working date, and reason for leaving).
+5. **Absent Without Notice (AWOL)**: Field worker stops attending shifts and is unreachable.
+   > [!IMPORTANT]
+   > **System Invariant**: An automated system script can **NEVER** automatically mark an employee as resigned simply because they missed logins or shifts. An authorized Admin must investigate, determine, and explicitly record the status.
+6. **Terminated**: Involuntary exit enacted by company management (for cause, disciplinary breach, or operational redundancy).
+7. **Inactive / Archived**: Former employee whose offboarding is complete and whose profile is moved to historical archives. Accessible through historical reports and eligible for future re-employment.
+
+---
+
+### 18.3 Dedicated Employee Offboarding Confirmation Workflow
+When an authorized Administrator initiates offboarding (`Terminate / Offboard Employee`), the platform presents a unified audit screen consolidating all operational, financial, and hardware dependencies:
+
+```mermaid
+flowchart LR
+    subgraph Step1["Step 1: Identity & Circumstances"]
+        I1["Employee Number & Calling Name"]
+        I2["Departure Reason & Notice Verification"]
+        I3["Confirmed Last Working Date"]
+    end
+
+    subgraph Step2["Step 2: Strict Three-Account Audit"]
+        A1["Account A: Company Payable (Handover Cash)"]
+        A2["Account B: Employee Loan Balance"]
+        A3["Account C: Salary Advance Balance"]
+        A4["Final Prorated Salary Settlement"]
+    end
+
+    subgraph Step3["Step 3: Asset & Hardware Handover"]
+        H1["Bowser Vehicle & Ignition Keys"]
+        H2["Commercial Diesel Fuel Cards"]
+        H3["Boots, Overalls & Safety Gear"]
+        H4["Company Mobile Device (if issued)"]
+    end
+
+    subgraph Step4["Step 4: Operational Clearing & Lock"]
+        O1["Reassign Pending Customer Trips"]
+        O2["Approve/Reject Open Expense Slips"]
+        O3["Immediate Login Account Revocation"]
+    end
+
+    Step1 --> Step2 --> Step3 --> Step4
+```
+
+#### Strict Three-Account Separation Invariant
+> [!CAUTION]
+> In strict adherence to DW Transport accounting rules, the offboarding engine **PERMANENTLY PROHIBITS automatic cross-offsetting or netting out** between:
+> 1. **Account A (Company Cash Payable)**: Money collected by the driver on-site from customers on behalf of the company.
+> 2. **Account B (Employee Loan)**: Long-term commercial borrowing amortized over an agreed loan schedule.
+> 3. **Account C (Salary Advance)**: Short-term payroll advance disbursed against upcoming wages.
+>
+> Each balance must be verified, settled, or scheduled independently. Auto-netting hides cash shortages and violates Sri Lankan labor and accounting regulations.
+
+---
+
+### 18.4 Immediate Account Blocking & Multi-Device Session Revocation
+In urgent security incidents (e.g. driver AWOL with vehicle, financial misappropriation, or immediate dismissal), the platform provides an immediate **"Block Account Now"** action:
+
+1. **Immediate Remote Revocation**:
+   - The backend server calls Supabase Auth Admin API:
+     `supabase.auth.admin.signOut(userId, 'global')`
+     and sets `auth.users.banned_until = '2999-12-31'`.
+   - All active JWT access tokens, refresh tokens, and registered device sessions are immediately invalidated at the authentication boundary.
+   - Physical possession of the mobile phone is **NOT required** to revoke access.
+2. **Server-Enforced Request Interception**:
+   - Every API request checks `employees.account_status`.
+   - If `account_status = 'blocked'`, the server immediately rejects the request with HTTP 403:
+     `"Your company account has been deactivated. Please contact your administrator."`
+   - Re-validated on application launch, network reconnect, and prior to querying sensitive data.
+3. **Offline Queue Replay Protection**:
+   - When a blocked device attempts to synchronize queued offline operations, the server intercepts the payload, rejects all queued actions, and responds with a mandatory **Client Cache Purge Directive**.
+   - The mobile application immediately clears local SQLite tables, encrypted SecureStore tokens, and cached customer contacts.
+4. **Honest Security Caveat (Personal Device Limitations)**:
+   > [!WARNING]
+   > Remote account revocation terminates session tokens and wipes application storage, but **cannot guarantee deletion of information that has already been screenshotted, photographed, physically copied, or exported** prior to revocation.
+   > The system mitigates this risk by minimizing local data retention, blocking drivers from financial turnover, and blinding field workers from customer debt ledgers.
+
+---
+
+### 18.5 Five Distinct Administrative Lifecycle Actions
+
+| Admin Action | Employment Status | Account Status | Data Access | Reversible? | Primary Use Case |
+|---|---|---|---|---|---|
+| **Suspend Account** | Preserved (Active/Suspended) | `suspended` | Blocked immediately | Yes (1-Click Reactivate) | Disciplinary inquiry, temporary vehicle grounding |
+| **Block Account** | Preserved | `blocked` | Blocked permanently | Yes (Admin Override) | AWOL driver, security incident, immediate risk |
+| **Offboard Employee**| `resigned` / `terminated` | `blocked` | Blocked permanently | No (Requires Re-Hire) | Formal employment exit, end-of-contract |
+| **Archive Employee** | `inactive` | `blocked` / `deleted` | Excluded from dispatch | No (Requires Re-Hire) | Historical record preservation, past employees |
+| **Delete Login Account**| Preserved | `deleted` (`user_id = NULL`) | Identity deleted | No (Permanent Auth Delete)| Removing unused auth identity; master employee stays intact |
+
+---
+
+### 18.6 Re-Employment & Multi-Period Career Architecture
+In the Sri Lankan logistics industry, drivers and helpers frequently resign for seasonal agricultural work or personal travel and later return to seek re-employment. The platform supports seamless re-employment:
+1. **Preservation of Past Career History (Table 2.95)**:
+   - The master employee record (`EMP-042`) remains permanent.
+   - Re-employment creates **Period 2** in Table 2.95 `employee_employment_periods` with a new `start_date`, assigned branch, and bowser vehicle.
+   - Historical payroll runs, past loan repayments, and EPF/ETF contributions from Period 1 remain fully intact and searchable.
+2. **Fresh Authentication Credentials**:
+   - An administrator creates or links a fresh authentication login.
+   - Old device sessions and expired tokens are **NEVER restored**.
+   - Fresh roles and granular permissions are assigned from scratch.
+
+---
+
+### 18.7 Granular RBAC Permissions for Employee Lifecycle Management
+
+| Permission Code | Display Name | Applicable Roles | Functional Scope |
+|---|---|---|---|
+| `employees.view` | View Employee Profiles | Super Admin, Owner, Admin, Manager, Accountant | Read employee HR and employment records |
+| `employees.create` | Register New Employee | Owner, Admin, Manager | Add new driver, helper, or office staff member |
+| `employees.edit` | Edit Employee Details | Owner, Admin, Manager | Update phone, address, emergency contact, vehicle |
+| `employees.suspend` | Suspend Account | Owner, Admin | Temporarily block login and freeze dispatch |
+| `employees.block` | Emergency Account Block | Owner, Admin | Immediately revoke tokens and ban user |
+| `employees.offboard` | Formal Offboarding | Owner, Admin | Execute 4-step offboarding and 3-account review |
+| `employees.archive` | Archive Employee | Owner, Admin | Move departed employee to historical records |
+| `employees.rehire` | Re-Employ Former Staff | Owner, Admin | Reactivate employee and create new career period |
+| `employees.delete_auth_account` | Delete Login Identity | Owner, Admin (High-Level) | Delete Supabase auth user while preserving master |
+
+---
+
+## 19. Approved SAFE DELETE Policy & Operational Lifecycle Rules
 
 To prevent catastrophic data loss, comply with Sri Lankan legal accounting standards, and maintain complete audit defensibility, the platform enforces strict deletion and archival policies across all applications (Admin Web, Admin Mobile, Driver Mobile, and Platform Admin):
 
@@ -3736,11 +4036,11 @@ flowchart TD
     CheckScope -->|"Audit Logs & Saved Snapshots"| ImmDeny["APPEND-ONLY IMMUTABILITY\nHard delete & Updates permanently disabled by database triggers"]
 ```
 
-### 17.1 Ordinary Master Data (Customers, Vehicles, Tanks, Categories, Zones, Roles)
+### 19.1 Ordinary Master Data (Customers, Vehicles, Tanks, Categories, Zones, Roles)
 1. **Zero-Dependency Hard Delete Permitted**: If an administrator accidentally creates an erroneous customer, vehicle, pricing zone, role, or category and **no jobs, invoices, fuel logs, payroll items, or financial transactions have ever referenced it**, the administrator is permitted to delete the record permanently.
 2. **Dependency-Preserving Soft Deactivation**: If the master record has even one historical transaction linked to it (e.g. a vehicle that completed 50 jobs last year, or a role assigned to past users), a database `RESTRICT` foreign key constraint automatically blocks hard deletion. The application UI presents a safe **"Deactivate / Archive"** action setting `is_active = FALSE`. Deactivated records are excluded from dispatch dropdowns but remain fully visible in historical reports and tax filings.
 
-### 17.2 Financial, Statutory & Payroll Records (Invoices, Payments, EPF, ETF, VAT, Loans, Salaries)
+### 19.2 Financial, Statutory & Payroll Records (Invoices, Payments, EPF, ETF, VAT, Loans, Salaries)
 1. **Absolute Prohibition of Hard Deletion**: Hard deletion of invoices, payment receipts, payroll runs, EPF/ETF contribution records, VAT lines, employee loans, or salary advances is **permanently blocked at the database engine level**.
 2. **Audited Reversals & Cancellations**: Erroneous financial entries must be corrected via formal accounting cancellations or reversal credit notes:
    - Invoices are marked `payment_status = 'void'` with a mandatory cancellation explanation.
@@ -3748,30 +4048,35 @@ flowchart TD
    - Payroll runs are marked `status = 'cancelled'` prior to payout disbursal.
    - VAT invoices are corrected strictly via formal **VAT Credit Notes** or **Debit Notes**.
 
-### 18.3 Operational Records (Bookings, Jobs, Stock Movements, Fuel Logs)
+### 19.3 Operational Records (Bookings, Jobs, Stock Movements, Fuel Logs)
 1. **Integrity Preservation**: Field service trips, completed suction turns, waste movement entries, and diesel logs represent physical historical events that cannot be un-happened.
 2. **Archival & Cancellation Workflow**:
    - Cancelled customer bookings transition to `booking_status = 'cancelled'`.
    - Failed or aborted customer trips transition to `job_status = 'failed'` triggering callout transport charges.
    - Erroneous stock tank readings are never erased; they are corrected via offsetting `stock_adjustments` entries with documented physical dip-tape readings.
 
-### 18.4 Audit Logs & Frozen Financial Snapshots
-1. **Append-Only Immutability**: Tables `audit_logs`, `platform_audit_logs`, `subscription_lifecycle_logs`, `user_activity_logs`, and `custom_financial_reports.frozen_report_data` are append-only.
+### 19.4 Audit Logs & Frozen Financial Snapshots
+1. **Append-Only Immutability**: Tables `audit_logs`, `platform_audit_logs`, `subscription_lifecycle_logs`, `user_activity_logs`, `employee_account_security_events`, and `custom_financial_reports.frozen_report_data` are append-only.
 2. **Database Engine Triggers**: PostgreSQL triggers reject any incoming `UPDATE` or `DELETE` SQL statements against these tables, even if initiated by a Tenant Admin or Super Admin.
 
-### 18.5 Business Documents, Letters & Quotations (Safe Deletion Rules)
+### 19.5 Business Documents, Letters & Quotations (Safe Deletion Rules)
 1. **Unreferenced Drafts (Safe Delete Allowed)**: Unapproved draft documents (`status = 'draft'`) that have never been converted to an invoice and have no linked customer-signed attachments may be permanently deleted by Tenant Admin or the author.
 2. **Finalized & Issued Documents (Hard Delete Strictly Prohibited)**: Once a document is in `approved`, `sent`, `accepted`, `rejected`, or `expired` status, hard deletion is permanently blocked by database constraints. Such documents may only be cancelled (`status = 'cancelled'`) or archived (`status = 'archived'`) with mandatory explanatory comments recorded in Table 2.94 `document_approval_history`.
 3. **Converted Quotations (Permanent Retention)**: Quotations converted to commercial invoices (`is_converted_to_invoice = TRUE`) are permanently linked to `invoices.source_quotation_id` with `ON DELETE RESTRICT`. They can never be deleted while the invoice exists.
 4. **Letterhead Deactivation**: Letterheads referenced by historical documents cannot be deleted; they may only be deactivated (`is_active = FALSE`).
 
+### 19.6 Employee Master Record Preservation vs. Authentication Account Deletion
+1. **Permanent HR & Financial Anchor**: The `employees` table (Table 2.63) represents the living human employee. All historical payslips, loan repayments, salary advance deductions, EPF/ETF contributions, fuel verifications, cash handovers, and completed suction trips reference `employees.id`.
+2. **Absolute Prohibition of Hard Deleting Active/Past Workers**: A database `RESTRICT` foreign key constraint permanently blocks hard deletion of any employee record that has even a single historical transaction.
+3. **Safe Deletion of Ephemeral Authentication Accounts**: High-level Tenant Administrators are permitted to delete an employee's mobile/web login account (`auth.users` / `profiles`) when the employee departs. A foreign key constraint `ON DELETE SET NULL` on `employees.user_id` cleanly unlinks the login identity, sets `employees.account_status = 'deleted'`, and leaves the master employee profile, all employment periods (Table 2.95), offboarding records (Table 2.96), and historical financial ledgers **100% intact and fully auditable**.
+
 ---
 
-## 19. Security, Row-Level Security (RLS) Policy Matrix (94 Tables) & Database Validation Rules
+## 20. Security, Row-Level Security (RLS) Policy Matrix (97 Tables) & Database Validation Rules
 
-### 19.1 Row-Level Security (RLS) Policy Matrix (94 Tables)
+### 20.1 Row-Level Security (RLS) Policy Matrix (97 Tables)
 
-All 94 tables in the database enforce PostgreSQL Row-Level Security. Logical tenant data isolation is enforced through server-validated JWT session claims, guaranteeing that no tenant can ever read, write, update, or delete another company's records.
+All 97 tables in the database enforce PostgreSQL Row-Level Security. Logical tenant data isolation is enforced through server-validated JWT session claims, guaranteeing that no tenant can ever read, write, update, or delete another company's records.
 
 | # | Table Name | Scope | Super Admin Platform Access | Tenant Owner / Admin Access | Tenant Accountant Access | Tenant Manager Access | Office Staff Access | Driver & Helper Access |
 |---|---|---|---|---|---|---|---|---|
@@ -3876,10 +4181,14 @@ All 94 tables in the database enforce PostgreSQL Row-Level Security. Logical ten
 | 92 | `document_tables` | Tenant-Owned | Emergency Support Only | Full Manage (Table Edit) | Read Tables | Full Table Edit | Draft Edit | No Access |
 | 93 | `document_attachments` | Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Read Attachments | Upload/View Attachments | Upload/View | No Access |
 | 94 | `document_approval_history`| Tenant-Owned | Emergency Support Only | Read / Write (Append Only) | Read Audit Trail | Read Audit Trail | Read Audit Trail | No Access |
+| **Tier 8: Employee Lifecycle, Offboarding & Account Security (3 Tables)** |
+| 95 | `employee_employment_periods` | Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Read Periods | Read Periods | No Access | Read Own Periods Only |
+| 96 | `employee_offboarding_checklists` | Tenant-Owned | Emergency Support Only | Full Manage (Sign-off) | Audit Dues & Balances | Execute Checklist | No Access | Read Own Exit Summary |
+| 97 | `employee_account_security_events` | Tenant-Owned | Emergency Support Only | Read / Write (Append Only) | Read Audit Logs | Read Audit Logs | No Access | No Access |
 
 ---
 
-### 19.2 Exact Supabase PostgreSQL RLS Policy Implementation
+### 20.2 Exact Supabase PostgreSQL RLS Policy Implementation
 
 #### 1. Core Tenant Context & Support Grant Evaluation
 ```sql
@@ -3972,7 +4281,7 @@ CREATE POLICY employee_self_payroll_view ON public.payroll_items
 
 ---
 
-## 20. Multi-Tenant Technical Architecture & Monorepo Structure
+## 21. Multi-Tenant Technical Architecture & Monorepo Structure
 
 The platform preserves the approved **npm workspaces monorepo** architecture, hosting four client applications and shared domain packages:
 
@@ -3983,6 +4292,7 @@ dw-transport-saas/
 │   ├── admin-web/                  # Tenant Admin, Manager & Accountant Web Portal (Next.js 14)
 │   │   ├── app/(dispatch)/         # Live booking dispatch, bowser telemetry, fleet roster
 │   │   ├── app/(documents)/        # Word-Like Document Editor, Letterhead Studio, Quotations
+│   │   ├── app/(employees)/        # Employee Lifecycle, Offboarding, Emergency Account Blocking
 │   │   ├── app/(payroll)/          # Enterprise Payroll, Employee Loans & Salary Advances
 │   │   ├── app/(compliance)/       # Statutory EPF (8%/12%), ETF (3%), and VAT (18%) Ledgers
 │   │   ├── app/(reports)/          # Custom Final Financial Report Generator (Manual Picker)
@@ -3990,6 +4300,7 @@ dw-transport-saas/
 │   ├── admin-mobile/               # Expo React Native App for Tenant Business Owner / Admin
 │   │   ├── src/screens/jobs/       # Job approvals, cash collection allocation
 │   │   ├── src/screens/documents/  # Document & Quotation view, approve, send, convert to invoice
+│   │   ├── src/screens/employees/  # Offboarding confirmation, emergency account blocking
 │   │   ├── src/screens/payroll/    # Loan/advance approvals, payroll run reviews
 │   │   ├── src/screens/tanks/      # Non-hardcoded stock tank capacity & volume management
 │   │   └── src/screens/reports/    # Saved report preview & native WhatsApp PDF sharing
@@ -4000,10 +4311,11 @@ dw-transport-saas/
 │       ├── src/screens/fuel/       # 4-angle photo diesel log & odometer capture
 │       └── src/screens/waste/      # Sludge movement logging (Bowser -> Site / Yard Tank)
 ├── packages/
-│   ├── shared-types/               # TypeScript interfaces & DTOs for all 94 database tables
+│   ├── shared-types/               # TypeScript interfaces & DTOs for all 97 database tables
 │   ├── business-logic/             # Pure math algorithms:
 │   │   ├── src/pricing/            # Dual-pricing, callout fees, access lane surcharges
 │   │   ├── src/documents/          # Word-like table engine, quotation math, letterheads, Unicode (Sinhala)
+│   │   ├── src/employees/          # Employee lifecycle validator, offboarding engine, account security
 │   │   ├── src/payroll/            # Multi-frequency payroll, turn allowances, deduction priorities
 │   │   ├── src/compliance/         # EPF (8%/12%), ETF (3%), VAT (18% inclusive/exclusive)
 │   │   ├── src/tax/                # Sri Lankan IRA No. 24 progressive brackets & wear-and-tear
@@ -4017,18 +4329,18 @@ dw-transport-saas/
 
 ---
 
-## 21. Scalability, Cost & Disaster Recovery
+## 22. Scalability, Cost & Disaster Recovery
 
-### 21.1 Commercial Readiness & Multi-Tenant Scalability
+### 22.1 Commercial Readiness & Multi-Tenant Scalability
 1. **Tenant-Aware Query Indexing**: Every query against the central database filters primarily on `tenant_id`. High-volume tables (`jobs`, `waste_movements`, `fuel_logs`, `expenses`, `payroll_items`, `epf_contribution_records`, `invoice_tax_lines`, `documents`) feature composite indexes: `CREATE INDEX ON table_name(tenant_id, created_at DESC)`.
 2. **Connection Pooling**: Supabase PgBouncer / Supavisor connection pooling handles concurrent connections across hundreds of mobile drivers and web administrators.
 3. **Storage Partitioning**: Multi-tenant document storage partitions files into structured storage buckets: `tenants/{tenant_id}/expenses/`, `tenants/{tenant_id}/payslips/`, `tenants/{tenant_id}/documents/`, `tenants/{tenant_id}/tax/`. Cross-tenant file access is blocked by Supabase Storage RLS policies.
 
-### 21.2 Infrastructure Cost Control
+### 22.2 Infrastructure Cost Control
 1. **Tiered Storage Quotas**: Storage and vehicle limits are strictly bounded by subscription tier (Silver: 5GB; Gold: 20GB; Premium: 100GB).
 2. **Client-Side Compression**: Mobile uploads automatically compress high-resolution photos client-side to < 1.5MB before uploading to Supabase Storage, preventing runaway cloud egress and storage costs.
 
-### 21.3 Configurable Backup & Disaster Recovery
+### 22.3 Configurable Backup & Disaster Recovery
 1. **Continuous Point-in-Time Recovery (PITR)**: Supabase PostgreSQL continuous WAL archiving allows restoring the entire platform database to any specific second within the preceding 7 to 30 days.
 2. **Daily Logical Offline Backups**: Automated nightly pg_dump snapshots stored in encrypted, geographically segregated cloud storage (AWS S3 / Cloudflare R2).
 3. **Disaster Recovery Objectives**:
@@ -4037,9 +4349,9 @@ dw-transport-saas/
 
 ---
 
-## 22. Assumptions & Confirmed Business Settings (Incorporating Qualified Accountant & Tax Advisor Confirmation)
+## 23. Assumptions & Confirmed Business Settings (Incorporating Qualified Accountant & Tax Advisor Confirmation)
 
-### 22.1 Confirmed Business Settings & Final Logic Validations
+### 23.1 Confirmed Business Settings & Final Logic Validations
 1. **DW Transport as Founding Pilot Tenant**: DW Transport is initialized as Tenant 1 with full operational data, two bowsers, and yard stock tanks.
 2. **Initial VAT Status**: Initialized as **`not_registered`** for DW Transport. Other tenants configure their status independently.
 3. **Physical Sludge vs. Financial Revenue**: `jobs.actual_waste_liters` represents physical sludge volume only. It never represents or inflates financial turnover.
@@ -4065,8 +4377,9 @@ dw-transport-saas/
 20. **Subscription Expiry Policy**: Approved **Grace Period + Read-Only Access**. Subscriptions past due enter a configurable grace period, then transition to `READ_ONLY` mode. Data is never deleted upon expiry; preserved for at least 365 days.
 21. **Approved Safe Delete Policy**: Hard deletion allowed only for master data with zero dependencies; financial, operational, and audit records use soft deactivation or audited reversals. Unreferenced draft documents may be deleted; finalized documents can only be cancelled or archived.
 22. **Word-Like Document Engine & Letterheads**: Dynamic Sinhala/English Unicode document authoring, company letterhead clearance margins, 8 built-in document types, and duplicate-safe quotation to invoice conversion.
+23. **Employee Lifecycle & Decoupled Authentication**: Permanent separation of employee master records from authentication accounts, multi-period employment tenures for re-hire, strict three-account balance audit during offboarding, immediate multi-device session revocation, and offline sync queue protection.
 
-### 22.2 Assumptions Requiring Formal Sign-Off by Qualified Sri Lankan Professionals
+### 23.2 Assumptions Requiring Formal Sign-Off by Qualified Sri Lankan Professionals
 > [!NOTE]
 > In compliance with strict engineering governance, the following assumptions are documented for review by a qualified Sri Lankan Chartered Accountant, Tax Consultant, and Labour Law Specialist prior to Phase 3 database implementation:
 > 1. **EPF/ETF Earnings Inclusions & Exclusions**: Confirmation of specific allowances (e.g. food allowances, attendance incentives, turn allowances) qualifying for the statutory EPF/ETF earnings base under the Employees' Provident Fund Act No. 15 of 1958 and ETF Act No. 46 of 1980.
@@ -4076,7 +4389,7 @@ dw-transport-saas/
 
 ---
 
-## 23. Complete Summary of Proposed Tables (94 Tables)
+## 24. Complete Summary of Proposed Tables (97 Tables)
 
 | # | Table Name | Module | Ownership Scope | Short Functional Description |
 |---|---|---|---|---|
@@ -4174,5 +4487,8 @@ dw-transport-saas/
 | 92 | `document_tables` | Module 19 | Tenant-Owned | Dynamic embedded tables with column widths, borders, and formulas |
 | 93 | `document_attachments` | Module 19 | Tenant-Owned | File attachments, customer-signed acceptance slips, and permits |
 | 94 | `document_approval_history`| Module 19 | Tenant-Owned | Multi-tier approval audit ledger tracking all document status transitions |
+| 95 | `employee_employment_periods`| Module 20| Tenant-Owned | Multi-period career tenures, start/end dates, leaving reasons, and re-hire records |
+| 96 | `employee_offboarding_checklists`| Module 20| Tenant-Owned | Formal offboarding audit, separate 3-account balances, and asset returns |
+| 97 | `employee_account_security_events`| Module 20| Tenant-Owned | Security audit log for account blocks, suspensions, and session revocations |
 
 ---

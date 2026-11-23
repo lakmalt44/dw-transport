@@ -1,5 +1,5 @@
 /**
- * DW Transport Business Document & Letter Management Engines
+ * DW Transport Business Logic Engines
  * Exported package interface.
  */
 
@@ -10,8 +10,14 @@ const tableEngine = require('./documents/tableEngine');
 const unicodeSanitizer = require('./documents/unicodeSanitizer');
 const letterheadEngine = require('./documents/letterheadEngine');
 
+// Employee Lifecycle, Offboarding & Account Security
+const employeeLifecycleValidator = require('./employees/employeeLifecycleValidator');
+const offboardingEngine = require('./employees/offboardingEngine');
+const accountSecurityManager = require('./employees/accountSecurityManager');
+
 module.exports = {
   // Quotation calculation & line item math
+  calculateQuotation: quotationCalculator.calculateQuotation,
   calculateQuotationTotals: quotationCalculator.calculateQuotationTotals,
   validateLineItem: quotationCalculator.validateLineItem,
 
@@ -44,5 +50,25 @@ module.exports = {
   calculatePageBreaks: letterheadEngine.calculatePageBreaks,
   buildLetterheadHeaderFooter: letterheadEngine.buildLetterheadHeaderFooter,
   A4_WIDTH_MM: letterheadEngine.A4_WIDTH_MM,
-  A4_HEIGHT_MM: letterheadEngine.A4_HEIGHT_MM
+  A4_HEIGHT_MM: letterheadEngine.A4_HEIGHT_MM,
+
+  // Employee Lifecycle & Status Validator
+  VALID_EMPLOYMENT_STATUS_TRANSITIONS: employeeLifecycleValidator.VALID_EMPLOYMENT_STATUS_TRANSITIONS,
+  TERMINATED_STATUSES: employeeLifecycleValidator.TERMINATED_STATUSES,
+  canTransitionEmploymentStatus: employeeLifecycleValidator.canTransitionEmploymentStatus,
+  validateEmploymentTransition: employeeLifecycleValidator.validateEmploymentTransition,
+  canSafeDeleteEmployee: employeeLifecycleValidator.canSafeDeleteEmployee,
+  validateReemployment: employeeLifecycleValidator.validateReemployment,
+
+  // Offboarding Engine & Three-Account Verification
+  prepareOffboardingChecklist: offboardingEngine.prepareOffboardingChecklist,
+  finalizeOffboarding: offboardingEngine.finalizeOffboarding,
+
+  // Account Security & Session Revocation
+  blockAccount: accountSecurityManager.blockAccount,
+  suspendAccount: accountSecurityManager.suspendAccount,
+  reactivateAccount: accountSecurityManager.reactivateAccount,
+  deleteLoginAccount: accountSecurityManager.deleteLoginAccount,
+  validateRequest: accountSecurityManager.validateRequest,
+  validateOfflineSyncQueue: accountSecurityManager.validateOfflineSyncQueue
 };

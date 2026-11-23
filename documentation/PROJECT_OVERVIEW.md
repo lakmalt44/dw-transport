@@ -8,7 +8,7 @@ While initially commissioned to digitize and automate the fleet and accounting o
 
 - **DW Transport as Pilot Tenant**: **DW Transport** serves as the founding reference customer (**Tenant 1**) of the platform.
 - **Strict Multi-Tenant Isolation**: Every subscribing company operates within a logically isolated environment governed by PostgreSQL Row-Level Security (RLS). One tenant can **never** view, search, modify, export, or access another company's customers, jobs, financial records, employee salaries, loans, EPF/ETF returns, VAT records, pricing tariffs, or fleet telemetry.
-- **Unified Central Infrastructure**: All tenants are powered by a centrally maintained npm workspaces monorepo and a unified **Supabase PostgreSQL 15+** cloud backend hosting **94 relational tables across 19 cohesive operational, financial, compliance, and document management modules**.
+- **Unified Central Infrastructure**: All tenants are powered by a centrally maintained npm workspaces monorepo and a unified **Supabase PostgreSQL 15+** cloud backend hosting **97 relational tables across 20 cohesive operational, financial, compliance, document management, and employee lifecycle modules**.
 
 ---
 
@@ -153,14 +153,33 @@ The system provides a comprehensive, native document authoring and management mo
 
 ---
 
-## 8. Technology Stack & Multi-Platform Infrastructure
+## 8. Employee Lifecycle, Offboarding & Account Security Engine
+
+The platform manages the complete employment tenure and account access of all personnel:
+1. **Employment Lifecycle Statuses**: Active, Resigned, Absent Without Notice (AWOL), Terminated, Suspended, On Leave, Inactive / Archived.
+2. **Permanent Decoupling of Employee Profile from Auth Account**:
+   - Master employee records (`employees`) exist independently of mobile/web login credentials (`auth.users` / `profiles`).
+   - Disabling or deleting a login account **never** deletes or invalidates historical payroll, loans, EPF/ETF, jobs, or fuel logs.
+3. **Dedicated Offboarding Confirmation Workflow**:
+   - Consolidated audit checklist covering identity, departure reason, and asset returns.
+   - **Strict Three-Account Separation**: Independently audits and verifies Account A (Company Cash Payable), Account B (Employee Loans), and Account C (Salary Advances); automatic cross-offsetting is strictly forbidden.
+4. **Immediate Login Account Blocking & Multi-Device Session Revocation**:
+   - 1-click emergency blocking calling Supabase Auth Admin global sign-out.
+   - Revalidates account status on app open, network reconnection, and sensitive API queries.
+   - Rejects offline queue synchronization from blocked accounts and issues a local cache wipe directive.
+5. **Re-Employment & Multi-Period Career Architecture**:
+   - Former staff can be re-hired under new employment periods (`employee_employment_periods`) without losing previous history.
+
+---
+
+## 9. Technology Stack & Multi-Platform Infrastructure
 
 - **Web Applications**: Next.js 14+ (App Router), React, TypeScript, Tailwind CSS.
   - `apps/platform-admin`: Dedicated Super Admin control portal.
-  - `apps/admin-web`: Full-featured Tenant Admin, Manager, and Accountant portal (including Word-like Document Editor & Letterhead Studio).
+  - `apps/admin-web`: Full-featured Tenant Admin, Manager, and Accountant portal (including Document Studio, Employee Lifecycle & Offboarding).
 - **Mobile Applications**: React Native with Expo (TypeScript).
-  - `apps/admin-mobile`: Executive mobile dashboard with tank capacity editing, payroll approvals, document review & WhatsApp PDF sharing.
-  - `apps/driver-mobile`: High-contrast, touch-optimized Android app with offline queuing and "My Salary & Finance" personal portal.
-- **Shared Packages (Monorepo)**: `@dw/shared-types` (94 table DTOs), `@dw/business-logic` (pricing, IRA No. 24 tax, EPF/ETF rules, document table engine, quotation math, letterhead geometry, Unicode sanitization), `@dw/database`.
-- **Backend & Database**: **Supabase PostgreSQL 15+** with Row-Level Security across all 94 tables, Supabase Auth, Storage, and Realtime.
+  - `apps/admin-mobile`: Executive mobile dashboard with tank capacity editing, payroll approvals, emergency account blocking, and WhatsApp sharing.
+  - `apps/driver-mobile`: High-contrast, touch-optimized Android app with offline queuing, local cache purge on block, and "My Salary & Finance".
+- **Shared Packages (Monorepo)**: `@dw/shared-types` (97 table DTOs), `@dw/business-logic` (pricing, IRA No. 24 tax, EPF/ETF rules, document engine, employee lifecycle validator, offboarding engine, account security manager), `@dw/database`.
+- **Backend & Database**: **Supabase PostgreSQL 15+** with Row-Level Security across all 97 tables, Supabase Auth, Storage, and Realtime.
 - **Hosting & CI/CD**: Netlify for web applications, Expo Application Services (EAS) for Android/iOS builds, GitHub repository.
