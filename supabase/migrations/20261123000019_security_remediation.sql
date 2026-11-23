@@ -40,7 +40,7 @@ BEGIN
 
     -- Extract tenant_id claim from JWT if provided by client context
     BEGIN
-        v_claimed_tenant_id := pg_catalog.nullif(pg_catalog.current_setting('request.jwt.claims', true)::jsonb->>'tenant_id', '')::UUID;
+        v_claimed_tenant_id := NULLIF(pg_catalog.current_setting('request.jwt.claims', true)::jsonb->>'tenant_id', '')::UUID;
     EXCEPTION WHEN OTHERS THEN
         v_claimed_tenant_id := NULL;
     END;
@@ -147,11 +147,11 @@ BEGIN
         RETURN FALSE;
     END IF;
 
-    SELECT pg_catalog.coalesce(is_super_admin, FALSE) INTO v_is_super
+    SELECT COALESCE(is_super_admin, FALSE) INTO v_is_super
     FROM public.profiles 
     WHERE id = auth.uid();
 
-    RETURN pg_catalog.coalesce(v_is_super, FALSE);
+    RETURN COALESCE(v_is_super, FALSE);
 END;
 $$ LANGUAGE plpgsql STABLE SECURITY DEFINER;
 
@@ -170,7 +170,7 @@ BEGIN
         RETURN FALSE;
     END IF;
 
-    SELECT account_status, pg_catalog.coalesce(is_blocked, FALSE)
+    SELECT account_status, COALESCE(is_blocked, FALSE)
     INTO v_status, v_blocked
     FROM public.profiles 
     WHERE id = auth.uid();
@@ -262,7 +262,7 @@ BEGIN
           AND pd.action = p_action
     ) INTO v_has_perm;
 
-    RETURN pg_catalog.coalesce(v_has_perm, FALSE);
+    RETURN COALESCE(v_has_perm, FALSE);
 END;
 $$ LANGUAGE plpgsql STABLE SECURITY DEFINER;
 

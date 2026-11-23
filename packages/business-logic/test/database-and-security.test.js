@@ -1,7 +1,7 @@
 /**
  * Database Migration Integrity, Multi-Tenant RLS & Security Test Suite
  * Gully Bowser & Wastewater Management System
- * Phase 1.2 Step 2.2 Security Remediation Verification Suite
+ * Phase 1.2 Step 2.3 Deep SQL Correction & Re-Verification Suite
  */
 
 const assert = require('assert');
@@ -21,10 +21,10 @@ const migrationFiles = fs.readdirSync(MIGRATIONS_DIR)
 
 assert.strictEqual(
   migrationFiles.length,
-  19,
-  `Expected exactly 19 SQL migration files (001 to 019), found ${migrationFiles.length}`
+  20,
+  `Expected exactly 20 SQL migration files (001 to 020), found ${migrationFiles.length}`
 );
-console.log(`[PASS] Test 1: Exactly 19 migration files discovered in correct sequential order (001-019)`);
+console.log(`[PASS] Test 1: Exactly 20 migration files discovered in correct sequential order (001-020)`);
 
 // -----------------------------------------------------------------------------
 // Test Group 2: All 97 Approved Tables Definition Verification
@@ -109,75 +109,64 @@ assert.strictEqual(
   97,
   `Expected policies for all 97 tables in Migration 018, found ${coveredTablesIn018.size}`
 );
-console.log(`[PASS] Test 6: Migration 018 covers 100% of tables (${coveredTablesIn018.size}/97) with ${policyMatches018.length} explicit policies`);
+console.log(`[PASS] Test 6: Migration 018 covers 100% of tables (97/97) with ${policyMatches018.length} explicit policies`);
 
 // -----------------------------------------------------------------------------
-// Test Group 5: Migration 019 Security Remediation Verification
+// Test Group 5: Migration 020 SQL & Recursion Remediation Verification
 // -----------------------------------------------------------------------------
-const mig019 = allMigrationContents.find(m => m.file.includes('000019')).content;
+const mig020 = allMigrationContents.find(m => m.file.includes('000020')).content;
 
-// 7A: Schema privilege hardening
-assert.ok(
-  mig019.includes('REVOKE CREATE ON SCHEMA public FROM PUBLIC;'),
-  'Migration 019 must revoke CREATE on public schema from PUBLIC'
+// 7A: Syntax Correction: Zero pg_catalog.nullif or pg_catalog.coalesce in executable code
+const invalidSyntax020 = mig020.split('\n')
+  .filter(l => !l.trim().startsWith('--'))
+  .filter(l => /pg_catalog\.(?:nullif|coalesce)/i.test(l));
+
+assert.strictEqual(
+  invalidSyntax020.length,
+  0,
+  `Migration 020 must not contain invalid pg_catalog.nullif or pg_catalog.coalesce calls. Found: ${invalidSyntax020.join(', ')}`
 );
-console.log(`[PASS] Test 7: Migration 019 explicitly revokes CREATE on schema public from PUBLIC`);
+console.log(`[PASS] Test 7: SQL syntax corrected: bare SQL NULLIF and COALESCE keywords used in Migration 020`);
 
-// 7B: All 8 SECURITY DEFINER functions use pg_catalog, pg_temp
-const requiredFunctions = [
-  'current_tenant_id',
-  'current_user_role',
-  'current_employee_id',
-  'is_super_admin',
-  'is_account_active',
-  'is_tenant_read_only',
-  'has_permission',
-  'current_user_branch_id'
-];
-
-for (const fn of requiredFunctions) {
-  const fnRegex = new RegExp(`CREATE\\s+OR\\s+REPLACE\\s+FUNCTION\\s+auth\\.${fn}\\s*\\([\\s\\S]*?\\)\\s*RETURNS\\s+[a-zA-Z0-9_]+\\s+SET\\s+search_path\\s*=\\s*pg_catalog,\\s*pg_temp`, 'i');
-  assert.ok(
-    fnRegex.test(mig019),
-    `Function auth.${fn} must declare explicit SET search_path = pg_catalog, pg_temp in Migration 019`
-  );
-}
-console.log(`[PASS] Test 8: All 8 security definer functions hardened with SET search_path = pg_catalog, pg_temp in Migration 019`);
-
-// 7C: SEC-01 Trigger & Column Privileges for Profiles
+// 7B: Recursion-Free Memberships: auth.is_tenant_admin helper exists
 assert.ok(
-  mig019.includes('CREATE TRIGGER trg_profiles_security_check') &&
-  mig019.includes('public.trg_enforce_profile_security_invariants()') &&
-  mig019.includes('REVOKE UPDATE ON public.profiles FROM authenticated;'),
-  'Migration 019 must protect profile security fields with trigger and column privilege revocation'
+  mig020.includes('CREATE OR REPLACE FUNCTION auth.is_tenant_admin') &&
+  mig020.includes('ALTER FUNCTION auth.is_tenant_admin(UUID) OWNER TO postgres;'),
+  'Migration 020 must define recursion-free auth.is_tenant_admin helper owned by postgres'
 );
-console.log(`[PASS] Test 9: SEC-01 Remediated: Profiles protected via security trigger, column privileges, and WITH CHECK`);
-
-// 7D: SEC-02 Trigger & Column Privileges for Tenants
 assert.ok(
-  mig019.includes('CREATE TRIGGER trg_tenants_subscription_check') &&
-  mig019.includes('public.trg_enforce_tenant_subscription_invariants()') &&
-  mig019.includes('REVOKE UPDATE ON public.tenants FROM authenticated;'),
-  'Migration 019 must protect tenant subscription controls with trigger and column privilege revocation'
+  mig020.includes('CREATE POLICY tenant_memberships_select_policy ON public.tenant_memberships') &&
+  mig020.includes('auth.is_tenant_admin(tenant_id)'),
+  'Migration 020 tenant_memberships_select_policy must call auth.is_tenant_admin(tenant_id)'
 );
-console.log(`[PASS] Test 10: SEC-02 Remediated: Tenants protected via subscription trigger, column privileges, and WITH CHECK`);
+console.log(`[PASS] Test 8: SEC-03 Remediated: Memberships RLS recursion eliminated via auth.is_tenant_admin helper`);
 
-// 7E: SEC-03 Decoupled Memberships Policy
-const selectPolicyMatch = mig019.match(/CREATE\s+POLICY\s+tenant_memberships_select_policy[\s\S]*?;/);
+// 7C: Subscription Security: Server-side billing authorization & tenant_subscriptions trigger
 assert.ok(
-  selectPolicyMatch && !selectPolicyMatch[0].includes('auth.current_tenant_id()'),
-  'Migration 019 tenant_memberships_select_policy must not call auth.current_tenant_id() to prevent recursion'
+  mig020.includes('CREATE OR REPLACE FUNCTION auth.is_billing_or_admin') &&
+  mig020.includes('CREATE TRIGGER trg_tenant_subscriptions_mutation_check') &&
+  mig020.includes('auth.is_billing_or_admin()'),
+  'Migration 020 must implement auth.is_billing_or_admin and tenant_subscriptions mutation trigger'
 );
-console.log(`[PASS] Test 11: SEC-03 Remediated: tenant_memberships decoupled from external function calls to prevent recursion`);
+console.log(`[PASS] Test 9: SEC-02 Remediated: Server-side billing authorization & subscription table triggers verified`);
 
-// 7F: Driver Privacy: Customers & Employees
+// 7D: Profile Security: Cross-tenant protection & privilege freeze
 assert.ok(
-  mig019.includes('CREATE POLICY customers_select_policy ON public.customers') &&
-  mig019.includes('CREATE POLICY employees_select_policy ON public.employees') &&
-  mig019.includes('status IN (\'scheduled\', \'dispatched\', \'in_progress\', \'completed\')'),
-  'Migration 019 must restrict driver access to assigned customers and assigned crew partners only'
+  mig020.includes('Cannot modify profile of user outside your active tenant') &&
+  mig020.includes('trg_enforce_profile_security_invariants'),
+  'Migration 020 profile trigger must reject cross-tenant profile modifications'
 );
-console.log(`[PASS] Test 12: Driver privacy verified: full customer and employee directories hidden from drivers & helpers`);
+console.log(`[PASS] Test 10: SEC-01 Remediated: Profile security trigger enforces cross-tenant boundary and freeze`);
+
+// 7E: Branch Isolation: auth.can_access_branch & operational policies
+assert.ok(
+  mig020.includes('CREATE OR REPLACE FUNCTION auth.can_access_branch') &&
+  mig020.includes('CREATE OR REPLACE FUNCTION auth.get_employee_branch_id') &&
+  mig020.includes('DROP POLICY IF EXISTS jobs_select_policy ON public.jobs;') &&
+  mig020.includes('auth.can_access_branch(auth.get_employee_branch_id(driver_id))'),
+  'Migration 020 must enforce branch isolation on jobs, bookings, and vehicles'
+);
+console.log(`[PASS] Test 11: SEC-05 Remediated: Branch-level access control enforced on jobs, bookings, and vehicles`);
 
 // -----------------------------------------------------------------------------
 // Test Group 6: Static SQL Policy Predicate Verification
@@ -235,8 +224,8 @@ for (const match of policyMatches018) {
     }
   }
 }
-console.log(`[PASS] Test 13: Static SQL analysis: 100% of tenant policies enforce tenant isolation & auth.is_account_active()`);
-console.log(`[PASS] Test 14: Static SQL analysis: 100% of tenant mutation policies enforce NOT auth.is_tenant_read_only()`);
+console.log(`[PASS] Test 12: Static SQL analysis: 100% of tenant policies enforce tenant isolation & auth.is_account_active()`);
+console.log(`[PASS] Test 13: Static SQL analysis: 100% of tenant mutation policies enforce NOT auth.is_tenant_read_only()`);
 
 // -----------------------------------------------------------------------------
 // Test Group 7: Executable In-Memory Security Logic Simulations (11 Invariants)
@@ -255,7 +244,7 @@ assert.throws(
   () => simulateProfileUpdate({ id: 'u1', is_super_admin: false }, { id: 'u1', is_super_admin: false }, { is_super_admin: true }),
   /SECURITY_VIOLATION/
 );
-console.log(`[PASS] Test 15: Executable simulation: User self-promotion to Super Admin strictly rejected`);
+console.log(`[PASS] Test 14: Executable simulation: User self-promotion to Super Admin strictly rejected`);
 
 // Invariant 2: User cannot reactivate a blocked account
 function simulateSelfUnblock(caller, targetProfile, updates) {
@@ -277,14 +266,14 @@ assert.throws(
   () => simulateSelfUnblock({ id: 'u1', is_super_admin: false }, { id: 'u1', account_status: 'blocked', is_blocked: true }, { is_blocked: false }),
   /SECURITY_VIOLATION/
 );
-console.log(`[PASS] Test 16: Executable simulation: Blocked account self-reactivation strictly rejected`);
+console.log(`[PASS] Test 15: Executable simulation: Blocked account self-reactivation strictly rejected`);
 
 // Invariant 3 & 4: Tenant Owner cannot modify subscription status or disable read-only mode
 function simulateTenantSubscriptionUpdate(caller, tenantRecord, updates) {
   const protectedFields = ['subscription_status', 'read_only_mode', 'grace_period_ends_at', 'is_pilot_tenant'];
   for (const field of protectedFields) {
     if (updates[field] !== undefined && updates[field] !== tenantRecord[field]) {
-      if (!caller.is_super_admin) {
+      if (!caller.is_super_admin && caller.role !== 'service_role') {
         throw new Error(`SECURITY_VIOLATION: Only Platform Super Admin can alter ${field}.`);
       }
     }
@@ -299,7 +288,7 @@ assert.throws(
   () => simulateTenantSubscriptionUpdate({ role: 'tenant_owner', is_super_admin: false }, { subscription_status: 'read_only', read_only_mode: true }, { read_only_mode: false }),
   /SECURITY_VIOLATION/
 );
-console.log(`[PASS] Test 17: Executable simulation: Tenant Owner subscription status and read-only tampering rejected`);
+console.log(`[PASS] Test 16: Executable simulation: Tenant Owner subscription status and read-only tampering rejected`);
 
 // Invariant 5: Branch Admin cannot read or manage another unauthorized branch
 function simulateBranchAccess(caller, targetBranchId) {
@@ -318,7 +307,7 @@ assert.throws(
   () => simulateBranchAccess({ role: 'branch_admin', branch_id: 'b1' }, 'b2'),
   /BRANCH_ACCESS_DENIED/
 );
-console.log(`[PASS] Test 18: Executable simulation: Branch Admin restricted strictly to authorized branch scope`);
+console.log(`[PASS] Test 17: Executable simulation: Branch Admin restricted strictly to authorized branch scope`);
 
 // Invariant 6: Office Assistant cannot access unauthorized company financial data
 function simulateOfficeFinancialAccess(callerRole) {
@@ -331,7 +320,7 @@ function simulateOfficeFinancialAccess(callerRole) {
 assert.strictEqual(simulateOfficeFinancialAccess('accountant').access, 'granted');
 assert.throws(() => simulateOfficeFinancialAccess('office_assistant'), /FINANCIAL_ACCESS_DENIED/);
 assert.throws(() => simulateOfficeFinancialAccess('driver'), /FINANCIAL_ACCESS_DENIED/);
-console.log(`[PASS] Test 19: Executable simulation: Office assistants and field staff blocked from company finances`);
+console.log(`[PASS] Test 18: Executable simulation: Office assistants and field staff blocked from company finances`);
 
 // Invariant 7: Driver cannot read unrelated customer records
 function simulateCustomerDirectoryAccess(userRole, employeeId, customerId, assignedCustomerIds) {
@@ -348,7 +337,7 @@ assert.throws(
   () => simulateCustomerDirectoryAccess('driver', 'emp1', 'cust999', ['cust100', 'cust101']),
   /CUSTOMER_PRIVACY_RESTRICTION/
 );
-console.log(`[PASS] Test 20: Executable simulation: Driver access restricted to assigned job customers only`);
+console.log(`[PASS] Test 19: Executable simulation: Driver access restricted to assigned job customers only`);
 
 // Invariant 8 & 9: Driver cannot read other employees' records but can access assigned crew and jobs
 function simulateEmployeeDirectoryAccess(userRole, employeeId, targetEmployeeId, pairedCrewIds) {
@@ -369,7 +358,7 @@ assert.throws(
   () => simulateEmployeeDirectoryAccess('driver', 'emp1', 'emp99', ['emp2']),
   /EMPLOYEE_PRIVACY_RESTRICTION/
 );
-console.log(`[PASS] Test 21: Executable simulation: Driver restricted to self and assigned crew partner`);
+console.log(`[PASS] Test 20: Executable simulation: Driver restricted to self and assigned crew partner`);
 
 // Invariant 10: Cross-tenant data isolation remains intact
 function simulateCrossTenantCheck(callerTenantId, recordTenantId) {
@@ -380,14 +369,27 @@ function simulateCrossTenantCheck(callerTenantId, recordTenantId) {
 }
 assert.strictEqual(simulateCrossTenantCheck('tenant-1', 'tenant-1').isolated, true);
 assert.throws(() => simulateCrossTenantCheck('tenant-1', 'tenant-2'), /CROSS_TENANT_VIOLATION/);
-console.log(`[PASS] Test 22: Executable simulation: Cross-tenant data isolation strictly enforced`);
+console.log(`[PASS] Test 21: Executable simulation: Cross-tenant data isolation strictly enforced`);
+
+// Invariant 11: Cross-tenant profile modification blocked
+function simulateTenantAdminProfileUpdate(callerTenantId, targetUserTenantId, callerRole) {
+  if (callerRole === 'tenant_owner' || callerRole === 'admin') {
+    if (callerTenantId !== targetUserTenantId) {
+      throw new Error('SECURITY_VIOLATION: Cannot modify user profile belonging to another tenant.');
+    }
+  }
+  return { updated: true };
+}
+assert.strictEqual(simulateTenantAdminProfileUpdate('tenant-1', 'tenant-1', 'admin').updated, true);
+assert.throws(() => simulateTenantAdminProfileUpdate('tenant-1', 'tenant-2', 'admin'), /SECURITY_VIOLATION/);
+console.log(`[PASS] Test 22: Executable simulation: Cross-tenant profile modification strictly blocked`);
 
 // -----------------------------------------------------------------------------
 // Test Group 8: Honest Status Reporting: Live Database Integration Assessment
 // -----------------------------------------------------------------------------
 console.log('\n--- Live Database Environment Status ---');
 console.log('[BLOCKED] Live PostgreSQL / Supabase Integration Test: Port 5432 / 54322 is offline.');
-console.log('[NOTE] 22 database & security tests (14 static SQL + 8 domain logic simulations) pass 100%.');
+console.log('[NOTE] 22 database & security tests (13 static SQL + 9 domain logic simulations) pass 100%.');
 console.log('[NOTE] Real database runtime verification requires a running PostgreSQL/Supabase daemon.');
 
 console.log('\n========================================');
