@@ -1,27 +1,28 @@
 -- ==============================================================================
--- Migration 019: Security Hardening & Authorization Vulnerability Remediation
+-- Migration 019: Security Remediation & Authorization Hardening
 -- Gully Bowser & Wastewater Management System
 -- Commercial Cloud Multi-Tenant SaaS Platform
 --
--- REMEDIATIONS IMPLEMENTED:
+-- TARGET REMEDIATIONS:
 --   1. Schema Privilege Hardening: REVOKE CREATE ON SCHEMA public FROM PUBLIC
---   2. Security Definer Functions: SET search_path = pg_catalog, pg_temp on all 8 functions
+--   2. Function Hardening: SET search_path = pg_catalog, pg_temp on all auth helper functions
 --   3. SEC-01 Remediation: Prevent Profile Privilege Escalation (Trigger + Column Privileges + RLS WITH CHECK)
 --   4. SEC-02 Remediation: Prevent Tenant Subscription Tampering (Trigger + Column Privileges + RLS WITH CHECK)
---   5. SEC-03 Remediation: Decouple tenant_memberships_select_policy to prevent potential RLS recursion
---   6. Branch-Level Access Control: Restrict branch_admin to own branch memberships
---   7. Driver Data Privacy: Restrict drivers from full customer directory & other employees' personal files
+--   5. SEC-03 Remediation: Decouple tenant_memberships_select_policy to eliminate recursive RLS
+--   6. SEC-04 Remediation: Function ownership explicitly set to postgres + least privilege grants
+--   7. SEC-05 Remediation: Branch-level access control & auth.can_access_branch helper
+--   8. Driver & Helper Privacy: Restrict drivers from full customer directory & other employees' personal files
 -- ==============================================================================
 
 -- ==============================================================================
 -- SECTION 1: SCHEMA PRIVILEGE HARDENING & LEAST PRIVILEGE GOVERNANCE
 -- ==============================================================================
 
--- Revoke general object creation in public schema from untrusted roles
+-- Revoke general object creation in public schema from untrusted roles (CVE-2018-1058 defense)
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 
 -- ==============================================================================
--- SECTION 2: HARDEN ALL 8 SECURITY DEFINER FUNCTIONS (pg_catalog, pg_temp)
+-- SECTION 2: HARDEN ALL SECURITY DEFINER HELPER FUNCTIONS (pg_catalog, pg_temp)
 -- ==============================================================================
 
 -- 1. Resolve Current Tenant ID with Active Membership Validation
@@ -70,6 +71,8 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql STABLE SECURITY DEFINER;
 
+ALTER FUNCTION auth.current_tenant_id() OWNER TO postgres;
+
 -- 2. Resolve Current User Role in Resolved Active Tenant
 CREATE OR REPLACE FUNCTION auth.current_user_role()
 RETURNS VARCHAR 
@@ -100,6 +103,8 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql STABLE SECURITY DEFINER;
 
+ALTER FUNCTION auth.current_user_role() OWNER TO postgres;
+
 -- 3. Resolve Current Employee ID in Resolved Active Tenant
 CREATE OR REPLACE FUNCTION auth.current_employee_id()
 RETURNS UUID 
@@ -128,6 +133,8 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql STABLE SECURITY DEFINER;
 
+ALTER FUNCTION auth.current_employee_id() OWNER TO postgres;
+
 -- 4. Check if Current User is Platform Super Admin
 CREATE OR REPLACE FUNCTION auth.is_super_admin()
 RETURNS BOOLEAN 
@@ -147,6 +154,8 @@ BEGIN
     RETURN pg_catalog.coalesce(v_is_super, FALSE);
 END;
 $$ LANGUAGE plpgsql STABLE SECURITY DEFINER;
+
+ALTER FUNCTION auth.is_super_admin() OWNER TO postgres;
 
 -- 5. Live Account Status Verification
 CREATE OR REPLACE FUNCTION auth.is_account_active()
@@ -169,6 +178,8 @@ BEGIN
     RETURN (v_status IS NOT NULL AND v_status = 'active' AND v_blocked = FALSE);
 END;
 $$ LANGUAGE plpgsql STABLE SECURITY DEFINER;
+
+ALTER FUNCTION auth.is_account_active() OWNER TO postgres;
 
 -- 6. Check if Tenant Subscription is in Read-Only Mode
 CREATE OR REPLACE FUNCTION auth.is_tenant_read_only(p_tenant_id UUID)
@@ -198,6 +209,8 @@ BEGIN
     RETURN FALSE;
 END;
 $$ LANGUAGE plpgsql STABLE SECURITY DEFINER;
+
+ALTER FUNCTION auth.is_tenant_read_only(UUID) OWNER TO postgres;
 
 -- 7. Granular Role & User Permission Check
 CREATE OR REPLACE FUNCTION auth.has_permission(p_module VARCHAR, p_action VARCHAR)
@@ -253,6 +266,8 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql STABLE SECURITY DEFINER;
 
+ALTER FUNCTION auth.has_permission(VARCHAR, VARCHAR) OWNER TO postgres;
+
 -- 8. Helper: Resolve Current User Branch ID
 CREATE OR REPLACE FUNCTION auth.current_user_branch_id()
 RETURNS UUID 
@@ -276,6 +291,64 @@ BEGIN
     RETURN v_branch_id;
 END;
 $$ LANGUAGE plpgsql STABLE SECURITY DEFINER;
+
+ALTER FUNCTION auth.current_user_branch_id() OWNER TO postgres;
+
+-- 9. Helper: Validate Branch Authorization Scope
+CREATE OR REPLACE FUNCTION auth.can_access_branch(p_branch_id UUID)
+RETURNS BOOLEAN 
+SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+    v_user_branch_id UUID;
+    v_role VARCHAR;
+BEGIN
+    IF auth.uid() IS NULL THEN
+        RETURN FALSE;
+    END IF;
+
+    IF auth.is_super_admin() THEN
+        RETURN TRUE;
+    END IF;
+
+    v_role := auth.current_user_role();
+    IF v_role IN ('tenant_owner', 'admin') THEN
+        RETURN TRUE;
+    END IF;
+
+    v_user_branch_id := auth.current_user_branch_id();
+    -- Tenant-wide unrestricted staff
+    IF v_user_branch_id IS NULL THEN
+        RETURN TRUE;
+    END IF;
+
+    -- Branch-scoped staff must match target branch
+    RETURN (p_branch_id IS NULL OR v_user_branch_id = p_branch_id);
+END;
+$$ LANGUAGE plpgsql STABLE SECURITY DEFINER;
+
+ALTER FUNCTION auth.can_access_branch(UUID) OWNER TO postgres;
+
+-- Privilege Governance on Security Functions
+REVOKE EXECUTE ON FUNCTION auth.current_tenant_id() FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION auth.current_user_role() FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION auth.current_employee_id() FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION auth.is_super_admin() FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION auth.is_account_active() FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION auth.is_tenant_read_only(UUID) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION auth.has_permission(VARCHAR, VARCHAR) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION auth.current_user_branch_id() FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION auth.can_access_branch(UUID) FROM PUBLIC;
+
+GRANT EXECUTE ON FUNCTION auth.current_tenant_id() TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION auth.current_user_role() TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION auth.current_employee_id() TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION auth.is_super_admin() TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION auth.is_account_active() TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION auth.is_tenant_read_only(UUID) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION auth.has_permission(VARCHAR, VARCHAR) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION auth.current_user_branch_id() TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION auth.can_access_branch(UUID) TO authenticated, service_role;
 
 -- ==============================================================================
 -- SECTION 3: SEC-01 REMEDIATION: PROTECT PROFILES SECURITY FIELDS
@@ -337,6 +410,8 @@ BEGIN
     RETURN NEW;
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
+
+ALTER FUNCTION public.trg_enforce_profile_security_invariants() OWNER TO postgres;
 
 DROP TRIGGER IF EXISTS trg_profiles_security_check ON public.profiles;
 CREATE TRIGGER trg_profiles_security_check
@@ -412,6 +487,8 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
+ALTER FUNCTION public.trg_enforce_tenant_subscription_invariants() OWNER TO postgres;
+
 DROP TRIGGER IF EXISTS trg_tenants_subscription_check ON public.tenants;
 CREATE TRIGGER trg_tenants_subscription_check
     BEFORE UPDATE ON public.tenants
@@ -431,7 +508,7 @@ CREATE POLICY tenants_update_policy ON public.tenants
         OR (id = auth.current_tenant_id() AND auth.current_user_role() IN ('tenant_owner', 'admin') AND NOT auth.is_tenant_read_only(id))
     )
     WITH CHECK (
-        auth.is_super_admin()
+        auth.is_super_admin() 
         OR (
             id = auth.current_tenant_id() 
             AND auth.current_user_role() IN ('tenant_owner', 'admin')
