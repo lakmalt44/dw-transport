@@ -6,7 +6,7 @@ The development lifecycle for the **DW Transport Multi-Tenant SaaS Platform** is
 
 ```mermaid
 flowchart TD
-    P1["Phase 1\nSaaS Architecture & 86-Table Schema Review"] --> P2["Phase 2\nShared Monorepo Packages (86 Tables)"]
+    P1["Phase 1\nSaaS Architecture & 94-Table Schema Review"] --> P2["Phase 2\nShared Monorepo Packages (94 Tables)"]
     P2 --> P3["Phase 3\nSupabase Cloud Database & Multi-Tenant RLS"]
     P3 --> P4["Phase 4\nSuper Admin Platform Portal"]
     P3 --> P5["Phase 5\nTenant Admin Web Portal (Dispatch & Invoicing)"]
@@ -26,7 +26,7 @@ flowchart TD
 - **Status**: Completed / Awaiting Business Owner Approval.
 - **Objectives**:
   - Author comprehensive architectural specifications and database schema for a commercial multi-company SaaS platform.
-  - Finalize **86-table relational schema across 18 operational, financial, payroll, and compliance modules**.
+  - Finalize **94-table relational schema across 19 operational, financial, payroll, compliance, and document management modules**.
   - Establish strict multi-tenant isolation model using Supabase PostgreSQL Row-Level Security (RLS) and server-side JWT claims.
   - Define Super Admin platform dashboard capabilities (23 features) and emergency support access protocol.
   - Define 14-step company registration and onboarding workflow.
@@ -37,8 +37,9 @@ flowchart TD
   - Design Statutory EPF (8%/12%) and ETF (3% employer-only) compliance modules.
   - Design Value Added Tax (VAT) accounting, tax invoice calculations (inclusive/exclusive), and rolling 15M/60M threshold monitoring.
   - Design Custom Final Financial Report Generator with manual transaction picker and zero "Selected" terminology.
+  - Design Business Document & Letter Management Engine (Word-like editor, letterhead studio, 8 built-in document types, duplicate-safe quotation to invoice conversion).
 - **Deliverables**:
-  - `documentation/DATABASE_SCHEMA_REVIEW.md` (86 Tables, 3,700+ lines)
+  - `documentation/DATABASE_SCHEMA_REVIEW.md` (94 Tables, 4,100+ lines)
   - `documentation/PROJECT_OVERVIEW.md`
   - `documentation/SYSTEM_ARCHITECTURE.md`
   - `documentation/DEVELOPMENT_ROADMAP.md`
@@ -48,7 +49,7 @@ flowchart TD
 ### Phase 2: Shared Monorepo Packages & Domain Foundations
 - **Status**: Pending Approval of Phase 1.
 - **Objectives**:
-  - Configure `@dw/shared-types`: TypeScript interfaces, enums, DTOs, and Zod validation schemas for all 86 database tables.
+  - Configure `@dw/shared-types`: TypeScript interfaces, enums, DTOs, and Zod validation schemas for all 94 database tables.
   - Configure `@dw/business-logic`:
     - Pricing algorithms (residential/commercial dual rates, access lane fees, failed callout charges).
     - Enterprise payroll engine (daily, weekly, monthly, Activity A LKR 1,000, Activity B LKR 500, deduction priorities).
@@ -56,17 +57,18 @@ flowchart TD
     - Value Added Tax (VAT) calculation formulas (18% inclusive/exclusive) and input tax eligibility filters.
     - Sri Lankan Inland Revenue Act No. 24 of 2017 progressive tax slabs & capital allowance schedules.
     - **12 Anti-Double-Counting Calculation Rules Engine** for the Custom Financial Report Generator.
+    - **Business Document & Quotation Engine**: Word-like dynamic table operations, quotation financial math, A4 letterhead geometry clearance, and Sinhala/English Unicode sanitization.
   - Configure `@dw/database`: Typed Supabase client singleton, repository abstractions, and RLS helper queries.
 - **Verification Criteria**:
   - 100% TypeScript compilation across shared packages.
-  - Unit test suite validating calculation engines, tax formulas, and anti-double-counting invariants.
+  - Unit test suite validating calculation engines, tax formulas, document engines, and anti-double-counting invariants.
 
 ---
 
 ### Phase 3: Supabase Cloud Database, Multi-Tenant Migrations & RLS
 - **Status**: Scheduled (Requires Business Owner Sign-Off).
 - **Objectives**:
-  - Author versioned SQL migrations establishing all 86 relational tables.
+  - Author versioned SQL migrations establishing all 94 relational tables.
   - Implement and test PostgreSQL Row-Level Security (RLS) policies enforcing complete tenant isolation.
   - Implement granular RBAC authorization function `auth.has_permission(module, action)`.
   - Implement employee self-record isolation policies for `payroll_items`, `employee_loans`, and `salary_advances`.
@@ -108,6 +110,7 @@ flowchart TD
   - Implement stock tank management: non-hardcoded editable capacities, dip-tape adjustments.
   - Implement billing & invoicing: issue customer invoices, record multi-job cash allocations.
   - Implement previous pending cash collection review & allocation engine.
+  - Implement Word-Like Document & Letter Management Studio (rich canvas, letterhead studio, 8 document types, 1-click duplicate-safe quotation to invoice conversion).
   - Implement user management and granular RBAC permission matrix across 35 modules.
 - **Verification Criteria**:
   - Desktop and tablet responsive UI operational across all core tenant business workflows.
@@ -138,13 +141,14 @@ flowchart TD
   - Implement stock tank capacity editing and volume monitoring.
   - Implement review and allocation of driver blind cash collections.
   - Implement review and one-tap approval of employee loans, salary advances, and payroll runs.
+  - Implement document and quotation review, formal approvals, client dispatch, and invoice conversion.
   - Implement saved custom financial report preview and native WhatsApp PDF sharing.
 - **Verification Criteria**:
   - Real-time synchronization between Admin Web and Admin Mobile apps.
 
 ---
 
-### Phase 8: Payroll, Loans, EPF/ETF, VAT & Custom Report Engine
+### Phase 8: Payroll, Loans, EPF/ETF, VAT, Business Documents & Custom Report Engine
 - **Status**: Scheduled.
 - **Objectives**:
   - Build enterprise payroll engine: daily, weekly, monthly, and turn-based runs with automated deduction priorities.
@@ -152,8 +156,9 @@ flowchart TD
   - Build statutory EPF (8%/12%) and ETF (3% employer-only) monthly registers and bank remittance logging.
   - Build VAT management: tax invoice templates (inclusive/exclusive), input tax classification, and 15M/60M threshold monitoring.
   - Build Custom Final Financial Report Generator with manual transaction picker and zero "Selected" terminology.
+  - Build Word-Like Document Editor canvas and A4 multi-page PDF export engine with letterhead clearance margins.
   - Implement multi-page PDF export with repeated headers, page numbers, and Unicode Sinhala/English font rendering.
-  - Implement immutable JSON report snapshot storage in `custom_financial_reports.frozen_report_data`.
+  - Implement immutable JSON report and document snapshot storage.
 - **Verification Criteria**:
   - Itemized multi-page PDF generates cleanly without truncation or text clipping; zero double-counting verified.
 
@@ -185,13 +190,13 @@ flowchart TD
 
 | Milestone | Key Deliverables | Scope / Gate |
 |---|---|---|
-| **M1: SaaS Architecture** | 86-table schema review, multi-tenant isolation, subscriptions, RBAC, payroll, EPF/ETF, VAT | Phase 1 (Current) |
-| **M2: Core Packages** | `@dw/shared-types` (86 tables), `@dw/business-logic` (pricing, tax, EPF/ETF, VAT, 12 rules), `@dw/database` | Phase 2 |
-| **M3: Database & RLS** | Supabase SQL migrations (86 tables), RLS tenant isolation, DW Transport pilot seed data | Phase 3 |
+| **M1: SaaS Architecture** | 94-table schema review, multi-tenant isolation, subscriptions, RBAC, payroll, EPF/ETF, VAT, document & quotation engine | Phase 1 (Current) |
+| **M2: Core Packages** | `@dw/shared-types` (94 tables), `@dw/business-logic` (pricing, tax, EPF/ETF, VAT, document engines, 12 rules), `@dw/database` | Phase 2 |
+| **M3: Database & RLS** | Supabase SQL migrations (94 tables), RLS tenant isolation, DW Transport pilot seed data | Phase 3 |
 | **M4: Super Admin Portal** | Next.js platform admin, tenant directory, plan catalog, MRR analytics | Phase 4 |
-| **M5: Tenant Web Portal** | Next.js admin web, dispatch board, stock tanks, RBAC user management, tax portal | Phase 5 |
+| **M5: Tenant Web Portal** | Next.js admin web, dispatch board, stock tanks, document studio, RBAC user management, tax portal | Phase 5 |
 | **M6: Driver Mobile App** | React Native Expo app, blind cash intake, 4-photo fuel logs, "My Salary & Finance", offline cache | Phase 6 |
-| **M7: Admin Mobile App** | React Native Expo app, stock controls, loan/payroll approvals, WhatsApp PDF report sharing | Phase 7 |
-| **M8: Payroll & Compliance** | Multi-frequency payroll, loans/advances, EPF (8%/12%), ETF (3%), VAT (18%), custom reports | Phase 8 |
+| **M7: Admin Mobile App** | React Native Expo app, stock controls, loan/payroll approvals, document review, WhatsApp PDF sharing | Phase 7 |
+| **M8: Payroll & Compliance** | Multi-frequency payroll, loans/advances, EPF (8%/12%), ETF (3%), VAT (18%), custom reports, document engine | Phase 8 |
 | **M9: Field Trials & UAT** | Bilingual Sinhala/English UI, SMS alerts, DW Transport live fleet trial | Phase 9 |
 | **M10: Commercial Launch** | Online subscription billing, automated renewals, external tenant onboarding | Phase 10 |

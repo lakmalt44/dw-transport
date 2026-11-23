@@ -1,0 +1,9 @@
+{
+  "name": "@dw/business-logic",
+  "version": "0.1.0",
+  "private": true,
+  "main": "dist/index.js",
+  "scripts": {
+    "test": "node test/run-tests.js"
+  }
+}

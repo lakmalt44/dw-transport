@@ -2,27 +2,27 @@
 
 ## 1. Architecture Overview
 
-The **DW Transport Management System** is built on a commercial, cloud-native, multi-tenant Software-as-a-Service (SaaS) architecture utilizing an **npm workspaces monorepo**. It powers four specialized client applications backed by a single, unified **Supabase PostgreSQL 15+** cloud database engine with strict logical data isolation enforced via **PostgreSQL Row-Level Security (RLS)** across **86 relational database tables organized into 18 modules**.
+The **DW Transport Management System** is built on a commercial, cloud-native, multi-tenant Software-as-a-Service (SaaS) architecture utilizing an **npm workspaces monorepo**. It powers four specialized client applications backed by a single, unified **Supabase PostgreSQL 15+** cloud database engine with strict logical data isolation enforced via **PostgreSQL Row-Level Security (RLS)** across **94 relational database tables organized into 19 modules**.
 
 ```mermaid
 flowchart TB
     subgraph ClientLayer["Client Layer (Applications)"]
         PlatformPortal["Platform Admin Portal\n(Next.js 14 + TypeScript)\nSuper Admin SaaS Governance"]
-        TenantWeb["Tenant Admin Web Portal\n(Next.js 14 + TypeScript)\nDispatch, Financials, Payroll, EPF/ETF, VAT & Reports"]
-        TenantApp["Tenant Admin Mobile App\n(React Native + Expo)\nExecutive Controls, Payroll Approvals & WhatsApp Sharing"]
+        TenantWeb["Tenant Admin Web Portal\n(Next.js 14 + TypeScript)\nDispatch, Financials, Payroll, EPF/ETF, VAT, Documents & Reports"]
+        TenantApp["Tenant Admin Mobile App\n(React Native + Expo)\nExecutive Controls, Payroll Approvals, Document Studio & WhatsApp"]
         DriverApp["Driver Mobile App\n(React Native + Expo)\nAndroid First (Rugged, Blind Intake & Personal Finance)"]
     end
 
     subgraph MonorepoPackages["Shared Workspace Packages"]
-        ST["@dw/shared-types\n(86 Table DTOs, Enums, Zod Schemas)"]
-        BL["@dw/business-logic\n(Pricing, IRA No. 24 Tax, EPF/ETF, VAT, 12 Anti-Double-Counting Rules)"]
+        ST["@dw/shared-types\n(94 Table DTOs, Enums, Zod Schemas)"]
+        BL["@dw/business-logic\n(Pricing, IRA No. 24 Tax, EPF/ETF, VAT, Document Engine, 12 Rules)"]
         DB["@dw/database\n(Supabase Client, Repositories, RLS Helpers)"]
     end
 
     subgraph Backend["Cloud Backend & Infrastructure (Supabase)"]
         Auth["Supabase Auth\n(JWT Tenant Claims, Granular RBAC, Phone/Email)"]
-        Postgres[("Supabase PostgreSQL 15+\nShared Central Multi-Tenant Database\n(86 Relational Tables & RLS)")]
-        Storage["Supabase Storage\n(Job Photos, Fuel 4-Angle Proofs, Invoices, Payslips)\nIsolated Buckets per Tenant"]
+        Postgres[("Supabase PostgreSQL 15+\nShared Central Multi-Tenant Database\n(94 Relational Tables & RLS)")]
+        Storage["Supabase Storage\n(Job Photos, Fuel 4-Angle Proofs, Invoices, Payslips, Documents)\nIsolated Buckets per Tenant"]
         Realtime["Supabase Realtime\n(Live Fleet Dispatch & Telemetry)"]
     end
 
@@ -69,9 +69,10 @@ dw-transport-saas/
 │   ├── admin-mobile/      # Tenant Admin Mobile App (React Native with Expo)
 │   └── driver-mobile/     # Driver & Helper Mobile App (React Native with Expo, Android-first)
 ├── packages/
-│   ├── shared-types/      # TypeScript interfaces, enums, DTOs for all 86 database tables
+│   ├── shared-types/      # TypeScript interfaces, enums, DTOs for all 94 database tables
 │   ├── business-logic/    # Pure math calculation engines:
 │   │                      # - Dual residential/commercial pricing & failed callout fees
+│   │                      # - Word-like dynamic table engine, quotation math, letterhead geometry, and Unicode (Sinhala)
 │   │                      # - Enterprise multi-frequency payroll (Daily, Weekly, Monthly, Turns)
 │   │                      # - Statutory EPF (8%/12%) and ETF (3% employer-only) calculation rules
 │   │                      # - VAT calculation (18% inclusive/exclusive) and threshold monitoring
@@ -111,6 +112,7 @@ dw-transport-saas/
   - VAT management: Tax invoice creation (exclusive/inclusive), input VAT classification, and threshold tracking (15M/60M).
   - **Custom Final Financial Report Generator**: Manual transaction picker across non-contiguous dates with zero "Selected" terminology.
   - **Sole Proprietorship Tax Engine**: Category-specific capital allowance schedules, add-back adjustments, and accountant certification portal.
+  - **Word-Like Document & Letter Management Studio**: Full rich-text canvas with Sinhala/English Unicode, dynamic tables, letterhead clearance margins, 8 built-in document types, and 1-click duplicate-safe quotation to invoice conversion.
 
 ### 3.3 Tenant Admin Mobile App (`apps/admin-mobile`)
 - **Target User**: Tenant Business Owner on the go.
@@ -120,6 +122,7 @@ dw-transport-saas/
   - Real-time stock tank capacity adjustments and volume monitoring.
   - Review and allocate blind previous pending cash collections logged by drivers.
   - Review and approve employee loans, salary advances, and batch payroll runs.
+  - Document & Quotation review, formal approvals, client dispatch, and invoice conversion.
   - Saved custom financial report preview and native WhatsApp PDF sharing.
 
 ### 3.4 Driver Mobile App (`apps/driver-mobile`)
@@ -138,7 +141,7 @@ dw-transport-saas/
 
 ## 4. Multi-Tenant Database Architecture & Row-Level Security
 
-All client applications connect to a single **Supabase PostgreSQL 15+** database hosting **86 relational tables**.
+All client applications connect to a single **Supabase PostgreSQL 15+** database hosting **94 relational tables across 19 cohesive modules**.
 
 ```mermaid
 flowchart TD
@@ -195,6 +198,7 @@ Supabase Storage is partitioned into structured directories enforcing tenant bou
 - `tenants/{tenant_id}/payslips/{payroll_run_id}/`: Digital PDF payslips for employees.
 - `tenants/{tenant_id}/statutory/{period}/`: Scanned bank deposit slips for EPF and ETF remittances.
 - `tenants/{tenant_id}/tax/{tax_year}/`: Capital asset purchase vouchers and accountant audit sign-offs.
+- `tenants/{tenant_id}/documents/{document_id}/`: Scanned signed acceptance slips, site permits, and frozen immutable PDF versions.
 - `tenants/{tenant_id}/reports/{report_id}/`: Generated and frozen custom financial report PDFs.
 - `platform/invoices/{invoice_id}/`: SaaS subscription invoices issued to tenants.
 

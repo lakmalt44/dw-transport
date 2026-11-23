@@ -1,5 +1,5 @@
 # DW Transport Management System — Commercial Multi-Tenant SaaS Platform Master Database Design Review (Phase 2)
-## Enterprise Multi-Company Architecture, Tenant Isolation, Subscription Plans, Granular RBAC, Comprehensive Payroll, Employee Loans & Advances, Statutory EPF/ETF Compliance, VAT Accounting & 86-Table Relational Schema
+## Enterprise Multi-Company Architecture, Tenant Isolation, Subscription Plans, Granular RBAC, Comprehensive Payroll, Employee Loans & Advances, Statutory EPF/ETF Compliance, VAT Accounting, Business Document & Letter Management & 94-Table Relational Schema
 
 ---
 
@@ -49,9 +49,9 @@ flowchart TD
 
 ---
 
-### 1.3 Architectural Classification of the 86 Database Tables
+### 1.3 Architectural Classification of the 94 Database Tables
 
-The master schema comprises **86 tables** categorized into 6 architectural tiers:
+The master schema comprises **94 tables** categorized into 7 architectural tiers:
 
 ```mermaid
 graph TD
@@ -79,11 +79,16 @@ graph TD
         S1["statutory_contribution_rules\nemployee_epf_profiles\nemployee_etf_profiles\nepf_contribution_records\netf_contribution_records\nstatutory_payment_records\ntenant_tax_registrations\nvat_rate_rules\nvat_tax_categories\ninvoice_tax_lines\npurchase_tax_lines\nvat_periods\nvat_return_summaries\nvat_adjustments"]
     end
 
+    subgraph T7["Tier 7: Business Document, Letter & Quotation Management (8 Tables)"]
+        D1["tenant_letterheads\ndocument_templates\ndocuments\ndocument_versions\ndocument_sections\ndocument_tables\ndocument_attachments\ndocument_approval_history"]
+    end
+
     T1 --> T2
     T2 --> T3
     T3 --> T4
     T3 --> T5
     T5 --> T6
+    T3 --> T7
 ```
 
 1. **Global Platform & SaaS Governance (12 Tables)**: Managed exclusively by the Super Admin platform operator. Governs company registrations, subscription tiers, platform invoices, lifecycle transitions, announcements, support grants, and the global catalog of permission definitions.
@@ -92,6 +97,7 @@ graph TD
 4. **Custom Financial Report Generator (2 Tables)**: Tenant-owned tables supporting non-contiguous manual transaction selection across dates and storing immutable report snapshots with exact terminology.
 5. **Enterprise Employee Registry, Payroll & Employee Finance (11 Tables)**: Manages all employee types (drivers, helpers, office staff, supervisors, accountants, branch managers), multi-frequency payroll (daily, weekly, monthly, per-turn, commission), employee loans, and salary advances.
 6. **Statutory EPF, ETF & VAT Tax Compliance (13 Tables)**: Manages effective-dated statutory rules for EPF (8%/12%), ETF (3% employer-only), monthly statutory registers, and comprehensive VAT accounting (18% standard, exclusive/inclusive, input tax recovery, and 15M/60M threshold monitoring).
+7. **Business Document, Letter & Quotation Management (8 Tables)**: Word-like document editor, tenant company letterheads, 8 built-in document types, multi-page A4 layout with Sinhala/English Unicode support, dynamic embedded tables, formal approval workflow, immutable PDF snapshots, quotation pricing math, and 1-click duplicate-safe conversion to invoice.
 
 ---
 
@@ -304,9 +310,9 @@ A summary-only report is strictly rejected. The final export itemizes every sing
 
 ---
 
-## 7. Complete 86-Table Relational Database Schema Specification
+## 7. Complete 94-Table Relational Database Schema Specification
 
-The master database schema is organized into 12 cohesive operational, logistics, financial, and multi-tenant SaaS governance modules:
+The master database schema is organized into 19 cohesive operational, logistics, financial, payroll, compliance, and document management modules:
 
 ```mermaid
 erDiagram
@@ -2483,6 +2489,245 @@ erDiagram
 
 ---
 
+### Module 19: Business Document, Letter & Quotation Management Engine
+
+#### 2.87 Table: `tenant_letterheads` (Company Letterhead & A4 Layout Profiles)
+- **Purpose**: Stores tenant company letterhead assets, header/footer configuration, vector/raster logos, contact details, business registration numbers, tax identifiers, bank account summaries, and exact A4 printable margin clearances (in millimeters) to ensure zero overlap between company header/footer and dynamic document body text. Supports versioning and active status toggling.
+- **Ownership Scope**: **Tenant-Owned**.
+
+| Column Name | PostgreSQL Type | Constraints | Default | Description |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | `gen_random_uuid()` | Letterhead profile UUID |
+| `tenant_id` | `UUID` | NOT NULL, FK -> `tenants(id)` ON DELETE RESTRICT | None | Owning tenant organization |
+| `letterhead_name` | `VARCHAR(100)` | NOT NULL | None | Descriptive name (`Standard Corporate Letterhead`) |
+| `is_active` | `BOOLEAN` | NOT NULL | `TRUE` | Active availability status |
+| `is_default` | `BOOLEAN` | NOT NULL | `FALSE` | Default letterhead for new documents |
+| `version` | `INTEGER` | NOT NULL | `1` | Incremental letterhead revision number |
+| `logo_storage_path` | `TEXT` | NULL | None | Storage bucket path to company logo image |
+| `company_name` | `VARCHAR(255)` | NOT NULL | None | Formal legal company name |
+| `tagline` | `VARCHAR(255)` | NULL | None | Marketing slogan or service description |
+| `address_line1` | `VARCHAR(255)` | NOT NULL | None | Physical operating / registered address |
+| `address_line2` | `VARCHAR(255)` | NULL | None | Address line 2 |
+| `city` | `VARCHAR(100)` | NOT NULL | None | City / Municipality |
+| `contact_numbers` | `TEXT[]` | NOT NULL | `'{}'` | Array of telephone and hotline numbers |
+| `email` | `VARCHAR(150)` | NULL | None | Official company communication email |
+| `web_url` | `VARCHAR(255)` | NULL | None | Company corporate website |
+| `business_registration_number`| `VARCHAR(100)`| NULL | None | BRN / Company Registration Number |
+| `tax_identification_number`| `VARCHAR(50)` | NULL | None | Inland Revenue Tax Identification Number (TIN) |
+| `vat_registration_number` | `VARCHAR(50)` | NULL | None | Value Added Tax registration number |
+| `bank_details` | `TEXT` | NULL | None | Bank account, branch, and swift instructions |
+| `footer_disclaimer` | `TEXT` | NULL | None | Standard corporate disclaimer or registration text |
+| `header_height_mm` | `NUMERIC(6, 2)`| NOT NULL | `40.00` | Header clearance height in millimeters |
+| `footer_height_mm` | `NUMERIC(6, 2)`| NOT NULL | `25.00` | Footer clearance height in millimeters |
+| `margin_top_mm` | `NUMERIC(6, 2)`| NOT NULL | `45.00` | Dynamic top printable margin (header + safety) |
+| `margin_bottom_mm` | `NUMERIC(6, 2)`| NOT NULL | `30.00` | Dynamic bottom printable margin (footer + safety) |
+| `margin_left_mm` | `NUMERIC(6, 2)`| NOT NULL | `20.00` | Left printable margin |
+| `margin_right_mm` | `NUMERIC(6, 2)`| NOT NULL | `20.00` | Right printable margin |
+| `background_watermark_url`| `TEXT` | NULL | None | Optional light opacity watermark image |
+| `created_by` | `UUID` | NOT NULL, FK -> `profiles(id)` ON DELETE RESTRICT | None | Creator user ID |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Creation timestamp |
+| `updated_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Last modification timestamp |
+
+- **Integrity Constraint**: `UNIQUE (tenant_id, letterhead_name, version)`
+
+---
+
+#### 2.88 Table: `document_templates` (Standardized Document & Quotation Templates)
+- **Purpose**: Defines standardized, reusable document templates across the 8 built-in document types and tenant-defined custom formats. Supports default language selection (Sinhala, English, Bilingual), default letterhead linkage, pre-filled paragraphs, reusable tables, auto-numbering prefixes, and payment term definitions.
+- **Ownership Scope**: **Tenant-Owned**.
+
+| Column Name | PostgreSQL Type | Constraints | Default | Description |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | `gen_random_uuid()` | Template UUID |
+| `tenant_id` | `UUID` | NOT NULL, FK -> `tenants(id)` ON DELETE RESTRICT | None | Owning tenant organization |
+| `template_name` | `VARCHAR(150)` | NOT NULL | None | Template title (`Commercial Gully Bowser Quotation`) |
+| `document_type` | `VARCHAR(50)` | NOT NULL, CHECK (`document_type IN ('quotation', 'official_letter', 'service_proposal', 'payment_reminder', 'payment_confirmation', 'service_agreement', 'customer_statement', 'custom')`) | None | Target document classification |
+| `description` | `TEXT` | NULL | None | Guidance notes on when to use this template |
+| `default_language` | `VARCHAR(10)` | NOT NULL, CHECK (`default_language IN ('en', 'si', 'bilingual')`) | `'en'` | Default authoring language |
+| `default_letterhead_id` | `UUID` | NULL, FK -> `tenant_letterheads(id)` ON DELETE SET NULL | None | Pre-linked corporate letterhead |
+| `numbering_prefix` | `VARCHAR(20)` | NOT NULL | `'DOC'` | Auto-numbering prefix (`QUO`, `LTR`, `AGR`, `REM`) |
+| `is_quotation_template` | `BOOLEAN` | NOT NULL | `FALSE` | Enables quotation calculation grid |
+| `default_validity_days` | `INTEGER` | NOT NULL | `30` | Default expiration period in calendar days |
+| `default_payment_terms_days`| `INTEGER` | NOT NULL | `14` | Default payment due window in days |
+| `default_sections_json` | `JSONB` | NOT NULL | `'[]'::jsonb` | Ordered array of default section AST blocks |
+| `default_table_structure_json`| `JSONB` | NULL | None | Reusable table schema definitions |
+| `terms_and_conditions` | `TEXT` | NULL | None | Default legal terms and operational clauses |
+| `is_active` | `BOOLEAN` | NOT NULL | `TRUE` | Template availability toggle |
+| `is_system_template` | `BOOLEAN` | NOT NULL | `FALSE` | Built-in platform template indicator |
+| `created_by` | `UUID` | NOT NULL, FK -> `profiles(id)` ON DELETE RESTRICT | None | Creator user ID |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Creation timestamp |
+| `updated_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Last modification timestamp |
+
+- **Integrity Constraint**: `UNIQUE (tenant_id, template_name)`
+
+---
+
+#### 2.89 Table: `documents` (Master Business Documents, Letters & Quotations)
+- **Purpose**: Master table for all official letters, quotations, proposals, payment letters, service agreements, customer statements, and custom documents created within the system. Tracks document lifecycle (`draft`, `pending_approval`, `approved`, `sent`, `accepted`, `rejected`, `expired`, `cancelled`, `archived`), customer associations, quotation pricing totals, converted invoice linkage, and safe deletion states.
+- **Ownership Scope**: **Tenant-Owned**.
+
+| Column Name | PostgreSQL Type | Constraints | Default | Description |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | `gen_random_uuid()` | Master document UUID |
+| `tenant_id` | `UUID` | NOT NULL, FK -> `tenants(id)` ON DELETE RESTRICT | None | Owning tenant organization |
+| `document_number` | `VARCHAR(50)` | NOT NULL | None | Unique sequential reference (`QUO-2026-0042`) |
+| `document_type` | `VARCHAR(50)` | NOT NULL, CHECK (`document_type IN ('quotation', 'official_letter', 'service_proposal', 'payment_reminder', 'payment_confirmation', 'service_agreement', 'customer_statement', 'custom')`) | None | Document category |
+| `template_id` | `UUID` | NULL, FK -> `document_templates(id)` ON DELETE SET NULL | None | Source template if generated from template |
+| `letterhead_id` | `UUID` | NULL, FK -> `tenant_letterheads(id)` ON DELETE SET NULL | None | Selected letterhead (frozen upon approval) |
+| `customer_id` | `UUID` | NULL, FK -> `customers(id)` ON DELETE RESTRICT | None | Linked customer CRM account |
+| `title` | `VARCHAR(255)` | NOT NULL | None | Internal document title |
+| `subject` | `VARCHAR(255)` | NULL | None | Formal letter subject line |
+| `recipient_name` | `VARCHAR(150)` | NOT NULL | None | Recipient contact person / designation |
+| `recipient_organization`| `VARCHAR(200)`| NULL | None | Recipient company or department |
+| `recipient_address` | `TEXT` | NULL | None | Recipient postal delivery address |
+| `recipient_contact_number`| `VARCHAR(50)` | NULL | None | Recipient phone / mobile number |
+| `recipient_email` | `VARCHAR(150)` | NULL | None | Recipient email address |
+| `primary_language` | `VARCHAR(10)` | NOT NULL, CHECK (`primary_language IN ('en', 'si', 'bilingual')`) | `'en'` | Primary document authoring language |
+| `status` | `VARCHAR(30)` | NOT NULL, CHECK (`status IN ('draft', 'pending_approval', 'approved', 'sent', 'accepted', 'rejected', 'expired', 'cancelled', 'archived')`) | `'draft'` | Lifecycle state |
+| `issue_date` | `DATE` | NOT NULL | `CURRENT_DATE` | Official issue date |
+| `expiry_date` | `DATE` | NULL | None | Expiration date for quotations / proposals |
+| `current_version` | `INTEGER` | NOT NULL | `1` | Active working version number |
+| `is_quotation` | `BOOLEAN` | NOT NULL | `FALSE` | Special quotation mode flag |
+| `quotation_total_loads` | `INTEGER` | NULL | `0` | Sum of bowser loads quoted |
+| `quotation_total_liters`| `NUMERIC(12, 2)`| NULL | `0.00` | Sum of estimated physical sludge liters |
+| `quotation_subtotal_lkr`| `NUMERIC(14, 2)`| NULL | `0.00` | Gross subtotal before overall discount & taxes |
+| `quotation_discount_lkr`| `NUMERIC(14, 2)`| NULL | `0.00` | Total discount amount |
+| `quotation_tax_lkr` | `NUMERIC(14, 2)`| NULL | `0.00` | Total calculated VAT amount |
+| `quotation_total_amount_lkr`| `NUMERIC(14, 2)`| NULL | `0.00` | Grand total payable in LKR |
+| `is_converted_to_invoice`| `BOOLEAN` | NOT NULL | `FALSE` | Conversion flag preventing duplicates |
+| `converted_invoice_id` | `UUID` | NULL, FK -> `invoices(id)` ON DELETE SET NULL | None | Resulting commercial invoice UUID |
+| `converted_at` | `TIMESTAMPTZ` | NULL | None | Timestamp of conversion to invoice |
+| `converted_by` | `UUID` | NULL, FK -> `profiles(id)` ON DELETE SET NULL | None | User executing the invoice conversion |
+| `sent_at` | `TIMESTAMPTZ` | NULL | None | Timestamp document sent to customer |
+| `sent_via` | `VARCHAR(50)` | NULL, CHECK (`sent_via IS NULL OR sent_via IN ('whatsapp', 'email', 'print_handover', 'manual')`) | None | Customer delivery channel |
+| `approved_by` | `UUID` | NULL, FK -> `profiles(id)` ON DELETE SET NULL | None | Authorizing administrator UUID |
+| `approved_at` | `TIMESTAMPTZ` | NULL | None | Approval timestamp |
+| `rejected_reason` | `TEXT` | NULL | None | Audit reason for rejection |
+| `cancelled_reason` | `TEXT` | NULL | None | Audit reason for cancellation |
+| `created_by` | `UUID` | NOT NULL, FK -> `profiles(id)` ON DELETE RESTRICT | None | Author user ID |
+| `updated_by` | `UUID` | NOT NULL, FK -> `profiles(id)` ON DELETE RESTRICT | None | Last editing user ID |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Creation timestamp |
+| `updated_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Modification timestamp |
+| `deleted_at` | `TIMESTAMPTZ` | NULL | None | Soft delete timestamp (safe deletion policy) |
+
+- **Integrity Constraint**: `UNIQUE (tenant_id, document_number)`
+
+---
+
+#### 2.90 Table: `document_versions` (Immutable Version Snapshots & Audit Trails)
+- **Purpose**: Stores historical versions of documents. When a document is approved, finalized, sent, or revised, an immutable snapshot of its complete JSON Abstract Syntax Tree (AST), compiled HTML, rendered PDF storage path, and cryptographic SHA-256 hash is permanently recorded.
+- **Ownership Scope**: **Tenant-Owned**.
+
+| Column Name | PostgreSQL Type | Constraints | Default | Description |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | `gen_random_uuid()` | Version record UUID |
+| `tenant_id` | `UUID` | NOT NULL, FK -> `tenants(id)` ON DELETE RESTRICT | None | Owning tenant organization |
+| `document_id` | `UUID` | NOT NULL, FK -> `documents(id)` ON DELETE CASCADE | None | Linked master document |
+| `version_number` | `INTEGER` | NOT NULL | None | Version sequence number (1, 2, 3...) |
+| `letterhead_snapshot_json`| `JSONB` | NOT NULL | None | Frozen letterhead metadata at compilation |
+| `sections_snapshot_json` | `JSONB` | NOT NULL | None | Complete content sections AST |
+| `tables_snapshot_json` | `JSONB` | NOT NULL | None | Complete table grids, cells, and values |
+| `compiled_html` | `TEXT` | NOT NULL | None | Fully assembled standalone HTML document |
+| `pdf_storage_path` | `TEXT` | NULL | None | Supabase Storage path to generated PDF |
+| `sha256_hash` | `VARCHAR(64)` | NOT NULL | None | SHA-256 integrity checksum of compiled output |
+| `change_summary` | `TEXT` | NULL | None | Notes summarizing changes in this version |
+| `created_by` | `UUID` | NOT NULL, FK -> `profiles(id)` ON DELETE RESTRICT | None | User compiling this version |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Compilation timestamp |
+
+- **Integrity Constraint**: `UNIQUE (document_id, version_number)`
+
+---
+
+#### 2.91 Table: `document_sections` (Modular Content Sections, Paragraphs & Flow Blocks)
+- **Purpose**: Represents the ordered blocks making up the document canvas in the Word-like editor. Sections can be paragraphs, headings, bullet lists, numbered lists, page breaks, horizontal dividers, image/signature boxes, or quotation financial line-item containers.
+- **Ownership Scope**: **Tenant-Owned**.
+
+| Column Name | PostgreSQL Type | Constraints | Default | Description |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | `gen_random_uuid()` | Section UUID |
+| `tenant_id` | `UUID` | NOT NULL, FK -> `tenants(id)` ON DELETE RESTRICT | None | Owning tenant organization |
+| `document_id` | `UUID` | NOT NULL, FK -> `documents(id)` ON DELETE CASCADE | None | Linked master document |
+| `section_order` | `INTEGER` | NOT NULL | None | Vertical ordering sequence index (1, 2, 3...) |
+| `section_type` | `VARCHAR(50)` | NOT NULL, CHECK (`section_type IN ('heading_1', 'heading_2', 'heading_3', 'paragraph', 'bullet_list', 'numbered_list', 'table', 'quotation_items', 'signature_block', 'image', 'page_break', 'horizontal_rule')`) | None | Section element type |
+| `language` | `VARCHAR(10)` | NOT NULL, CHECK (`language IN ('en', 'si', 'bilingual')`) | `'en'` | Section language code |
+| `rich_content_json` | `JSONB` | NOT NULL | `'{}'::jsonb` | Rich-text formatting AST delta |
+| `plain_text` | `TEXT` | NULL | None | Full-text searchable Unicode plain text |
+| `alignment` | `VARCHAR(20)` | NOT NULL, CHECK (`alignment IN ('left', 'center', 'right', 'justify')`) | `'left'` | Paragraph alignment |
+| `font_size_pt` | `NUMERIC(4, 1)`| NULL | `11.0` | Font point size |
+| `is_bold` | `BOOLEAN` | NOT NULL | `FALSE` | Bold styling flag |
+| `is_italic` | `BOOLEAN` | NOT NULL | `FALSE` | Italic styling flag |
+| `is_underline` | `BOOLEAN` | NOT NULL | `FALSE` | Underline styling flag |
+| `page_break_before` | `BOOLEAN` | NOT NULL | `FALSE` | Forces page break before this section |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Creation timestamp |
+| `updated_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Modification timestamp |
+
+- **Integrity Constraint**: `UNIQUE (document_id, section_order)`
+
+---
+
+#### 2.92 Table: `document_tables` (Word-Like Dynamic Embedded Tables)
+- **Purpose**: Defines structured data tables inserted anywhere inside the document body. Tracks headers, dynamic columns, row data, column widths (percentages), border styling, cell alignment, and summary rows.
+- **Ownership Scope**: **Tenant-Owned**.
+
+| Column Name | PostgreSQL Type | Constraints | Default | Description |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | `gen_random_uuid()` | Table structure UUID |
+| `tenant_id` | `UUID` | NOT NULL, FK -> `tenants(id)` ON DELETE RESTRICT | None | Owning tenant organization |
+| `document_id` | `UUID` | NOT NULL, FK -> `documents(id)` ON DELETE CASCADE | None | Linked master document |
+| `section_id` | `UUID` | NOT NULL, FK -> `document_sections(id)` ON DELETE CASCADE | None | Linked section container |
+| `table_order` | `INTEGER` | NOT NULL | `1` | Sequence order within section |
+| `table_title` | `VARCHAR(150)` | NULL | None | Optional table caption / header title |
+| `column_definitions` | `JSONB` | NOT NULL | None | Array of columns with widths, titles, alignments |
+| `rows_data` | `JSONB` | NOT NULL | None | Two-dimensional matrix of cell objects |
+| `border_style` | `VARCHAR(30)` | NOT NULL, CHECK (`border_style IN ('none', 'single', 'double', 'striped', 'grid')`) | `'single'` | Table border styling rule |
+| `has_header_row` | `BOOLEAN` | NOT NULL | `TRUE` | Formats first row as bold table header |
+| `repeat_header_on_page_break`| `BOOLEAN` | NOT NULL | `TRUE` | Repeats header on subsequent pages in PDF |
+| `has_summary_row` | `BOOLEAN` | NOT NULL | `FALSE` | Enables calculation summary bottom row |
+| `summary_calculations`| `JSONB` | NULL | None | Formula / column sum configuration |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Creation timestamp |
+| `updated_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Modification timestamp |
+
+---
+
+#### 2.93 Table: `document_attachments` (Scanned Proofs, Signed Copies & Supporting Files)
+- **Purpose**: Stores file attachments linked to business documents, such as customer-signed physically printed quotation acceptance slips, municipal disposal permits, site layout blueprints, and scanned bank deposit receipts.
+- **Ownership Scope**: **Tenant-Owned**.
+
+| Column Name | PostgreSQL Type | Constraints | Default | Description |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | `gen_random_uuid()` | Attachment UUID |
+| `tenant_id` | `UUID` | NOT NULL, FK -> `tenants(id)` ON DELETE RESTRICT | None | Owning tenant organization |
+| `document_id` | `UUID` | NOT NULL, FK -> `documents(id)` ON DELETE CASCADE | None | Linked master document |
+| `file_name` | `VARCHAR(255)` | NOT NULL | None | Original uploaded filename |
+| `file_type` | `VARCHAR(100)` | NOT NULL | None | MIME type (`application/pdf`, `image/jpeg`) |
+| `file_size_bytes` | `BIGINT` | NOT NULL | None | File size in bytes (max 10MB per file) |
+| `storage_path` | `TEXT` | NOT NULL | None | Supabase Storage isolated tenant path |
+| `description` | `TEXT` | NULL | None | Explanatory note for the attachment |
+| `uploaded_by` | `UUID` | NOT NULL, FK -> `profiles(id)` ON DELETE RESTRICT | None | Uploader user ID |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Upload timestamp |
+
+---
+
+#### 2.94 Table: `document_approval_history` (Formal Multi-Tier Approval & Verification Ledger)
+- **Purpose**: Immutable audit ledger tracking every status change, approval submission, executive approval, rejection with notes, customer acceptance timestamp, and cancellation event across the document lifecycle.
+- **Ownership Scope**: **Tenant-Owned**.
+
+| Column Name | PostgreSQL Type | Constraints | Default | Description |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | `gen_random_uuid()` | Approval audit entry UUID |
+| `tenant_id` | `UUID` | NOT NULL, FK -> `tenants(id)` ON DELETE RESTRICT | None | Owning tenant organization |
+| `document_id` | `UUID` | NOT NULL, FK -> `documents(id)` ON DELETE CASCADE | None | Linked master document |
+| `action` | `VARCHAR(50)` | NOT NULL, CHECK (`action IN ('draft_created', 'edited', 'submitted_for_approval', 'approved', 'rejected', 'sent_to_customer', 'customer_accepted', 'customer_rejected', 'converted_to_invoice', 'cancelled', 'archived')`) | None | Audit action code |
+| `from_status` | `VARCHAR(30)` | NOT NULL | None | State machine initial status |
+| `to_status` | `VARCHAR(30)` | NOT NULL | None | State machine resultant status |
+| `performed_by` | `UUID` | NOT NULL, FK -> `profiles(id)` ON DELETE RESTRICT | None | Executing user profile UUID |
+| `comments` | `TEXT` | NULL | None | Mandatory explanatory remarks for reject/cancel |
+| `ip_address` | `INET` | NULL | None | Client IP address for security audit |
+| `user_agent` | `TEXT` | NULL | None | Browser / mobile user agent string |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL | `NOW()` | Audit event timestamp |
+
+---
+
 ---
 
 ## 8. Advanced Payment Management & Allocation Engine
@@ -3281,7 +3526,197 @@ For employees with cash collection duties (Drivers):
 
 ---
 
-## 17. Approved SAFE DELETE Policy & Operational Lifecycle Rules
+## 17. Business Document, Official Letter & Quotation Management Engine Architecture
+
+### 17.1 Executive Overview & Architectural Need
+In standard enterprise operations, gully bowser and waste logistics companies must frequently communicate formally with industrial clients, corporate factories, hotels, municipal councils, and residential property owners. Beyond raw transactional invoices, businesses must generate:
+1. **Formal Commercial Quotations** detailing bowser capacities, load estimates, suction hose lengths, unit rates, and payment conditions.
+2. **Official Business Letters** addressing government authorities, industrial park boards, or corporate facility managers.
+3. **Service Proposals & Tender Submissions** for large annual wastewater disposal contracts.
+4. **Payment Reminder Letters** for overdue customer balances.
+5. **Payment Confirmation Letters & Formal Receipts** acknowledging bulk bank settlements.
+6. **Annual Service Agreements** establishing scheduled monthly or quarterly gully cleaning frequencies.
+7. **Customer Statement Letters** summarizing multi-job historical balances.
+8. **Custom Documents** tailored to bespoke business requests.
+
+Rather than forcing users to rely on external desktop word processors (e.g. Microsoft Word or Google Docs) with disconnected pricing data and fragmented file storage, the DW Transport SaaS platform integrates a native, **Word-Like Document & Letter Management Engine** directly into the cloud platform.
+
+```mermaid
+flowchart TD
+    subgraph DocumentAuthoring["1. Document Authoring Canvas (Word-Like Editor)"]
+        W1["Sinhala & English Unicode Editor\n(NFC Normalized, Iskoola Pota / Noto Sans)"]
+        W2["Rich Formatting (H1-H3, Bold, Italic, Alignments)"]
+        W3["Dynamic Tables Anywhere (Row/Col Insert, Auto-Width)"]
+        W4["Image, Signature & Rubber Stamp Placement"]
+        W5["A4 Layout & Page Breaks Engine"]
+    end
+
+    subgraph LetterheadSystem["2. Letterhead & A4 Geometry Engine"]
+        L1["Tenant Letterhead Asset Profiles (Table 2.87)"]
+        L2["Header & Footer Clearance Margin Engine (Zero Overlap)"]
+        L3["Immutable Version Snapshot on Approval (Table 2.90)"]
+    end
+
+    subgraph DocumentLifecycle["3. Document Workflow & Conversion"]
+        D1["Draft State (Save & Reopen)"]
+        D2["Approval Workflow (Role-Enforced)"]
+        D3["Multi-Page A4 PDF Generation Engine"]
+        D4["1-Click Conversion to Draft Invoice (Table 2.16)"]
+        D5["WhatsApp & Email Direct Dispatch"]
+    end
+
+    DocumentAuthoring --> LetterheadSystem
+    LetterheadSystem --> DocumentLifecycle
+    D4 -.->|"Duplicate-Safe Link"| Inv["invoices / invoice_items"]
+```
+
+---
+
+### 17.2 Word-Like Document Editor Specification
+The document authoring canvas in Admin Web and Admin Mobile is architected around an extensible structured rich-text Abstract Syntax Tree (AST) supporting:
+1. **Bilingual Sinhala & English Unicode Typing**:
+   - Native support for Sinhala characters (`\u0D80-\u0DFF`) and standard English text.
+   - Automatic Unicode NFC (Canonical Decomposition followed by Canonical Composition) normalization upon keystroke and paste, guaranteeing correct rendering of Sinhala vowel signs (*kombuwa*, *aepilla*, *ispilla*) and compound consonants (*bandi akuru* using Zero-Width Joiner `\u200D`).
+   - Unicode-safe string truncation and segmenter integration (`Intl.Segmenter`) preventing glyph corruption.
+2. **Typography & Hierarchical Formatting**:
+   - Headings (H1, H2, H3) and standard body paragraphs.
+   - Text styling: Bold (`**`), Italic (`*`), Underline (`__`), Strikethrough.
+   - Alignment options: Left-align, Center, Right-align, and Justified.
+   - Font scale selector (8pt, 9pt, 10pt, 11pt default, 12pt, 14pt, 16pt, 20pt, 24pt, 32pt).
+   - Bulleted lists and automated decimal numbered lists (`1.`, `2.`, `3.`).
+3. **Word-Like Dynamic Embedded Tables (Table 2.92)**:
+   - Tables can be inserted at any cursor position inside the document canvas.
+   - Add or remove rows and columns with a single click.
+   - Column widths configured as normalized percentages summing to 100%, with drag-to-resize support.
+   - Configurable border styling: Single line border, Double line, Striped rows, or Clean borderless.
+   - Individual cell alignment (left, center, right, numeric right-aligned) and background color highlights.
+   - Dynamic numeric column summation formula support (e.g. summing service line subtotals).
+   - Automatic table header repetition across multi-page A4 PDF page breaks.
+4. **Media, Signatures & Corporate Rubber Stamps**:
+   - Embedded image placement with inline or wrapped text flow.
+   - Digital signature capture block for depot managers and company directors.
+   - Official company rubber stamp overlay with alpha-channel transparency.
+5. **Page Layout & Margin Engine**:
+   - True A4 page preview (210mm × 297mm).
+   - Visual page break dividers and explicit manual page breaks (`page_break` block).
+   - Dynamic top and bottom margin clearances determined by the active company letterhead.
+6. **Autosave & Draft Reopening**:
+   - Continuous autosave to browser local storage and periodic cloud synchronization to Table 2.89 `documents` and Table 2.91 `document_sections`.
+   - Users can close drafts and reopen them at any time from Admin Web or Admin Mobile without losing work.
+
+---
+
+### 17.3 Company Letterhead Engine & Zero-Overlap Geometry
+To ensure professional presentation across different corporate identities, the platform provides a dedicated **Letterhead Engine** (Table 2.87 `tenant_letterheads`):
+1. **Asset Management**:
+   - Upload high-resolution corporate header/footer graphics (PDF, PNG, SVG, JPG).
+   - Configure structured company identity: Legal company name, tagline, business registration number (BRN), tax identification number (TIN), VAT number, registered address, telephone numbers, official email, website, and bank settlement instructions.
+2. **Zero-Overlap Clearance Calculation Engine**:
+   - Letterheads vary in physical height. To guarantee that body text, tables, or signatures never overlap the printed company header or footer graphics, the system enforces dynamic margin clearance:
+     $$\text{Top Margin (mm)} = \text{Header Height (mm)} + \text{Safety Buffer (5mm)}$$
+     $$\text{Bottom Margin (mm)} = \text{Footer Height (mm)} + \text{Safety Buffer (5mm)}$$
+   - Printable body height is strictly constrained:
+     $$\text{Printable Height (mm)} = 297\text{mm} - \text{Top Margin} - \text{Bottom Margin}$$
+   - The document editor enforces visual page break thresholds at exactly this printable height.
+3. **Multi-Letterhead Support & Active Versioning**:
+   - Tenants can maintain multiple letterheads (e.g. "Primary Bilingual Corporate Header", "Simple Branch Header", "Plain Paper / Pre-Printed Paper Mode").
+   - One letterhead is marked `is_default = TRUE`.
+4. **Historical Preservation & Version Snapshots (Table 2.90)**:
+   - When a document is approved, finalized, or sent to a client, the exact letterhead layout, images, and text content are frozen into `document_versions.letterhead_snapshot_json`.
+   - If the company later redesigns its corporate logo, changes its phone numbers, or updates its letterhead, **previously finalized and issued documents remain 100% frozen and historically accurate**.
+
+---
+
+### 17.4 Eight Built-in Document Types & Reusable Templates
+The system provides 8 standardized, pre-configured document classifications with specialized workflow capabilities:
+
+| # | Built-in Document Type | Key Specialized Capabilities | Default Numbering Prefix | Linked Entities |
+|---|---|---|---|---|
+| 1 | **Quotation** | Dual pricing, bowser loads, sludge liters, unit rates, discount tiers, VAT calculation, 1-click invoice conversion | `QUO` | `customers`, `invoices`, `pricing_rules` |
+| 2 | **Official Business Letter** | Formal subject line, reference tracking, executive sign-off block, bilingual Sinhala/English body | `LTR` | `customers`, government agencies |
+| 3 | **Service Proposal** | Multi-page contract tender, scope of work, technical bowser specs, pricing schedule tables | `PRP` | `customers`, corporate leads |
+| 4 | **Payment Reminder Letter** | Automatic insertion of overdue customer invoice numbers, aging buckets, balance due, bank remittance details | `REM` | `customers`, `invoices` |
+| 5 | **Payment Confirmation Letter**| Formal acknowledgment of received customer payments, cheque clearance confirmation, remaining balance | `REC` | `customers`, `payments` |
+| 6 | **Service Agreement** | Standard operational clauses, scheduled suction frequencies, emergency callout terms, legal liabilities | `AGR` | `customers`, `service_zones` |
+| 7 | **Customer Statement Letter** | Comprehensive date-range statement of all jobs, invoices, credits, and payments received | `STM` | `customers`, `invoices`, `payments` |
+| 8 | **Custom Document** | Blank free-form canvas for miscellaneous notices, safety certificates, or depot memos | `DOC` | Open |
+
+#### Standardized Document Templates (Table 2.88)
+- Administrators can create, duplicate, and modify reusable templates for any document type.
+- Templates store default letterhead assignments, default authoring language (Sinhala, English, or Bilingual), boilerplate paragraphs, standard terms & conditions, and pre-formatted tables.
+- Creating a new document from a template instantly pre-populates all sections, saving time and guaranteeing corporate consistency.
+
+---
+
+### 17.5 Quotation Engine & 1-Click Invoice Conversion
+
+#### 1. Structured Quotation Pricing Mathematics
+In compliance with the platform's core accounting invariants, quotations maintain **absolute separation between physical waste volume and financial turnover**:
+- **Loads & Sludge Volume**:
+  $$\text{Total Sludge Liters} = \sum (\text{Loads Count} \times \text{Estimated Liters Per Load})$$
+  *(Physical waste volume only; never inflates financial turnover).*
+- **Line Item Pricing**:
+  $$\text{Line Gross} = \text{Loads Count} \times \text{Unit Price (LKR)}$$
+  $$\text{Line Total} = \text{Line Gross} - \text{Line Discount (LKR)}$$
+- **Subtotals & Overall Discounts**:
+  $$\text{Gross Subtotal} = \sum \text{Line Gross}$$
+  $$\text{Net Taxable Subtotal} = \max(0, \text{Gross Subtotal} - \text{Total Discounts} + \text{Additional Surcharges})$$
+- **Value Added Tax (VAT)**:
+  - If tenant is VAT registered:
+    - **VAT Exclusive**: $\text{VAT Amount} = \text{Taxable Subtotal} \times \text{VAT Rate}$
+    - **VAT Inclusive**: $\text{Taxable Value} = \frac{\text{Taxable Base}}{1 + \text{VAT Rate}}, \quad \text{VAT Amount} = \text{Taxable Base} - \text{Taxable Value}$
+- **Grand Total Payable**:
+  $$\text{Grand Total (LKR)} = \text{Net Taxable Subtotal} + \text{VAT Amount}$$
+
+#### 2. One-Click Conversion to Commercial Invoice
+When a customer accepts a quotation:
+1. The user clicks **"Convert to Invoice"** in Admin Web or Admin Mobile.
+2. The system executes `convertQuotationToInvoice(quotation)`:
+   - Validates that quotation status is `accepted` or `approved`.
+   - Generates a new commercial draft invoice in Table 2.16 `invoices` with pre-filled customer ID, issue date, due date (based on template payment terms), and quotation reference note.
+   - Generates itemized line items in Table 2.17 `invoice_items` mirroring quotation loads, unit prices, and discounts.
+   - Sets `documents.is_converted_to_invoice = TRUE` and records `documents.converted_invoice_id = invoices.id`.
+   - Records an immutable audit entry in Table 2.94 `document_approval_history`.
+3. **Duplicate Conversion Prevention Invariant**:
+   - The database enforces that a quotation can **NEVER be converted more than once**.
+   - If a user attempts to convert an already-converted quotation, the system rejects the operation with an explicit error:
+     `Duplicate conversion rejected: Quotation QUO-XXXX has already been converted to invoice INV-YYYY.`
+
+---
+
+### 17.6 Multi-Page A4 PDF Generation & Client Dispatch
+1. **High-Fidelity PDF Compilation**:
+   - Renders HTML/CSS canvas using exact A4 print stylesheets (`@page { size: A4 portrait; margin: 0; }`).
+   - Embedded Unicode webfonts (*Noto Sans Sinhala* and *Iskoola Pota*) guarantee flawless rendering on any mobile or desktop device without font substitution.
+   - Automated multi-page header/footer stamping with dynamic page numbers (`Page X of Y`).
+2. **Instant Multi-Channel Dispatch**:
+   - **Direct WhatsApp Sharing**: Generates a pre-formatted WhatsApp link with document summary and secure cloud download URL.
+   - **Direct Email Dispatch**: Sends an official email with PDF attachment directly to the client's registered email address.
+   - **Browser Printing**: One-click print dialog for physical printing at the depot.
+   - **PDF Download**: Direct local download for archival or offline signing.
+
+---
+
+### 17.7 Granular RBAC Permissions for Document Management
+Document and letter operations are governed by 11 granular permissions in Table 2.57 `permission_definitions`:
+
+| Permission Code | Display Name | Applicable Roles | Functional Scope |
+|---|---|---|---|
+| `documents.view` | View Business Documents | Super Admin, Owner, Admin, Manager, Accountant, Staff | Read access to documents in tenant workspace |
+| `documents.create` | Create Draft Documents | Owner, Admin, Manager, Staff | Author new drafts from blank canvas or templates |
+| `documents.edit_draft` | Edit Draft Documents | Owner, Admin, Manager, Staff | Modify sections, text, and tables of unapproved drafts |
+| `documents.delete_draft` | Delete Draft Documents | Owner, Admin, Manager | Safely hard-delete unreferenced drafts |
+| `documents.approve` | Approve Business Documents | Owner, Admin | Formal management sign-off on quotations and letters |
+| `documents.finalize` | Finalize & Lock Version | Owner, Admin, Manager | Compile immutable PDF snapshot and lock version |
+| `documents.send` | Send to Customer | Owner, Admin, Manager, Staff | Dispatch via WhatsApp, Email, or Handover |
+| `documents.archive` | Archive / Cancel Documents | Owner, Admin | Move finalized/cancelled documents to historical archive |
+| `documents.convert_to_invoice` | Convert Quotation to Invoice | Owner, Admin, Accountant | 1-click generation of draft commercial invoice |
+| `document_templates.manage`| Manage Templates | Owner, Admin, Manager | Create, edit, and deactivate standardized templates |
+| `tenant_letterheads.manage`| Manage Letterheads | Owner, Admin | Upload letterhead graphics, set clearances and margins |
+
+---
+
+## 18. Approved SAFE DELETE Policy & Operational Lifecycle Rules
 
 To prevent catastrophic data loss, comply with Sri Lankan legal accounting standards, and maintain complete audit defensibility, the platform enforces strict deletion and archival policies across all applications (Admin Web, Admin Mobile, Driver Mobile, and Platform Admin):
 
@@ -3313,24 +3748,30 @@ flowchart TD
    - Payroll runs are marked `status = 'cancelled'` prior to payout disbursal.
    - VAT invoices are corrected strictly via formal **VAT Credit Notes** or **Debit Notes**.
 
-### 17.3 Operational Records (Bookings, Jobs, Stock Movements, Fuel Logs)
+### 18.3 Operational Records (Bookings, Jobs, Stock Movements, Fuel Logs)
 1. **Integrity Preservation**: Field service trips, completed suction turns, waste movement entries, and diesel logs represent physical historical events that cannot be un-happened.
 2. **Archival & Cancellation Workflow**:
    - Cancelled customer bookings transition to `booking_status = 'cancelled'`.
    - Failed or aborted customer trips transition to `job_status = 'failed'` triggering callout transport charges.
    - Erroneous stock tank readings are never erased; they are corrected via offsetting `stock_adjustments` entries with documented physical dip-tape readings.
 
-### 17.4 Audit Logs & Frozen Financial Snapshots
+### 18.4 Audit Logs & Frozen Financial Snapshots
 1. **Append-Only Immutability**: Tables `audit_logs`, `platform_audit_logs`, `subscription_lifecycle_logs`, `user_activity_logs`, and `custom_financial_reports.frozen_report_data` are append-only.
 2. **Database Engine Triggers**: PostgreSQL triggers reject any incoming `UPDATE` or `DELETE` SQL statements against these tables, even if initiated by a Tenant Admin or Super Admin.
 
+### 18.5 Business Documents, Letters & Quotations (Safe Deletion Rules)
+1. **Unreferenced Drafts (Safe Delete Allowed)**: Unapproved draft documents (`status = 'draft'`) that have never been converted to an invoice and have no linked customer-signed attachments may be permanently deleted by Tenant Admin or the author.
+2. **Finalized & Issued Documents (Hard Delete Strictly Prohibited)**: Once a document is in `approved`, `sent`, `accepted`, `rejected`, or `expired` status, hard deletion is permanently blocked by database constraints. Such documents may only be cancelled (`status = 'cancelled'`) or archived (`status = 'archived'`) with mandatory explanatory comments recorded in Table 2.94 `document_approval_history`.
+3. **Converted Quotations (Permanent Retention)**: Quotations converted to commercial invoices (`is_converted_to_invoice = TRUE`) are permanently linked to `invoices.source_quotation_id` with `ON DELETE RESTRICT`. They can never be deleted while the invoice exists.
+4. **Letterhead Deactivation**: Letterheads referenced by historical documents cannot be deleted; they may only be deactivated (`is_active = FALSE`).
+
 ---
 
-## 18. Security, Row-Level Security (RLS) Policy Matrix (86 Tables) & Database Validation Rules
+## 19. Security, Row-Level Security (RLS) Policy Matrix (94 Tables) & Database Validation Rules
 
-### 18.1 Row-Level Security (RLS) Policy Matrix (86 Tables)
+### 19.1 Row-Level Security (RLS) Policy Matrix (94 Tables)
 
-All 86 tables in the database enforce PostgreSQL Row-Level Security. Logical tenant data isolation is enforced through server-validated JWT session claims, guaranteeing that no tenant can ever read, write, update, or delete another company's records.
+All 94 tables in the database enforce PostgreSQL Row-Level Security. Logical tenant data isolation is enforced through server-validated JWT session claims, guaranteeing that no tenant can ever read, write, update, or delete another company's records.
 
 | # | Table Name | Scope | Super Admin Platform Access | Tenant Owner / Admin Access | Tenant Accountant Access | Tenant Manager Access | Office Staff Access | Driver & Helper Access |
 |---|---|---|---|---|---|---|---|---|
@@ -3426,10 +3867,19 @@ All 86 tables in the database enforce PostgreSQL Row-Level Security. Logical ten
 | 84 | `purchase_tax_lines` | Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Full Manage (Input Tax) | Read Expenses | Per Granular RBAC | No Access |
 | 85 | `vat_periods` | Tenant-Owned | Emergency Support Only | Full Manage (Threshold Alert) | Full Manage (Filing) | Read Periods | No Access | No Access |
 | 86 | `vat_return_summaries` | Tenant-Owned | Emergency Support Only | Full Manage (Review/Approve) | Full Manage (CPA Certify)| No Access | No Access | No Access |
+| **Tier 7: Business Document, Letter & Quotation Management (8 Tables)** |
+| 87 | `tenant_letterheads` | Tenant-Owned | Emergency Support Only | Full Manage (Upload/Edit) | Read Active Letterheads | Read Letterheads | Read Letterheads | No Access |
+| 88 | `document_templates` | Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Read Templates | Manage Templates | Read Templates | No Access |
+| 89 | `documents` | Tenant-Owned | Emergency Support Only | Full Manage (Approve/Convert/Void) | Read/Audit Documents | Create/Edit/Send | Draft/Edit Unsent | No Access |
+| 90 | `document_versions` | Tenant-Owned | Emergency Support Only | Read Snapshots | Read Snapshots | Read Snapshots | Read Snapshots | No Access |
+| 91 | `document_sections` | Tenant-Owned | Emergency Support Only | Full Manage (Canvas Edit) | Read Sections | Full Canvas Edit | Draft Edit | No Access |
+| 92 | `document_tables` | Tenant-Owned | Emergency Support Only | Full Manage (Table Edit) | Read Tables | Full Table Edit | Draft Edit | No Access |
+| 93 | `document_attachments` | Tenant-Owned | Emergency Support Only | Full Manage (CRUD) | Read Attachments | Upload/View Attachments | Upload/View | No Access |
+| 94 | `document_approval_history`| Tenant-Owned | Emergency Support Only | Read / Write (Append Only) | Read Audit Trail | Read Audit Trail | Read Audit Trail | No Access |
 
 ---
 
-### 18.2 Exact Supabase PostgreSQL RLS Policy Implementation
+### 19.2 Exact Supabase PostgreSQL RLS Policy Implementation
 
 #### 1. Core Tenant Context & Support Grant Evaluation
 ```sql
@@ -3522,7 +3972,7 @@ CREATE POLICY employee_self_payroll_view ON public.payroll_items
 
 ---
 
-## 19. Multi-Tenant Technical Architecture & Monorepo Structure
+## 20. Multi-Tenant Technical Architecture & Monorepo Structure
 
 The platform preserves the approved **npm workspaces monorepo** architecture, hosting four client applications and shared domain packages:
 
@@ -3532,12 +3982,14 @@ dw-transport-saas/
 │   ├── platform-admin/             # Super Admin SaaS Platform Management Portal (Next.js 14)
 │   ├── admin-web/                  # Tenant Admin, Manager & Accountant Web Portal (Next.js 14)
 │   │   ├── app/(dispatch)/         # Live booking dispatch, bowser telemetry, fleet roster
+│   │   ├── app/(documents)/        # Word-Like Document Editor, Letterhead Studio, Quotations
 │   │   ├── app/(payroll)/          # Enterprise Payroll, Employee Loans & Salary Advances
 │   │   ├── app/(compliance)/       # Statutory EPF (8%/12%), ETF (3%), and VAT (18%) Ledgers
 │   │   ├── app/(reports)/          # Custom Final Financial Report Generator (Manual Picker)
 │   │   └── app/(tax)/              # Sole proprietorship tax computation & accountant portal
 │   ├── admin-mobile/               # Expo React Native App for Tenant Business Owner / Admin
 │   │   ├── src/screens/jobs/       # Job approvals, cash collection allocation
+│   │   ├── src/screens/documents/  # Document & Quotation view, approve, send, convert to invoice
 │   │   ├── src/screens/payroll/    # Loan/advance approvals, payroll run reviews
 │   │   ├── src/screens/tanks/      # Non-hardcoded stock tank capacity & volume management
 │   │   └── src/screens/reports/    # Saved report preview & native WhatsApp PDF sharing
@@ -3548,9 +4000,10 @@ dw-transport-saas/
 │       ├── src/screens/fuel/       # 4-angle photo diesel log & odometer capture
 │       └── src/screens/waste/      # Sludge movement logging (Bowser -> Site / Yard Tank)
 ├── packages/
-│   ├── shared-types/               # TypeScript interfaces & DTOs for all 86 database tables
+│   ├── shared-types/               # TypeScript interfaces & DTOs for all 94 database tables
 │   ├── business-logic/             # Pure math algorithms:
 │   │   ├── src/pricing/            # Dual-pricing, callout fees, access lane surcharges
+│   │   ├── src/documents/          # Word-like table engine, quotation math, letterheads, Unicode (Sinhala)
 │   │   ├── src/payroll/            # Multi-frequency payroll, turn allowances, deduction priorities
 │   │   ├── src/compliance/         # EPF (8%/12%), ETF (3%), VAT (18% inclusive/exclusive)
 │   │   ├── src/tax/                # Sri Lankan IRA No. 24 progressive brackets & wear-and-tear
@@ -3564,18 +4017,18 @@ dw-transport-saas/
 
 ---
 
-## 20. Scalability, Cost & Disaster Recovery
+## 21. Scalability, Cost & Disaster Recovery
 
-### 20.1 Commercial Readiness & Multi-Tenant Scalability
-1. **Tenant-Aware Query Indexing**: Every query against the central database filters primarily on `tenant_id`. High-volume tables (`jobs`, `waste_movements`, `fuel_logs`, `expenses`, `payroll_items`, `epf_contribution_records`, `invoice_tax_lines`) feature composite indexes: `CREATE INDEX ON table_name(tenant_id, created_at DESC)`.
+### 21.1 Commercial Readiness & Multi-Tenant Scalability
+1. **Tenant-Aware Query Indexing**: Every query against the central database filters primarily on `tenant_id`. High-volume tables (`jobs`, `waste_movements`, `fuel_logs`, `expenses`, `payroll_items`, `epf_contribution_records`, `invoice_tax_lines`, `documents`) feature composite indexes: `CREATE INDEX ON table_name(tenant_id, created_at DESC)`.
 2. **Connection Pooling**: Supabase PgBouncer / Supavisor connection pooling handles concurrent connections across hundreds of mobile drivers and web administrators.
-3. **Storage Partitioning**: Multi-tenant document storage partitions files into structured storage buckets: `tenants/{tenant_id}/expenses/`, `tenants/{tenant_id}/payslips/`, `tenants/{tenant_id}/tax/`. Cross-tenant file access is blocked by Supabase Storage RLS policies.
+3. **Storage Partitioning**: Multi-tenant document storage partitions files into structured storage buckets: `tenants/{tenant_id}/expenses/`, `tenants/{tenant_id}/payslips/`, `tenants/{tenant_id}/documents/`, `tenants/{tenant_id}/tax/`. Cross-tenant file access is blocked by Supabase Storage RLS policies.
 
-### 20.2 Infrastructure Cost Control
+### 21.2 Infrastructure Cost Control
 1. **Tiered Storage Quotas**: Storage and vehicle limits are strictly bounded by subscription tier (Silver: 5GB; Gold: 20GB; Premium: 100GB).
 2. **Client-Side Compression**: Mobile uploads automatically compress high-resolution photos client-side to < 1.5MB before uploading to Supabase Storage, preventing runaway cloud egress and storage costs.
 
-### 20.3 Configurable Backup & Disaster Recovery
+### 21.3 Configurable Backup & Disaster Recovery
 1. **Continuous Point-in-Time Recovery (PITR)**: Supabase PostgreSQL continuous WAL archiving allows restoring the entire platform database to any specific second within the preceding 7 to 30 days.
 2. **Daily Logical Offline Backups**: Automated nightly pg_dump snapshots stored in encrypted, geographically segregated cloud storage (AWS S3 / Cloudflare R2).
 3. **Disaster Recovery Objectives**:
@@ -3584,9 +4037,9 @@ dw-transport-saas/
 
 ---
 
-## 21. Assumptions & Confirmed Business Settings (Incorporating Qualified Accountant & Tax Advisor Confirmation)
+## 22. Assumptions & Confirmed Business Settings (Incorporating Qualified Accountant & Tax Advisor Confirmation)
 
-### 21.1 Confirmed Business Settings & Final Logic Validations
+### 22.1 Confirmed Business Settings & Final Logic Validations
 1. **DW Transport as Founding Pilot Tenant**: DW Transport is initialized as Tenant 1 with full operational data, two bowsers, and yard stock tanks.
 2. **Initial VAT Status**: Initialized as **`not_registered`** for DW Transport. Other tenants configure their status independently.
 3. **Physical Sludge vs. Financial Revenue**: `jobs.actual_waste_liters` represents physical sludge volume only. It never represents or inflates financial turnover.
@@ -3610,9 +4063,10 @@ dw-transport-saas/
 18. **Custom Financial Report Terminology**: Strict exclusion of the word "Selected" from all final PDF and Excel outputs.
 19. **Immutable Saved Report Snapshots**: Frozen JSON payload in `custom_financial_reports.frozen_report_data` ensures reports never change even if underlying historical records are modified.
 20. **Subscription Expiry Policy**: Approved **Grace Period + Read-Only Access**. Subscriptions past due enter a configurable grace period, then transition to `READ_ONLY` mode. Data is never deleted upon expiry; preserved for at least 365 days.
-21. **Approved Safe Delete Policy**: Hard deletion allowed only for master data with zero dependencies; financial, operational, and audit records use soft deactivation or audited reversals.
+21. **Approved Safe Delete Policy**: Hard deletion allowed only for master data with zero dependencies; financial, operational, and audit records use soft deactivation or audited reversals. Unreferenced draft documents may be deleted; finalized documents can only be cancelled or archived.
+22. **Word-Like Document Engine & Letterheads**: Dynamic Sinhala/English Unicode document authoring, company letterhead clearance margins, 8 built-in document types, and duplicate-safe quotation to invoice conversion.
 
-### 21.2 Assumptions Requiring Formal Sign-Off by Qualified Sri Lankan Professionals
+### 22.2 Assumptions Requiring Formal Sign-Off by Qualified Sri Lankan Professionals
 > [!NOTE]
 > In compliance with strict engineering governance, the following assumptions are documented for review by a qualified Sri Lankan Chartered Accountant, Tax Consultant, and Labour Law Specialist prior to Phase 3 database implementation:
 > 1. **EPF/ETF Earnings Inclusions & Exclusions**: Confirmation of specific allowances (e.g. food allowances, attendance incentives, turn allowances) qualifying for the statutory EPF/ETF earnings base under the Employees' Provident Fund Act No. 15 of 1958 and ETF Act No. 46 of 1980.
@@ -3622,7 +4076,7 @@ dw-transport-saas/
 
 ---
 
-## 22. Complete Summary of Proposed Tables (86 Tables)
+## 23. Complete Summary of Proposed Tables (94 Tables)
 
 | # | Table Name | Module | Ownership Scope | Short Functional Description |
 |---|---|---|---|---|
@@ -3712,5 +4166,13 @@ dw-transport-saas/
 | 84 | `purchase_tax_lines` | Module 18 | Tenant-Owned | Input VAT on vendor expenses with 4-tier recovery eligibility classification |
 | 85 | `vat_periods` | Module 18 | Tenant-Owned | Quarterly and monthly VAT periods with rolling 15M / 60M threshold tracking |
 | 86 | `vat_return_summaries` | Module 18 | Tenant-Owned | Provisional VAT return calculation worksheet (Output VAT minus eligible Input VAT) |
+| 87 | `tenant_letterheads` | Module 19 | Tenant-Owned | Company letterhead profiles, logos, and A4 margin clearances |
+| 88 | `document_templates` | Module 19 | Tenant-Owned | Reusable document & quotation templates with language/table defaults |
+| 89 | `documents` | Module 19 | Tenant-Owned | Master business documents, letters, proposals, and quotations |
+| 90 | `document_versions` | Module 19 | Tenant-Owned | Immutable version snapshots, compiled HTML, and SHA-256 hashes |
+| 91 | `document_sections` | Module 19 | Tenant-Owned | Content flow blocks, headings, paragraphs, and rich-text AST |
+| 92 | `document_tables` | Module 19 | Tenant-Owned | Dynamic embedded tables with column widths, borders, and formulas |
+| 93 | `document_attachments` | Module 19 | Tenant-Owned | File attachments, customer-signed acceptance slips, and permits |
+| 94 | `document_approval_history`| Module 19 | Tenant-Owned | Multi-tier approval audit ledger tracking all document status transitions |
 
 ---

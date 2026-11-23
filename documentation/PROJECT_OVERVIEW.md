@@ -8,7 +8,7 @@ While initially commissioned to digitize and automate the fleet and accounting o
 
 - **DW Transport as Pilot Tenant**: **DW Transport** serves as the founding reference customer (**Tenant 1**) of the platform.
 - **Strict Multi-Tenant Isolation**: Every subscribing company operates within a logically isolated environment governed by PostgreSQL Row-Level Security (RLS). One tenant can **never** view, search, modify, export, or access another company's customers, jobs, financial records, employee salaries, loans, EPF/ETF returns, VAT records, pricing tariffs, or fleet telemetry.
-- **Unified Central Infrastructure**: All tenants are powered by a centrally maintained npm workspaces monorepo and a unified **Supabase PostgreSQL 15+** cloud backend hosting **86 relational tables across 18 cohesive operational and compliance modules**.
+- **Unified Central Infrastructure**: All tenants are powered by a centrally maintained npm workspaces monorepo and a unified **Supabase PostgreSQL 15+** cloud backend hosting **94 relational tables across 19 cohesive operational, financial, compliance, and document management modules**.
 
 ---
 
@@ -46,6 +46,7 @@ Gully bowsers (vacuum tankers) are specialized heavy commercial vehicles equippe
 | **Employee Loans & Advances** | Mixed informal loans confused with cash handovers. | Three-account strict separation: Company Payable vs. Employee Loans vs. Salary Advances; zero cross-offsetting. |
 | **Statutory EPF & ETF** | Manual calculations; errors in earnings inclusion/exclusion. | Automated effective-dated EPF (8%/12%) and ETF (3% employer-only) calculation, monthly registers, and electronic filing compliance. |
 | **VAT Accounting & Compliance** | Inability to transition from non-registered to registered status. | Configurable VAT status (DW Transport initialized as NOT REGISTERED); 18% standard rate, inclusive/exclusive modes, and 15M/60M threshold tracking. |
+| **Official Letters & Quotations** | Handcrafted Word documents with disconnected rates, duplicate conversions, and formatting overlap. | Native Word-like rich document editor with Sinhala/English Unicode, company letterhead clearance margins, 8 built-in document types, and duplicate-safe 1-click quotation to invoice conversion. |
 | **Custom Financial Reporting** | Rigid monthly reports mixing unwanted dates or double-counting debt. | Manual transaction picker across non-contiguous dates, full itemized PDF export, and zero "Selected" terminology. |
 | **Subscription Governance** | Manual tracking of software access and subscription renewals. | Automated 10-stage subscription lifecycle with approved **Grace Period + Read-Only Access** policy. |
 
@@ -130,14 +131,36 @@ The platform incorporates two distinct reporting engines:
 
 ---
 
-## 7. Technology Stack & Multi-Platform Infrastructure
+## 7. Business Document, Letter & Quotation Management System
+
+The system provides a comprehensive, native document authoring and management module directly inside the platform:
+1. **Word-Like Document Canvas**:
+   - Free-text typing in Sinhala and English Unicode with automatic NFC normalization.
+   - Rich typography (headings H1-H3, bold, italic, underline, alignment, lists).
+   - Word-like dynamic tables inserted anywhere on the canvas with row/col controls, auto-width balancing, and formula summaries.
+   - Embedded company logos, executive signatures, and official rubber stamps.
+   - Multi-page A4 layout with visual margins and explicit page breaks.
+2. **Company Letterhead Studio**:
+   - Tenant-uploaded letterhead assets with dynamic top and bottom margin clearances guaranteeing zero text overlap.
+   - Multi-letterhead support and historical frozen version preservation.
+3. **8 Built-in Document Types**: Quotation, Official Business Letter, Service Proposal, Payment Reminder Letter, Payment Confirmation Letter, Service Agreement, Customer Statement Letter, and Custom Document.
+4. **Quotation Pricing & 1-Click Invoice Conversion**:
+   - Automated calculation of loads, physical sludge volume (separated from turnover), unit rates, tiered discounts, and VAT.
+   - 1-click duplicate-safe generation of draft commercial invoices upon quotation acceptance.
+5. **Multi-Page A4 PDF & Dispatch**:
+   - High-fidelity A4 PDF rendering with Sinhala webfont embedding.
+   - 1-click dispatch via WhatsApp, Email, and physical browser printing.
+
+---
+
+## 8. Technology Stack & Multi-Platform Infrastructure
 
 - **Web Applications**: Next.js 14+ (App Router), React, TypeScript, Tailwind CSS.
   - `apps/platform-admin`: Dedicated Super Admin control portal.
-  - `apps/admin-web`: Full-featured Tenant Admin, Manager, and Accountant portal.
+  - `apps/admin-web`: Full-featured Tenant Admin, Manager, and Accountant portal (including Word-like Document Editor & Letterhead Studio).
 - **Mobile Applications**: React Native with Expo (TypeScript).
-  - `apps/admin-mobile`: Executive mobile dashboard with tank capacity editing, payroll approvals, and WhatsApp report sharing.
+  - `apps/admin-mobile`: Executive mobile dashboard with tank capacity editing, payroll approvals, document review & WhatsApp PDF sharing.
   - `apps/driver-mobile`: High-contrast, touch-optimized Android app with offline queuing and "My Salary & Finance" personal portal.
-- **Shared Packages (Monorepo)**: `@dw/shared-types` (86 table DTOs), `@dw/business-logic` (pricing, IRA No. 24 tax, EPF/ETF rules, 12 calculation invariants), `@dw/database`.
-- **Backend & Database**: **Supabase PostgreSQL 15+** with Row-Level Security across all 86 tables, Supabase Auth, Storage, and Realtime.
+- **Shared Packages (Monorepo)**: `@dw/shared-types` (94 table DTOs), `@dw/business-logic` (pricing, IRA No. 24 tax, EPF/ETF rules, document table engine, quotation math, letterhead geometry, Unicode sanitization), `@dw/database`.
+- **Backend & Database**: **Supabase PostgreSQL 15+** with Row-Level Security across all 94 tables, Supabase Auth, Storage, and Realtime.
 - **Hosting & CI/CD**: Netlify for web applications, Expo Application Services (EAS) for Android/iOS builds, GitHub repository.
