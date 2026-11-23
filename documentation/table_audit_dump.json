@@ -1,0 +1,1587 @@
+[
+  {
+    "file": "20261123000001_platform_and_tenants.sql",
+    "name": "tenants",
+    "pk": "id (UUID)",
+    "fks": [],
+    "checksCount": 1,
+    "uniquesCount": 0,
+    "indexesCount": 2,
+    "fksStr": "None",
+    "checksStr": "subscription_status IN ('active', 'overdue', 'grace_period', 'read_only', 'suspended', 'cancelled', 'renewed'",
+    "uniquesStr": "None",
+    "indexesStr": "idx_tenants_status (subscription_status); idx_tenants_active (is_active)"
+  },
+  {
+    "file": "20261123000001_platform_and_tenants.sql",
+    "name": "platform_subscription_configs",
+    "pk": "id (UUID)",
+    "fks": [],
+    "checksCount": 2,
+    "uniquesCount": 0,
+    "indexesCount": 0,
+    "fksStr": "None",
+    "checksStr": "grace_period_days >= 0; read_only_retention_days >= 30",
+    "uniquesStr": "None",
+    "indexesStr": "None"
+  },
+  {
+    "file": "20261123000001_platform_and_tenants.sql",
+    "name": "subscription_plans",
+    "pk": "id (UUID)",
+    "fks": [],
+    "checksCount": 4,
+    "uniquesCount": 0,
+    "indexesCount": 0,
+    "fksStr": "None",
+    "checksStr": "monthly_fee_lkr >= 0; max_vehicles > 0; max_users > 0; max_branches > 0",
+    "uniquesStr": "None",
+    "indexesStr": "None"
+  },
+  {
+    "file": "20261123000001_platform_and_tenants.sql",
+    "name": "subscription_plan_features",
+    "pk": "id (UUID)",
+    "fks": [
+      "plan_id -> subscription_plans (CASCADE)"
+    ],
+    "checksCount": 0,
+    "uniquesCount": 1,
+    "indexesCount": 1,
+    "fksStr": "plan_id -> subscription_plans (CASCADE)",
+    "checksStr": "None",
+    "uniquesStr": "uq_plan_feature (plan_id, feature_key)",
+    "indexesStr": "idx_plan_features_plan (plan_id)"
+  },
+  {
+    "file": "20261123000001_platform_and_tenants.sql",
+    "name": "platform_announcements",
+    "pk": "id (UUID)",
+    "fks": [
+      "target_tenant_id -> tenants (CASCADE)"
+    ],
+    "checksCount": 1,
+    "uniquesCount": 0,
+    "indexesCount": 1,
+    "fksStr": "target_tenant_id -> tenants (CASCADE)",
+    "checksStr": "severity IN ('info', 'warning', 'critical', 'maintenance'",
+    "uniquesStr": "None",
+    "indexesStr": "idx_announcements_active (is_active, starts_at, expires_at)"
+  },
+  {
+    "file": "20261123000001_platform_and_tenants.sql",
+    "name": "platform_audit_logs",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (SET NULL)"
+    ],
+    "checksCount": 0,
+    "uniquesCount": 0,
+    "indexesCount": 2,
+    "fksStr": "tenant_id -> tenants (SET NULL)",
+    "checksStr": "None",
+    "uniquesStr": "None",
+    "indexesStr": "idx_platform_audit_tenant (tenant_id, created_at DESC); idx_platform_audit_actor (actor_id, created_at DESC)"
+  },
+  {
+    "file": "20261123000001_platform_and_tenants.sql",
+    "name": "support_access_grants",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (CASCADE)"
+    ],
+    "checksCount": 1,
+    "uniquesCount": 0,
+    "indexesCount": 1,
+    "fksStr": "tenant_id -> tenants (CASCADE)",
+    "checksStr": "expires_at <= created_at + INTERVAL '2 hours'",
+    "uniquesStr": "None",
+    "indexesStr": "idx_support_grants_tenant (tenant_id, is_active, expires_at)"
+  },
+  {
+    "file": "20261123000002_auth_and_roles.sql",
+    "name": "permission_definitions",
+    "pk": "id (UUID)",
+    "fks": [],
+    "checksCount": 0,
+    "uniquesCount": 1,
+    "indexesCount": 1,
+    "fksStr": "None",
+    "checksStr": "None",
+    "uniquesStr": "uq_module_action (module, action)",
+    "indexesStr": "idx_permission_defs_module (module)"
+  },
+  {
+    "file": "20261123000002_auth_and_roles.sql",
+    "name": "profiles",
+    "pk": "id (UUID)",
+    "fks": [],
+    "checksCount": 1,
+    "uniquesCount": 0,
+    "indexesCount": 2,
+    "fksStr": "None",
+    "checksStr": "account_status IN ('active', 'suspended', 'blocked', 'deleted'",
+    "uniquesStr": "None",
+    "indexesStr": "idx_profiles_status (account_status); idx_profiles_email (email)"
+  },
+  {
+    "file": "20261123000002_auth_and_roles.sql",
+    "name": "tenant_roles",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)"
+    ],
+    "checksCount": 0,
+    "uniquesCount": 1,
+    "indexesCount": 1,
+    "fksStr": "tenant_id -> tenants (RESTRICT)",
+    "checksStr": "None",
+    "uniquesStr": "uq_tenant_role_key (tenant_id, role_key)",
+    "indexesStr": "idx_tenant_roles_tenant (tenant_id, is_active)"
+  },
+  {
+    "file": "20261123000002_auth_and_roles.sql",
+    "name": "tenant_memberships",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)",
+      "user_id -> profiles (RESTRICT)",
+      "role_id -> tenant_roles (RESTRICT)"
+    ],
+    "checksCount": 0,
+    "uniquesCount": 1,
+    "indexesCount": 2,
+    "fksStr": "tenant_id -> tenants (RESTRICT); user_id -> profiles (RESTRICT); role_id -> tenant_roles (RESTRICT)",
+    "checksStr": "None",
+    "uniquesStr": "uq_tenant_user_membership (tenant_id, user_id)",
+    "indexesStr": "idx_memberships_tenant (tenant_id, is_active); idx_memberships_user (user_id, is_active)"
+  },
+  {
+    "file": "20261123000002_auth_and_roles.sql",
+    "name": "role_permissions",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (CASCADE)",
+      "role_id -> tenant_roles (CASCADE)",
+      "permission_id -> permission_definitions (CASCADE)"
+    ],
+    "checksCount": 0,
+    "uniquesCount": 1,
+    "indexesCount": 2,
+    "fksStr": "tenant_id -> tenants (CASCADE); role_id -> tenant_roles (CASCADE); permission_id -> permission_definitions (CASCADE)",
+    "checksStr": "None",
+    "uniquesStr": "uq_role_permission (role_id, permission_id)",
+    "indexesStr": "idx_role_permissions_tenant (tenant_id); idx_role_permissions_role (role_id)"
+  },
+  {
+    "file": "20261123000002_auth_and_roles.sql",
+    "name": "user_permission_overrides",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (CASCADE)",
+      "membership_id -> tenant_memberships (CASCADE)",
+      "permission_id -> permission_definitions (CASCADE)",
+      "granted_by -> profiles (SET NULL)"
+    ],
+    "checksCount": 0,
+    "uniquesCount": 1,
+    "indexesCount": 2,
+    "fksStr": "tenant_id -> tenants (CASCADE); membership_id -> tenant_memberships (CASCADE); permission_id -> permission_definitions (CASCADE); granted_by -> profiles (SET NULL)",
+    "checksStr": "None",
+    "uniquesStr": "uq_user_permission_override (membership_id, permission_id)",
+    "indexesStr": "idx_user_perm_overrides_tenant (tenant_id); idx_user_perm_overrides_mem (membership_id)"
+  },
+  {
+    "file": "20261123000002_auth_and_roles.sql",
+    "name": "user_activity_logs",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (CASCADE)",
+      "user_id -> profiles (SET NULL)"
+    ],
+    "checksCount": 0,
+    "uniquesCount": 0,
+    "indexesCount": 2,
+    "fksStr": "tenant_id -> tenants (CASCADE); user_id -> profiles (SET NULL)",
+    "checksStr": "None",
+    "uniquesStr": "None",
+    "indexesStr": "idx_user_activity_tenant (tenant_id, created_at DESC); idx_user_activity_user (user_id, created_at DESC)"
+  },
+  {
+    "file": "20261123000003_branches_and_employees.sql",
+    "name": "business_profile",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)"
+    ],
+    "checksCount": 0,
+    "uniquesCount": 0,
+    "indexesCount": 1,
+    "fksStr": "tenant_id -> tenants (RESTRICT)",
+    "checksStr": "None",
+    "uniquesStr": "None",
+    "indexesStr": "idx_business_profile_tenant (tenant_id)"
+  },
+  {
+    "file": "20261123000003_branches_and_employees.sql",
+    "name": "employees",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)",
+      "user_id -> profiles (SET NULL)",
+      "blocked_by_user_id -> profiles (SET NULL)"
+    ],
+    "checksCount": 3,
+    "uniquesCount": 2,
+    "indexesCount": 3,
+    "fksStr": "tenant_id -> tenants (RESTRICT); user_id -> profiles (SET NULL); blocked_by_user_id -> profiles (SET NULL)",
+    "checksStr": "employment_type IN ('permanent', 'contract', 'casual', 'seasonal', 'probation'; employment_status IN ('active', 'suspended', 'on_leave', 'resigned', 'absent_without_notice', 'terminated', 'inactive'; account_status IN ('active', 'suspended', 'blocked', 'deleted'",
+    "uniquesStr": "uq_tenant_employee_number (tenant_id, employee_number); uq_tenant_nic (tenant_id, nic_number)",
+    "indexesStr": "idx_employees_tenant (tenant_id, employment_status); idx_employees_user (user_id); idx_employees_status (employment_status, account_status)"
+  },
+  {
+    "file": "20261123000003_branches_and_employees.sql",
+    "name": "employee_salary_profiles",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)",
+      "employee_id -> employees (CASCADE)"
+    ],
+    "checksCount": 9,
+    "uniquesCount": 0,
+    "indexesCount": 1,
+    "fksStr": "tenant_id -> tenants (RESTRICT); employee_id -> employees (CASCADE)",
+    "checksStr": "salary_frequency IN ('daily', 'weekly', 'monthly', 'turn_based', 'hybrid'; basic_salary_lkr >= 0; daily_rate_lkr >= 0; turn_rate_customer_turn_lkr >= 0; turn_rate_stock_tank_turn_lkr >= 0; fixed_allowance_lkr >= 0; food_allowance_daily_lkr >= 0; attendance_incentive_lkr >= 0; payment_method IN ('bank_transfer', 'cash', 'cheque'",
+    "uniquesStr": "None",
+    "indexesStr": "idx_salary_profiles_tenant (tenant_id, is_active)"
+  },
+  {
+    "file": "20261123000004_customers.sql",
+    "name": "customers",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)"
+    ],
+    "checksCount": 2,
+    "uniquesCount": 1,
+    "indexesCount": 4,
+    "fksStr": "tenant_id -> tenants (RESTRICT)",
+    "checksStr": "customer_type IN ('residential', 'commercial', 'industrial', 'municipal', 'hospital', 'hotel'; pit_type IN ('standard_septic_tank', 'soakage_pit', 'treatment_plant_tank', 'industrial_sump', 'cesspool'",
+    "uniquesStr": "uq_tenant_customer_code (tenant_id, customer_code)",
+    "indexesStr": "idx_customers_tenant (tenant_id, is_active); idx_customers_phone (primary_phone); idx_customers_type (tenant_id, customer_type); idx_customers_balance (tenant_id, current_outstanding_balance_lkr)"
+  },
+  {
+    "file": "20261123000005_vehicles_and_disposal.sql",
+    "name": "vehicles",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)",
+      "assigned_driver_id -> employees (SET NULL)",
+      "assigned_helper_id -> employees (SET NULL)"
+    ],
+    "checksCount": 3,
+    "uniquesCount": 1,
+    "indexesCount": 2,
+    "fksStr": "tenant_id -> tenants (RESTRICT); assigned_driver_id -> employees (SET NULL); assigned_helper_id -> employees (SET NULL)",
+    "checksStr": "tank_capacity_liters > 0; customer_turn_salary_rate_lkr >= 0; stock_tank_turn_salary_rate_lkr >= 0",
+    "uniquesStr": "uq_tenant_vehicle_reg (tenant_id, registration_number)",
+    "indexesStr": "idx_vehicles_tenant (tenant_id, is_active); idx_vehicles_driver (assigned_driver_id)"
+  },
+  {
+    "file": "20261123000005_vehicles_and_disposal.sql",
+    "name": "disposal_sites",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)"
+    ],
+    "checksCount": 3,
+    "uniquesCount": 1,
+    "indexesCount": 1,
+    "fksStr": "tenant_id -> tenants (RESTRICT)",
+    "checksStr": "site_type IN ('municipal_plant', 'private_treatment_yard', 'agricultural_garden', 'company_holding_tank'; charge_basis IN ('per_trip', 'per_liter', 'monthly_contract', 'free'; standard_fee_lkr >= 0",
+    "uniquesStr": "uq_tenant_disposal_site (tenant_id, site_code)",
+    "indexesStr": "idx_disposal_sites_tenant (tenant_id, is_active)"
+  },
+  {
+    "file": "20261123000005_vehicles_and_disposal.sql",
+    "name": "disposal_site_credits",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)",
+      "disposal_site_id -> disposal_sites (RESTRICT)",
+      "verified_by -> profiles (SET NULL)"
+    ],
+    "checksCount": 2,
+    "uniquesCount": 0,
+    "indexesCount": 2,
+    "fksStr": "tenant_id -> tenants (RESTRICT); disposal_site_id -> disposal_sites (RESTRICT); verified_by -> profiles (SET NULL)",
+    "checksStr": "transaction_type IN ('topup', 'deduction_trip', 'adjustment', 'refund'; amount_lkr > 0",
+    "uniquesStr": "None",
+    "indexesStr": "idx_disposal_credits_site (disposal_site_id, transaction_date DESC); idx_disposal_credits_tenant (tenant_id, transaction_date DESC)"
+  },
+  {
+    "file": "20261123000006_pricing_and_zones.sql",
+    "name": "service_zones",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)"
+    ],
+    "checksCount": 0,
+    "uniquesCount": 1,
+    "indexesCount": 1,
+    "fksStr": "tenant_id -> tenants (RESTRICT)",
+    "checksStr": "None",
+    "uniquesStr": "uq_tenant_zone_code (tenant_id, zone_code)",
+    "indexesStr": "idx_service_zones_tenant (tenant_id, is_active)"
+  },
+  {
+    "file": "20261123000006_pricing_and_zones.sql",
+    "name": "pricing_rules",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)"
+    ],
+    "checksCount": 3,
+    "uniquesCount": 0,
+    "indexesCount": 1,
+    "fksStr": "tenant_id -> tenants (RESTRICT)",
+    "checksStr": "customer_type IN ('residential', 'commercial', 'industrial', 'municipal', 'all'; pricing_model IN ('per_load', 'per_liter', 'fixed_contract', 'hourly'; base_price_lkr >= 0",
+    "uniquesStr": "None",
+    "indexesStr": "idx_pricing_rules_tenant (tenant_id, customer_type, is_active)"
+  },
+  {
+    "file": "20261123000006_pricing_and_zones.sql",
+    "name": "transport_charge_rules",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)"
+    ],
+    "checksCount": 2,
+    "uniquesCount": 0,
+    "indexesCount": 1,
+    "fksStr": "tenant_id -> tenants (RESTRICT)",
+    "checksStr": "charge_type IN ('failed_callout', 'dry_run', 'cancellation_on_arrival', 'extra_distance'; flat_callout_fee_lkr >= 0",
+    "uniquesStr": "None",
+    "indexesStr": "idx_transport_charges_tenant (tenant_id, is_active)"
+  },
+  {
+    "file": "20261123000007_bookings_and_jobs.sql",
+    "name": "bookings",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)",
+      "customer_id -> customers (RESTRICT)",
+      "assigned_vehicle_id -> vehicles (SET NULL)",
+      "assigned_driver_id -> employees (SET NULL)",
+      "assigned_helper_id -> employees (SET NULL)",
+      "created_by -> profiles (SET NULL)"
+    ],
+    "checksCount": 2,
+    "uniquesCount": 1,
+    "indexesCount": 2,
+    "fksStr": "tenant_id -> tenants (RESTRICT); customer_id -> customers (RESTRICT); assigned_vehicle_id -> vehicles (SET NULL); assigned_driver_id -> employees (SET NULL); assigned_helper_id -> employees (SET NULL); created_by -> profiles (SET NULL)",
+    "checksStr": "estimated_loads > 0; booking_status IN ('pending', 'confirmed', 'dispatched', 'in_progress', 'completed', 'cancelled'",
+    "uniquesStr": "uq_tenant_booking_number (tenant_id, booking_number)",
+    "indexesStr": "idx_bookings_tenant (tenant_id, service_date, booking_status); idx_bookings_customer (customer_id)"
+  },
+  {
+    "file": "20261123000007_bookings_and_jobs.sql",
+    "name": "jobs",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)",
+      "booking_id -> bookings (SET NULL)",
+      "customer_id -> customers (RESTRICT)",
+      "vehicle_id -> vehicles (RESTRICT)",
+      "driver_id -> employees (RESTRICT)",
+      "helper_id -> employees (SET NULL)",
+      "disposal_site_id -> disposal_sites (SET NULL)"
+    ],
+    "checksCount": 3,
+    "uniquesCount": 1,
+    "indexesCount": 4,
+    "fksStr": "tenant_id -> tenants (RESTRICT); booking_id -> bookings (SET NULL); customer_id -> customers (RESTRICT); vehicle_id -> vehicles (RESTRICT); driver_id -> employees (RESTRICT); helper_id -> employees (SET NULL); disposal_site_id -> disposal_sites (SET NULL)",
+    "checksStr": "loads_completed >= 0; liters_pumped >= 0; service_status IN ('scheduled', 'en_route', 'on_site', 'pumping', 'dumping', 'completed', 'failed_attempt', 'cancelled'",
+    "uniquesStr": "uq_tenant_job_number (tenant_id, job_number)",
+    "indexesStr": "idx_jobs_tenant (tenant_id, job_date DESC, service_status); idx_jobs_customer (customer_id); idx_jobs_driver (driver_id, job_date DESC); idx_jobs_vehicle (vehicle_id, job_date DESC)"
+  },
+  {
+    "file": "20261123000007_bookings_and_jobs.sql",
+    "name": "job_stages",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)",
+      "job_id -> jobs (CASCADE)"
+    ],
+    "checksCount": 1,
+    "uniquesCount": 0,
+    "indexesCount": 1,
+    "fksStr": "tenant_id -> tenants (RESTRICT); job_id -> jobs (CASCADE)",
+    "checksStr": "stage_name IN ('dispatched', 'arrived_on_site', 'suction_started', 'suction_completed', 'arrived_at_disposal', 'discharge_completed', 'returned_to_depot'",
+    "uniquesStr": "None",
+    "indexesStr": "idx_job_stages_job (job_id, stage_timestamp ASC)"
+  },
+  {
+    "file": "20261123000008_waste_and_tanks.sql",
+    "name": "stock_tanks",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)"
+    ],
+    "checksCount": 3,
+    "uniquesCount": 1,
+    "indexesCount": 1,
+    "fksStr": "tenant_id -> tenants (RESTRICT)",
+    "checksStr": "max_capacity_liters > 0; current_volume_liters >= 0; current_volume_liters <= max_capacity_liters",
+    "uniquesStr": "uq_tenant_stock_tank (tenant_id, tank_code)",
+    "indexesStr": "idx_stock_tanks_tenant (tenant_id, is_active)"
+  },
+  {
+    "file": "20261123000008_waste_and_tanks.sql",
+    "name": "stock_adjustments",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)",
+      "stock_tank_id -> stock_tanks (RESTRICT)",
+      "adjusted_by -> profiles (RESTRICT)"
+    ],
+    "checksCount": 2,
+    "uniquesCount": 0,
+    "indexesCount": 2,
+    "fksStr": "tenant_id -> tenants (RESTRICT); stock_tank_id -> stock_tanks (RESTRICT); adjusted_by -> profiles (RESTRICT)",
+    "checksStr": "new_volume_liters >= 0; adjustment_reason IN ('routine_dip_reading', 'sludge_settlement', 'rainwater_dilution', 'leakage', 'meter_calibration', 'depot_wash'",
+    "uniquesStr": "None",
+    "indexesStr": "idx_stock_adjustments_tank (stock_tank_id, adjustment_date DESC); idx_stock_adjustments_tenant (tenant_id, adjustment_date DESC)"
+  },
+  {
+    "file": "20261123000008_waste_and_tanks.sql",
+    "name": "waste_movements",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)",
+      "source_job_id -> jobs (SET NULL)",
+      "source_tank_id -> stock_tanks (RESTRICT)",
+      "destination_site_id -> disposal_sites (RESTRICT)",
+      "destination_tank_id -> stock_tanks (RESTRICT)",
+      "vehicle_id -> vehicles (RESTRICT)",
+      "driver_id -> employees (RESTRICT)",
+      "helper_id -> employees (SET NULL)"
+    ],
+    "checksCount": 5,
+    "uniquesCount": 0,
+    "indexesCount": 3,
+    "fksStr": "tenant_id -> tenants (RESTRICT); source_job_id -> jobs (SET NULL); source_tank_id -> stock_tanks (RESTRICT); destination_site_id -> disposal_sites (RESTRICT); destination_tank_id -> stock_tanks (RESTRICT); vehicle_id -> vehicles (RESTRICT); driver_id -> employees (RESTRICT); helper_id -> employees (SET NULL)",
+    "checksStr": "movement_type IN ('bowser_to_site', 'bowser_to_yard_tank', 'yard_tank_to_garden', 'yard_tank_to_plant', 'direct_disposal'; source_type IN ('customer_job', 'stock_tank'; destination_type IN ('disposal_site', 'stock_tank', 'garden'; volume_liters > 0; driver_turn_salary_rate_lkr >= 0",
+    "uniquesStr": "None",
+    "indexesStr": "idx_waste_movements_tenant (tenant_id, movement_date DESC); idx_waste_movements_vehicle (vehicle_id, movement_date DESC); idx_waste_movements_driver (driver_id, movement_date DESC)"
+  },
+  {
+    "file": "20261123000009_invoices_and_payments.sql",
+    "name": "invoices",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)",
+      "customer_id -> customers (RESTRICT)",
+      "job_id -> jobs (SET NULL)",
+      "created_by -> profiles (SET NULL)"
+    ],
+    "checksCount": 7,
+    "uniquesCount": 1,
+    "indexesCount": 3,
+    "fksStr": "tenant_id -> tenants (RESTRICT); customer_id -> customers (RESTRICT); job_id -> jobs (SET NULL); created_by -> profiles (SET NULL)",
+    "checksStr": "subtotal_lkr >= 0; discount_lkr >= 0; tax_lkr >= 0; total_amount_lkr >= 0; paid_amount_lkr >= 0; payment_status IN ('unpaid', 'partially_paid', 'paid', 'overdue', 'cancelled', 'refunded'; invoice_type IN ('standard_job', 'failed_callout', 'monthly_retainer', 'emergency_surcharge', 'ad_hoc'",
+    "uniquesStr": "uq_tenant_invoice_number (tenant_id, invoice_number)",
+    "indexesStr": "idx_invoices_tenant (tenant_id, issue_date DESC, payment_status); idx_invoices_customer (customer_id); idx_invoices_job (job_id)"
+  },
+  {
+    "file": "20261123000009_invoices_and_payments.sql",
+    "name": "invoice_items",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)",
+      "invoice_id -> invoices (CASCADE)"
+    ],
+    "checksCount": 3,
+    "uniquesCount": 0,
+    "indexesCount": 1,
+    "fksStr": "tenant_id -> tenants (RESTRICT); invoice_id -> invoices (CASCADE)",
+    "checksStr": "quantity > 0; unit_price_lkr >= 0; line_total_lkr >= 0",
+    "uniquesStr": "None",
+    "indexesStr": "idx_invoice_items_invoice (invoice_id)"
+  },
+  {
+    "file": "20261123000009_invoices_and_payments.sql",
+    "name": "other_business_incomes",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)",
+      "received_by -> profiles (SET NULL)"
+    ],
+    "checksCount": 3,
+    "uniquesCount": 0,
+    "indexesCount": 1,
+    "fksStr": "tenant_id -> tenants (RESTRICT); received_by -> profiles (SET NULL)",
+    "checksStr": "income_category IN ('equipment_rental', 'compost_fertilizer_sales', 'waste_consultation', 'scrap_sales', 'subcontractor_commission', 'other'; amount_lkr > 0; payment_method IN ('cash', 'cheque', 'bank_transfer', 'online'",
+    "uniquesStr": "None",
+    "indexesStr": "idx_other_incomes_tenant (tenant_id, received_date DESC)"
+  },
+  {
+    "file": "20261123000009_invoices_and_payments.sql",
+    "name": "payments",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)",
+      "customer_id -> customers (RESTRICT)",
+      "collected_by_driver_id -> employees (SET NULL)",
+      "current_job_id -> jobs (SET NULL)",
+      "received_by -> profiles (SET NULL)"
+    ],
+    "checksCount": 3,
+    "uniquesCount": 1,
+    "indexesCount": 3,
+    "fksStr": "tenant_id -> tenants (RESTRICT); customer_id -> customers (RESTRICT); collected_by_driver_id -> employees (SET NULL); current_job_id -> jobs (SET NULL); received_by -> profiles (SET NULL)",
+    "checksStr": "amount_lkr > 0; allocated_amount_lkr >= 0; payment_method IN ('cash', 'cheque', 'bank_transfer', 'online_card'",
+    "uniquesStr": "uq_tenant_payment_number (tenant_id, payment_number)",
+    "indexesStr": "idx_payments_tenant (tenant_id, payment_date DESC); idx_payments_customer (customer_id); idx_payments_driver (collected_by_driver_id)"
+  },
+  {
+    "file": "20261123000009_invoices_and_payments.sql",
+    "name": "payment_allocations",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)",
+      "payment_id -> payments (CASCADE)",
+      "invoice_id -> invoices (RESTRICT)",
+      "allocated_by -> profiles (RESTRICT)"
+    ],
+    "checksCount": 1,
+    "uniquesCount": 0,
+    "indexesCount": 2,
+    "fksStr": "tenant_id -> tenants (RESTRICT); payment_id -> payments (CASCADE); invoice_id -> invoices (RESTRICT); allocated_by -> profiles (RESTRICT)",
+    "checksStr": "allocated_amount_lkr > 0",
+    "uniquesStr": "None",
+    "indexesStr": "idx_payment_allocations_pay (payment_id); idx_payment_allocations_inv (invoice_id)"
+  },
+  {
+    "file": "20261123000009_invoices_and_payments.sql",
+    "name": "cash_handovers",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)",
+      "driver_id -> employees (RESTRICT)",
+      "received_by_user_id -> profiles (RESTRICT)"
+    ],
+    "checksCount": 4,
+    "uniquesCount": 1,
+    "indexesCount": 2,
+    "fksStr": "tenant_id -> tenants (RESTRICT); driver_id -> employees (RESTRICT); received_by_user_id -> profiles (RESTRICT)",
+    "checksStr": "total_cash_collected_lkr >= 0; deductions_approved_on_road_lkr >= 0; net_cash_handed_over_lkr >= 0; verification_status IN ('pending', 'verified', 'discrepancy_reported', 'rejected'",
+    "uniquesStr": "uq_tenant_handover_number (tenant_id, handover_number)",
+    "indexesStr": "idx_cash_handovers_tenant (tenant_id, shift_date DESC); idx_cash_handovers_driver (driver_id, shift_date DESC)"
+  },
+  {
+    "file": "20261123000010_fuel_and_expenses.sql",
+    "name": "fuel_logs",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)",
+      "vehicle_id -> vehicles (RESTRICT)",
+      "driver_id -> employees (RESTRICT)",
+      "verified_by -> profiles (SET NULL)"
+    ],
+    "checksCount": 5,
+    "uniquesCount": 0,
+    "indexesCount": 3,
+    "fksStr": "tenant_id -> tenants (RESTRICT); vehicle_id -> vehicles (RESTRICT); driver_id -> employees (RESTRICT); verified_by -> profiles (SET NULL)",
+    "checksStr": "liters_filled > 0; cost_per_liter_lkr > 0; total_cost_lkr > 0; current_odometer_km >= 0; payment_method IN ('company_cash', 'driver_on_road_cash', 'fuel_card', 'credit_bill'",
+    "uniquesStr": "None",
+    "indexesStr": "idx_fuel_logs_tenant (tenant_id, refuel_date DESC); idx_fuel_logs_vehicle (vehicle_id, refuel_date DESC); idx_fuel_logs_driver (driver_id, refuel_date DESC)"
+  },
+  {
+    "file": "20261123000010_fuel_and_expenses.sql",
+    "name": "expense_categories",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)"
+    ],
+    "checksCount": 1,
+    "uniquesCount": 1,
+    "indexesCount": 1,
+    "fksStr": "tenant_id -> tenants (RESTRICT)",
+    "checksStr": "expense_type IN ('fleet', 'depot_operational', 'administrative', 'statutory', 'financial'",
+    "uniquesStr": "uq_tenant_expense_category (tenant_id, category_code)",
+    "indexesStr": "idx_expense_categories_tenant (tenant_id, is_active)"
+  },
+  {
+    "file": "20261123000010_fuel_and_expenses.sql",
+    "name": "expenses",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)",
+      "category_id -> expense_categories (RESTRICT)",
+      "vehicle_id -> vehicles (SET NULL)",
+      "driver_id -> employees (SET NULL)",
+      "approved_by -> profiles (SET NULL)"
+    ],
+    "checksCount": 3,
+    "uniquesCount": 1,
+    "indexesCount": 2,
+    "fksStr": "tenant_id -> tenants (RESTRICT); category_id -> expense_categories (RESTRICT); vehicle_id -> vehicles (SET NULL); driver_id -> employees (SET NULL); approved_by -> profiles (SET NULL)",
+    "checksStr": "amount_lkr > 0; payment_method IN ('company_cash', 'driver_on_road_cash', 'bank_transfer', 'cheque', 'credit_card'; approval_status IN ('pending', 'approved', 'rejected'",
+    "uniquesStr": "uq_tenant_expense_number (tenant_id, expense_number)",
+    "indexesStr": "idx_expenses_tenant (tenant_id, expense_date DESC); idx_expenses_vehicle (vehicle_id)"
+  },
+  {
+    "file": "20261123000010_fuel_and_expenses.sql",
+    "name": "company_expenses",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)",
+      "category_id -> expense_categories (RESTRICT)",
+      "authorized_by -> profiles (SET NULL)"
+    ],
+    "checksCount": 1,
+    "uniquesCount": 1,
+    "indexesCount": 1,
+    "fksStr": "tenant_id -> tenants (RESTRICT); category_id -> expense_categories (RESTRICT); authorized_by -> profiles (SET NULL)",
+    "checksStr": "amount_lkr > 0",
+    "uniquesStr": "uq_tenant_comp_expense_num (tenant_id, expense_number)",
+    "indexesStr": "idx_comp_expenses_tenant (tenant_id, expense_date DESC)"
+  },
+  {
+    "file": "20261123000010_fuel_and_expenses.sql",
+    "name": "expense_documents",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)",
+      "expense_id -> expenses (CASCADE)",
+      "company_expense_id -> company_expenses (CASCADE)",
+      "uploaded_by -> profiles (SET NULL)"
+    ],
+    "checksCount": 0,
+    "uniquesCount": 0,
+    "indexesCount": 2,
+    "fksStr": "tenant_id -> tenants (RESTRICT); expense_id -> expenses (CASCADE); company_expense_id -> company_expenses (CASCADE); uploaded_by -> profiles (SET NULL)",
+    "checksStr": "None",
+    "uniquesStr": "None",
+    "indexesStr": "idx_expense_docs_expense (expense_id); idx_expense_docs_compexp (company_expense_id)"
+  },
+  {
+    "file": "20261123000011_loans_and_tax.sql",
+    "name": "business_loans",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)"
+    ],
+    "checksCount": 6,
+    "uniquesCount": 1,
+    "indexesCount": 1,
+    "fksStr": "tenant_id -> tenants (RESTRICT)",
+    "checksStr": "loan_type IN ('vehicle_lease', 'working_capital', 'bank_overdraft', 'mortgage', 'private_loan'; principal_amount_lkr > 0; interest_rate_annual >= 0; tenure_months > 0; monthly_installment_lkr > 0; current_balance_lkr >= 0",
+    "uniquesStr": "uq_tenant_loan_number (tenant_id, loan_number)",
+    "indexesStr": "idx_business_loans_tenant (tenant_id, is_active)"
+  },
+  {
+    "file": "20261123000011_loans_and_tax.sql",
+    "name": "loan_repayments",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)",
+      "loan_id -> business_loans (RESTRICT)"
+    ],
+    "checksCount": 3,
+    "uniquesCount": 0,
+    "indexesCount": 1,
+    "fksStr": "tenant_id -> tenants (RESTRICT); loan_id -> business_loans (RESTRICT)",
+    "checksStr": "total_payment_lkr > 0; principal_portion_lkr >= 0; interest_portion_lkr >= 0",
+    "uniquesStr": "None",
+    "indexesStr": "idx_loan_repayments_loan (loan_id, repayment_date DESC)"
+  },
+  {
+    "file": "20261123000011_loans_and_tax.sql",
+    "name": "proprietor_drawings",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)"
+    ],
+    "checksCount": 1,
+    "uniquesCount": 0,
+    "indexesCount": 1,
+    "fksStr": "tenant_id -> tenants (RESTRICT)",
+    "checksStr": "amount_lkr > 0",
+    "uniquesStr": "None",
+    "indexesStr": "idx_drawings_tenant (tenant_id, drawing_date DESC)"
+  },
+  {
+    "file": "20261123000011_loans_and_tax.sql",
+    "name": "proprietor_other_incomes",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)"
+    ],
+    "checksCount": 1,
+    "uniquesCount": 0,
+    "indexesCount": 1,
+    "fksStr": "tenant_id -> tenants (RESTRICT)",
+    "checksStr": "gross_amount_lkr >= 0",
+    "uniquesStr": "None",
+    "indexesStr": "idx_prop_other_incomes (tenant_id, tax_year)"
+  },
+  {
+    "file": "20261123000011_loans_and_tax.sql",
+    "name": "tax_year_configs",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)"
+    ],
+    "checksCount": 0,
+    "uniquesCount": 1,
+    "indexesCount": 1,
+    "fksStr": "tenant_id -> tenants (RESTRICT)",
+    "checksStr": "None",
+    "uniquesStr": "uq_tenant_tax_year (tenant_id, tax_year_code)",
+    "indexesStr": "idx_tax_year_configs_tenant (tenant_id, tax_year_code)"
+  },
+  {
+    "file": "20261123000011_loans_and_tax.sql",
+    "name": "capital_assets",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)"
+    ],
+    "checksCount": 2,
+    "uniquesCount": 1,
+    "indexesCount": 1,
+    "fksStr": "tenant_id -> tenants (RESTRICT)",
+    "checksStr": "asset_category IN ('motor_vehicle', 'plant_machinery', 'office_equipment', 'computer_hardware', 'building'; cost_price_lkr > 0",
+    "uniquesStr": "uq_tenant_capital_asset (tenant_id, asset_code)",
+    "indexesStr": "idx_capital_assets_tenant (tenant_id, is_active)"
+  },
+  {
+    "file": "20261123000011_loans_and_tax.sql",
+    "name": "capital_allowance_schedules",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)",
+      "asset_id -> capital_assets (RESTRICT)"
+    ],
+    "checksCount": 1,
+    "uniquesCount": 0,
+    "indexesCount": 1,
+    "fksStr": "tenant_id -> tenants (RESTRICT); asset_id -> capital_assets (RESTRICT)",
+    "checksStr": "allowance_amount_lkr >= 0",
+    "uniquesStr": "None",
+    "indexesStr": "idx_cap_allowance_asset (asset_id, tax_year)"
+  },
+  {
+    "file": "20261123000011_loans_and_tax.sql",
+    "name": "tax_adjustments",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)"
+    ],
+    "checksCount": 2,
+    "uniquesCount": 0,
+    "indexesCount": 1,
+    "fksStr": "tenant_id -> tenants (RESTRICT)",
+    "checksStr": "adjustment_type IN ('add_back', 'allowable_deduction'; amount_lkr > 0",
+    "uniquesStr": "None",
+    "indexesStr": "idx_tax_adjustments_tenant (tenant_id, tax_year)"
+  },
+  {
+    "file": "20261123000011_loans_and_tax.sql",
+    "name": "annual_tax_computations",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)"
+    ],
+    "checksCount": 1,
+    "uniquesCount": 1,
+    "indexesCount": 1,
+    "fksStr": "tenant_id -> tenants (RESTRICT)",
+    "checksStr": "status IN ('draft', 'under_accountant_review', 'certified', 'submitted_ramis'",
+    "uniquesStr": "uq_tenant_annual_tax (tenant_id, tax_year)",
+    "indexesStr": "idx_annual_tax_tenant (tenant_id, tax_year)"
+  },
+  {
+    "file": "20261123000011_loans_and_tax.sql",
+    "name": "tax_computation_line_items",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)",
+      "computation_id -> annual_tax_computations (CASCADE)"
+    ],
+    "checksCount": 0,
+    "uniquesCount": 0,
+    "indexesCount": 1,
+    "fksStr": "tenant_id -> tenants (RESTRICT); computation_id -> annual_tax_computations (CASCADE)",
+    "checksStr": "None",
+    "uniquesStr": "None",
+    "indexesStr": "idx_tax_comp_lines_comp (computation_id)"
+  },
+  {
+    "file": "20261123000011_loans_and_tax.sql",
+    "name": "accountant_reviews",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)",
+      "computation_id -> annual_tax_computations (RESTRICT)",
+      "reviewer_user_id -> profiles (RESTRICT)"
+    ],
+    "checksCount": 1,
+    "uniquesCount": 0,
+    "indexesCount": 1,
+    "fksStr": "tenant_id -> tenants (RESTRICT); computation_id -> annual_tax_computations (RESTRICT); reviewer_user_id -> profiles (RESTRICT)",
+    "checksStr": "review_status IN ('approved', 'revisions_requested', 'rejected'",
+    "uniquesStr": "None",
+    "indexesStr": "idx_accountant_reviews_comp (computation_id)"
+  },
+  {
+    "file": "20261123000012_crew_and_audit.sql",
+    "name": "compensation_rules",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)"
+    ],
+    "checksCount": 3,
+    "uniquesCount": 0,
+    "indexesCount": 1,
+    "fksStr": "tenant_id -> tenants (RESTRICT)",
+    "checksStr": "role_type IN ('driver', 'helper'; activity_type IN ('customer_turn', 'stock_tank_turn', 'yard_maintenance', 'standby'; rate_per_turn_lkr >= 0",
+    "uniquesStr": "None",
+    "indexesStr": "idx_comp_rules_tenant (tenant_id, role_type, is_active)"
+  },
+  {
+    "file": "20261123000012_crew_and_audit.sql",
+    "name": "crew_settlements",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)",
+      "employee_id -> employees (RESTRICT)"
+    ],
+    "checksCount": 2,
+    "uniquesCount": 1,
+    "indexesCount": 1,
+    "fksStr": "tenant_id -> tenants (RESTRICT); employee_id -> employees (RESTRICT)",
+    "checksStr": "customer_turns_count >= 0; stock_tank_turns_count >= 0",
+    "uniquesStr": "uq_tenant_crew_settlement (tenant_id, settlement_number)",
+    "indexesStr": "idx_crew_settlements_emp (employee_id, settlement_period_start DESC)"
+  },
+  {
+    "file": "20261123000012_crew_and_audit.sql",
+    "name": "staff_leave_requests",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)",
+      "employee_id -> employees (RESTRICT)",
+      "reviewed_by -> profiles (SET NULL)"
+    ],
+    "checksCount": 4,
+    "uniquesCount": 0,
+    "indexesCount": 2,
+    "fksStr": "tenant_id -> tenants (RESTRICT); employee_id -> employees (RESTRICT); reviewed_by -> profiles (SET NULL)",
+    "checksStr": "leave_type IN ('casual', 'medical', 'annual', 'emergency', 'unpaid'; days_count > 0; status IN ('pending', 'approved', 'rejected', 'cancelled'; end_date >= start_date",
+    "uniquesStr": "None",
+    "indexesStr": "idx_leave_requests_emp (employee_id, start_date DESC); idx_leave_requests_tenant (tenant_id, status)"
+  },
+  {
+    "file": "20261123000012_crew_and_audit.sql",
+    "name": "broadcast_messages",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)",
+      "sender_user_id -> profiles (RESTRICT)"
+    ],
+    "checksCount": 1,
+    "uniquesCount": 0,
+    "indexesCount": 1,
+    "fksStr": "tenant_id -> tenants (RESTRICT); sender_user_id -> profiles (RESTRICT)",
+    "checksStr": "priority IN ('standard', 'important', 'urgent_safety', 'depot_meeting'",
+    "uniquesStr": "None",
+    "indexesStr": "idx_broadcasts_tenant (tenant_id, created_at DESC)"
+  },
+  {
+    "file": "20261123000012_crew_and_audit.sql",
+    "name": "message_read_receipts",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)",
+      "message_id -> broadcast_messages (CASCADE)",
+      "employee_id -> employees (CASCADE)"
+    ],
+    "checksCount": 0,
+    "uniquesCount": 1,
+    "indexesCount": 1,
+    "fksStr": "tenant_id -> tenants (RESTRICT); message_id -> broadcast_messages (CASCADE); employee_id -> employees (CASCADE)",
+    "checksStr": "None",
+    "uniquesStr": "uq_message_employee_read (message_id, employee_id)",
+    "indexesStr": "idx_read_receipts_msg (message_id)"
+  },
+  {
+    "file": "20261123000012_crew_and_audit.sql",
+    "name": "audit_logs",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)",
+      "actor_id -> profiles (SET NULL)"
+    ],
+    "checksCount": 0,
+    "uniquesCount": 0,
+    "indexesCount": 2,
+    "fksStr": "tenant_id -> tenants (RESTRICT); actor_id -> profiles (SET NULL)",
+    "checksStr": "None",
+    "uniquesStr": "None",
+    "indexesStr": "idx_tenant_audit_logs (tenant_id, created_at DESC); idx_tenant_audit_entity (entity_name, entity_id)"
+  },
+  {
+    "file": "20261123000013_payroll_and_advances.sql",
+    "name": "salary_periods",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)"
+    ],
+    "checksCount": 2,
+    "uniquesCount": 1,
+    "indexesCount": 1,
+    "fksStr": "tenant_id -> tenants (RESTRICT)",
+    "checksStr": "frequency IN ('daily', 'weekly', 'monthly'; end_date >= start_date",
+    "uniquesStr": "uq_tenant_salary_period (tenant_id, period_code)",
+    "indexesStr": "idx_salary_periods_tenant (tenant_id, frequency, is_closed)"
+  },
+  {
+    "file": "20261123000013_payroll_and_advances.sql",
+    "name": "payroll_runs",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)",
+      "salary_period_id -> salary_periods (RESTRICT)",
+      "prepared_by -> profiles (SET NULL)",
+      "approved_by -> profiles (SET NULL)"
+    ],
+    "checksCount": 1,
+    "uniquesCount": 1,
+    "indexesCount": 1,
+    "fksStr": "tenant_id -> tenants (RESTRICT); salary_period_id -> salary_periods (RESTRICT); prepared_by -> profiles (SET NULL); approved_by -> profiles (SET NULL)",
+    "checksStr": "status IN ('draft', 'under_review', 'approved', 'disbursed', 'cancelled'",
+    "uniquesStr": "uq_tenant_payroll_run (tenant_id, run_number)",
+    "indexesStr": "idx_payroll_runs_tenant (tenant_id, run_date DESC)"
+  },
+  {
+    "file": "20261123000013_payroll_and_advances.sql",
+    "name": "payroll_items",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)",
+      "payroll_run_id -> payroll_runs (CASCADE)",
+      "employee_id -> employees (RESTRICT)"
+    ],
+    "checksCount": 1,
+    "uniquesCount": 1,
+    "indexesCount": 2,
+    "fksStr": "tenant_id -> tenants (RESTRICT); payroll_run_id -> payroll_runs (CASCADE); employee_id -> employees (RESTRICT)",
+    "checksStr": "gross_earnings_lkr >= 0",
+    "uniquesStr": "uq_run_employee (payroll_run_id, employee_id)",
+    "indexesStr": "idx_payroll_items_emp (employee_id, created_at DESC); idx_payroll_items_run (payroll_run_id)"
+  },
+  {
+    "file": "20261123000013_payroll_and_advances.sql",
+    "name": "payroll_deductions",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)",
+      "payroll_item_id -> payroll_items (CASCADE)"
+    ],
+    "checksCount": 2,
+    "uniquesCount": 0,
+    "indexesCount": 1,
+    "fksStr": "tenant_id -> tenants (RESTRICT); payroll_item_id -> payroll_items (CASCADE)",
+    "checksStr": "deduction_type IN ('loan_repayment', 'salary_advance', 'uniform', 'disciplinary_fine', 'welfare', 'other'; amount_lkr > 0",
+    "uniquesStr": "None",
+    "indexesStr": "idx_payroll_deductions_item (payroll_item_id)"
+  },
+  {
+    "file": "20261123000013_payroll_and_advances.sql",
+    "name": "employee_loans",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)",
+      "employee_id -> employees (RESTRICT)",
+      "approved_by -> profiles (SET NULL)"
+    ],
+    "checksCount": 7,
+    "uniquesCount": 1,
+    "indexesCount": 2,
+    "fksStr": "tenant_id -> tenants (RESTRICT); employee_id -> employees (RESTRICT); approved_by -> profiles (SET NULL)",
+    "checksStr": "principal_amount_lkr > 0; total_repayable_lkr >= principal_amount_lkr; installment_amount_lkr > 0; repayment_frequency IN ('monthly', 'weekly', 'per_pay_period'; total_installments > 0; total_repaid_lkr >= 0; status IN ('pending_approval', 'active', 'repaid', 'written_off', 'suspended'",
+    "uniquesStr": "uq_tenant_emp_loan (tenant_id, loan_number)",
+    "indexesStr": "idx_employee_loans_emp (employee_id, status); idx_employee_loans_tenant (tenant_id, status)"
+  },
+  {
+    "file": "20261123000013_payroll_and_advances.sql",
+    "name": "employee_loan_schedules",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)",
+      "loan_id -> employee_loans (CASCADE)",
+      "payroll_item_id -> payroll_items (SET NULL)"
+    ],
+    "checksCount": 3,
+    "uniquesCount": 1,
+    "indexesCount": 1,
+    "fksStr": "tenant_id -> tenants (RESTRICT); loan_id -> employee_loans (CASCADE); payroll_item_id -> payroll_items (SET NULL)",
+    "checksStr": "installment_number > 0; amount_due_lkr > 0; status IN ('unpaid', 'partially_paid', 'paid', 'waived', 'deferred'",
+    "uniquesStr": "uq_loan_installment (loan_id, installment_number)",
+    "indexesStr": "idx_loan_schedules_loan (loan_id, due_date ASC)"
+  },
+  {
+    "file": "20261123000013_payroll_and_advances.sql",
+    "name": "employee_loan_repayments",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)",
+      "loan_id -> employee_loans (RESTRICT)",
+      "payroll_run_id -> payroll_runs (SET NULL)",
+      "recorded_by -> profiles (SET NULL)"
+    ],
+    "checksCount": 2,
+    "uniquesCount": 0,
+    "indexesCount": 1,
+    "fksStr": "tenant_id -> tenants (RESTRICT); loan_id -> employee_loans (RESTRICT); payroll_run_id -> payroll_runs (SET NULL); recorded_by -> profiles (SET NULL)",
+    "checksStr": "amount_lkr > 0; payment_channel IN ('payroll_deduction', 'cash_direct', 'bank_transfer'",
+    "uniquesStr": "None",
+    "indexesStr": "idx_loan_repayments_loan_id (loan_id, repayment_date DESC)"
+  },
+  {
+    "file": "20261123000013_payroll_and_advances.sql",
+    "name": "salary_advances",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)",
+      "employee_id -> employees (RESTRICT)",
+      "recovery_target_period_id -> salary_periods (SET NULL)",
+      "authorized_by -> profiles (SET NULL)"
+    ],
+    "checksCount": 3,
+    "uniquesCount": 1,
+    "indexesCount": 2,
+    "fksStr": "tenant_id -> tenants (RESTRICT); employee_id -> employees (RESTRICT); recovery_target_period_id -> salary_periods (SET NULL); authorized_by -> profiles (SET NULL)",
+    "checksStr": "advance_amount_lkr > 0; recovered_amount_lkr >= 0; status IN ('pending', 'approved', 'disbursed', 'fully_recovered', 'cancelled'",
+    "uniquesStr": "uq_tenant_advance_number (tenant_id, advance_number)",
+    "indexesStr": "idx_salary_advances_emp (employee_id, status); idx_salary_advances_tenant (tenant_id, status)"
+  },
+  {
+    "file": "20261123000013_payroll_and_advances.sql",
+    "name": "salary_advance_repayments",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)",
+      "advance_id -> salary_advances (RESTRICT)",
+      "payroll_run_id -> payroll_runs (SET NULL)",
+      "recorded_by -> profiles (SET NULL)"
+    ],
+    "checksCount": 2,
+    "uniquesCount": 0,
+    "indexesCount": 1,
+    "fksStr": "tenant_id -> tenants (RESTRICT); advance_id -> salary_advances (RESTRICT); payroll_run_id -> payroll_runs (SET NULL); recorded_by -> profiles (SET NULL)",
+    "checksStr": "amount_recovered_lkr > 0; recovery_mode IN ('payroll_deduction', 'cash_refund', 'turn_settlement_deduction'",
+    "uniquesStr": "None",
+    "indexesStr": "idx_advance_repayments_adv (advance_id)"
+  },
+  {
+    "file": "20261123000014_epf_etf_and_vat.sql",
+    "name": "statutory_contribution_rules",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)"
+    ],
+    "checksCount": 4,
+    "uniquesCount": 0,
+    "indexesCount": 1,
+    "fksStr": "tenant_id -> tenants (RESTRICT)",
+    "checksStr": "epf_employee_rate_percentage = 8.00; epf_employer_rate_percentage = 12.00; etf_employer_rate_percentage = 3.00; etf_employee_rate_percentage = 0.00",
+    "uniquesStr": "None",
+    "indexesStr": "idx_statutory_rules_tenant (tenant_id, is_active)"
+  },
+  {
+    "file": "20261123000014_epf_etf_and_vat.sql",
+    "name": "employee_epf_profiles",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)",
+      "employee_id -> employees (CASCADE)"
+    ],
+    "checksCount": 0,
+    "uniquesCount": 1,
+    "indexesCount": 1,
+    "fksStr": "tenant_id -> tenants (RESTRICT); employee_id -> employees (CASCADE)",
+    "checksStr": "None",
+    "uniquesStr": "uq_tenant_epf_member (tenant_id, epf_membership_number)",
+    "indexesStr": "idx_epf_profiles_tenant (tenant_id)"
+  },
+  {
+    "file": "20261123000014_epf_etf_and_vat.sql",
+    "name": "employee_etf_profiles",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)",
+      "employee_id -> employees (CASCADE)"
+    ],
+    "checksCount": 0,
+    "uniquesCount": 1,
+    "indexesCount": 1,
+    "fksStr": "tenant_id -> tenants (RESTRICT); employee_id -> employees (CASCADE)",
+    "checksStr": "None",
+    "uniquesStr": "uq_tenant_etf_member (tenant_id, etf_membership_number)",
+    "indexesStr": "idx_etf_profiles_tenant (tenant_id)"
+  },
+  {
+    "file": "20261123000014_epf_etf_and_vat.sql",
+    "name": "epf_contribution_records",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)",
+      "employee_id -> employees (RESTRICT)",
+      "salary_period_id -> salary_periods (RESTRICT)",
+      "payroll_item_id -> payroll_items (SET NULL)"
+    ],
+    "checksCount": 4,
+    "uniquesCount": 1,
+    "indexesCount": 2,
+    "fksStr": "tenant_id -> tenants (RESTRICT); employee_id -> employees (RESTRICT); salary_period_id -> salary_periods (RESTRICT); payroll_item_id -> payroll_items (SET NULL)",
+    "checksStr": "qualifying_earnings_lkr >= 0; employee_contribution_8_lkr >= 0; employer_contribution_12_lkr >= 0; remittance_status IN ('accrued', 'paid_to_cbsl', 'late_surcharge_applicable'",
+    "uniquesStr": "uq_epf_emp_period (employee_id, salary_period_id)",
+    "indexesStr": "idx_epf_records_emp (employee_id, salary_period_id); idx_epf_records_tenant (tenant_id, remittance_status)"
+  },
+  {
+    "file": "20261123000014_epf_etf_and_vat.sql",
+    "name": "etf_contribution_records",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)",
+      "employee_id -> employees (RESTRICT)",
+      "salary_period_id -> salary_periods (RESTRICT)",
+      "payroll_item_id -> payroll_items (SET NULL)"
+    ],
+    "checksCount": 4,
+    "uniquesCount": 1,
+    "indexesCount": 2,
+    "fksStr": "tenant_id -> tenants (RESTRICT); employee_id -> employees (RESTRICT); salary_period_id -> salary_periods (RESTRICT); payroll_item_id -> payroll_items (SET NULL)",
+    "checksStr": "qualifying_earnings_lkr >= 0; employer_contribution_3_lkr >= 0; employee_deduction_0_lkr = 0.00; remittance_status IN ('accrued', 'paid_to_etf_board', 'late_surcharge_applicable'",
+    "uniquesStr": "uq_etf_emp_period (employee_id, salary_period_id)",
+    "indexesStr": "idx_etf_records_emp (employee_id, salary_period_id); idx_etf_records_tenant (tenant_id, remittance_status)"
+  },
+  {
+    "file": "20261123000014_epf_etf_and_vat.sql",
+    "name": "statutory_payment_records",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)",
+      "verified_by -> profiles (SET NULL)"
+    ],
+    "checksCount": 2,
+    "uniquesCount": 1,
+    "indexesCount": 1,
+    "fksStr": "tenant_id -> tenants (RESTRICT); verified_by -> profiles (SET NULL)",
+    "checksStr": "contribution_type IN ('EPF', 'ETF', 'COMBINED'; total_amount_lkr > 0",
+    "uniquesStr": "uq_tenant_stat_payment (tenant_id, payment_reference)",
+    "indexesStr": "idx_stat_payments_tenant (tenant_id, period_code)"
+  },
+  {
+    "file": "20261123000014_epf_etf_and_vat.sql",
+    "name": "tenant_tax_registrations",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)"
+    ],
+    "checksCount": 1,
+    "uniquesCount": 0,
+    "indexesCount": 1,
+    "fksStr": "tenant_id -> tenants (RESTRICT)",
+    "checksStr": "vat_registration_status IN ('not_registered', 'pending_registration', 'registered', 'suspended', 'cancelled', 'deregistered'",
+    "uniquesStr": "None",
+    "indexesStr": "idx_tenant_tax_reg (tenant_id, vat_registration_status)"
+  },
+  {
+    "file": "20261123000014_epf_etf_and_vat.sql",
+    "name": "vat_rate_rules",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)"
+    ],
+    "checksCount": 1,
+    "uniquesCount": 0,
+    "indexesCount": 1,
+    "fksStr": "tenant_id -> tenants (RESTRICT)",
+    "checksStr": "rate_percentage >= 0",
+    "uniquesStr": "None",
+    "indexesStr": "idx_vat_rate_rules_tenant (tenant_id, effective_from)"
+  },
+  {
+    "file": "20261123000014_epf_etf_and_vat.sql",
+    "name": "vat_tax_categories",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)",
+      "rate_rule_id -> vat_rate_rules (RESTRICT)"
+    ],
+    "checksCount": 1,
+    "uniquesCount": 0,
+    "indexesCount": 1,
+    "fksStr": "tenant_id -> tenants (RESTRICT); rate_rule_id -> vat_rate_rules (RESTRICT)",
+    "checksStr": "tax_treatment IN ('standard_rated', 'zero_rated', 'exempt', 'excluded'",
+    "uniquesStr": "None",
+    "indexesStr": "idx_vat_tax_cats_tenant (tenant_id)"
+  },
+  {
+    "file": "20261123000014_epf_etf_and_vat.sql",
+    "name": "invoice_tax_lines",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)",
+      "invoice_id -> invoices (CASCADE)",
+      "invoice_item_id -> invoice_items (CASCADE)",
+      "tax_category_id -> vat_tax_categories (RESTRICT)"
+    ],
+    "checksCount": 2,
+    "uniquesCount": 0,
+    "indexesCount": 1,
+    "fksStr": "tenant_id -> tenants (RESTRICT); invoice_id -> invoices (CASCADE); invoice_item_id -> invoice_items (CASCADE); tax_category_id -> vat_tax_categories (RESTRICT)",
+    "checksStr": "taxable_amount_lkr >= 0; tax_amount_lkr >= 0",
+    "uniquesStr": "None",
+    "indexesStr": "idx_inv_tax_lines_inv (invoice_id)"
+  },
+  {
+    "file": "20261123000014_epf_etf_and_vat.sql",
+    "name": "purchase_tax_lines",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)",
+      "expense_id -> expenses (CASCADE)",
+      "company_expense_id -> company_expenses (CASCADE)",
+      "tax_category_id -> vat_tax_categories (RESTRICT)"
+    ],
+    "checksCount": 4,
+    "uniquesCount": 0,
+    "indexesCount": 2,
+    "fksStr": "tenant_id -> tenants (RESTRICT); expense_id -> expenses (CASCADE); company_expense_id -> company_expenses (CASCADE); tax_category_id -> vat_tax_categories (RESTRICT)",
+    "checksStr": "taxable_amount_lkr >= 0; input_tax_amount_lkr >= 0; recovery_status IN ('fully_claimable', 'partially_claimable', 'blocked_input_tax', 'unregistered_supplier'; claimable_tax_amount_lkr >= 0",
+    "uniquesStr": "None",
+    "indexesStr": "idx_purchase_tax_exp (expense_id); idx_purchase_tax_compexp (company_expense_id)"
+  },
+  {
+    "file": "20261123000014_epf_etf_and_vat.sql",
+    "name": "vat_periods",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)"
+    ],
+    "checksCount": 1,
+    "uniquesCount": 1,
+    "indexesCount": 1,
+    "fksStr": "tenant_id -> tenants (RESTRICT)",
+    "checksStr": "period_type IN ('monthly', 'quarterly'",
+    "uniquesStr": "uq_tenant_vat_period (tenant_id, period_code)",
+    "indexesStr": "idx_vat_periods_tenant (tenant_id, start_date DESC)"
+  },
+  {
+    "file": "20261123000014_epf_etf_and_vat.sql",
+    "name": "vat_return_summaries",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)",
+      "vat_period_id -> vat_periods (RESTRICT)"
+    ],
+    "checksCount": 1,
+    "uniquesCount": 0,
+    "indexesCount": 1,
+    "fksStr": "tenant_id -> tenants (RESTRICT); vat_period_id -> vat_periods (RESTRICT)",
+    "checksStr": "status IN ('draft', 'reviewed', 'filed_ramis', 'paid'",
+    "uniquesStr": "None",
+    "indexesStr": "idx_vat_return_summaries (vat_period_id)"
+  },
+  {
+    "file": "20261123000015_documents_and_letterheads.sql",
+    "name": "tenant_letterheads",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)"
+    ],
+    "checksCount": 2,
+    "uniquesCount": 0,
+    "indexesCount": 1,
+    "fksStr": "tenant_id -> tenants (RESTRICT)",
+    "checksStr": "header_height_mm >= 0; footer_height_mm >= 0",
+    "uniquesStr": "None",
+    "indexesStr": "idx_tenant_letterheads (tenant_id, is_active)"
+  },
+  {
+    "file": "20261123000015_documents_and_letterheads.sql",
+    "name": "document_templates",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)",
+      "default_letterhead_id -> tenant_letterheads (SET NULL)"
+    ],
+    "checksCount": 2,
+    "uniquesCount": 1,
+    "indexesCount": 1,
+    "fksStr": "tenant_id -> tenants (RESTRICT); default_letterhead_id -> tenant_letterheads (SET NULL)",
+    "checksStr": "document_type IN ('quotation', 'formal_letter', 'service_agreement', 'job_confirmation', 'payment_reminder', 'tax_invoice', 'credit_note', 'general_memo'; default_language IN ('en', 'si', 'ta', 'bilingual'",
+    "uniquesStr": "uq_tenant_doc_template (tenant_id, template_code)",
+    "indexesStr": "idx_doc_templates_tenant (tenant_id, document_type)"
+  },
+  {
+    "file": "20261123000015_documents_and_letterheads.sql",
+    "name": "documents",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)",
+      "template_id -> document_templates (SET NULL)",
+      "letterhead_id -> tenant_letterheads (SET NULL)",
+      "customer_id -> customers (SET NULL)",
+      "author_user_id -> profiles (RESTRICT)",
+      "approved_by_user_id -> profiles (SET NULL)",
+      "converted_invoice_id -> invoices (SET NULL)"
+    ],
+    "checksCount": 3,
+    "uniquesCount": 1,
+    "indexesCount": 2,
+    "fksStr": "tenant_id -> tenants (RESTRICT); template_id -> document_templates (SET NULL); letterhead_id -> tenant_letterheads (SET NULL); customer_id -> customers (SET NULL); author_user_id -> profiles (RESTRICT); approved_by_user_id -> profiles (SET NULL); converted_invoice_id -> invoices (SET NULL)",
+    "checksStr": "document_type IN ('quotation', 'formal_letter', 'service_agreement', 'job_confirmation', 'payment_reminder', 'tax_invoice', 'credit_note', 'general_memo'; language IN ('en', 'si', 'ta', 'bilingual'; status IN ('draft', 'pending_approval', 'approved', 'sent', 'accepted', 'rejected', 'expired', 'cancelled', 'archived'",
+    "uniquesStr": "uq_tenant_doc_number (tenant_id, document_number)",
+    "indexesStr": "idx_documents_tenant (tenant_id, document_date DESC, status); idx_documents_customer (customer_id)"
+  },
+  {
+    "file": "20261123000015_documents_and_letterheads.sql",
+    "name": "document_versions",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)",
+      "document_id -> documents (CASCADE)",
+      "created_by -> profiles (RESTRICT)"
+    ],
+    "checksCount": 1,
+    "uniquesCount": 1,
+    "indexesCount": 1,
+    "fksStr": "tenant_id -> tenants (RESTRICT); document_id -> documents (CASCADE); created_by -> profiles (RESTRICT)",
+    "checksStr": "version_number > 0",
+    "uniquesStr": "uq_doc_version (document_id, version_number)",
+    "indexesStr": "idx_doc_versions_doc (document_id, version_number DESC)"
+  },
+  {
+    "file": "20261123000015_documents_and_letterheads.sql",
+    "name": "document_sections",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)",
+      "document_id -> documents (CASCADE)"
+    ],
+    "checksCount": 2,
+    "uniquesCount": 0,
+    "indexesCount": 1,
+    "fksStr": "tenant_id -> tenants (RESTRICT); document_id -> documents (CASCADE)",
+    "checksStr": "section_order >= 0; section_type IN ('heading', 'paragraph', 'table', 'page_break', 'signature_block', 'image'",
+    "uniquesStr": "None",
+    "indexesStr": "idx_doc_sections_order (document_id, section_order ASC)"
+  },
+  {
+    "file": "20261123000015_documents_and_letterheads.sql",
+    "name": "document_tables",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)",
+      "document_id -> documents (CASCADE)",
+      "section_id -> document_sections (CASCADE)"
+    ],
+    "checksCount": 1,
+    "uniquesCount": 0,
+    "indexesCount": 1,
+    "fksStr": "tenant_id -> tenants (RESTRICT); document_id -> documents (CASCADE); section_id -> document_sections (CASCADE)",
+    "checksStr": "border_style IN ('single', 'none', 'striped', 'grid'",
+    "uniquesStr": "None",
+    "indexesStr": "idx_doc_tables_doc (document_id)"
+  },
+  {
+    "file": "20261123000015_documents_and_letterheads.sql",
+    "name": "document_attachments",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)",
+      "document_id -> documents (CASCADE)",
+      "uploaded_by -> profiles (SET NULL)"
+    ],
+    "checksCount": 0,
+    "uniquesCount": 0,
+    "indexesCount": 1,
+    "fksStr": "tenant_id -> tenants (RESTRICT); document_id -> documents (CASCADE); uploaded_by -> profiles (SET NULL)",
+    "checksStr": "None",
+    "uniquesStr": "None",
+    "indexesStr": "idx_doc_attachments_doc (document_id)"
+  },
+  {
+    "file": "20261123000015_documents_and_letterheads.sql",
+    "name": "document_approval_history",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)",
+      "document_id -> documents (CASCADE)",
+      "actor_user_id -> profiles (RESTRICT)"
+    ],
+    "checksCount": 0,
+    "uniquesCount": 0,
+    "indexesCount": 1,
+    "fksStr": "tenant_id -> tenants (RESTRICT); document_id -> documents (CASCADE); actor_user_id -> profiles (RESTRICT)",
+    "checksStr": "None",
+    "uniquesStr": "None",
+    "indexesStr": "idx_doc_approval_history_doc (document_id, created_at DESC)"
+  },
+  {
+    "file": "20261123000016_employee_lifecycle_and_security.sql",
+    "name": "employee_employment_periods",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)",
+      "employee_id -> employees (CASCADE)"
+    ],
+    "checksCount": 3,
+    "uniquesCount": 1,
+    "indexesCount": 1,
+    "fksStr": "tenant_id -> tenants (RESTRICT); employee_id -> employees (CASCADE)",
+    "checksStr": "period_number > 0; employment_type IN ('permanent', 'contract', 'casual', 'seasonal', 'probation'; final_status IN ('resigned', 'absent_without_notice', 'terminated', 'completed_contract', 'retired'",
+    "uniquesStr": "uq_emp_period_number (employee_id, period_number)",
+    "indexesStr": "idx_emp_periods_emp (employee_id, period_number ASC)"
+  },
+  {
+    "file": "20261123000016_employee_lifecycle_and_security.sql",
+    "name": "employee_offboarding_checklists",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)",
+      "employee_id -> employees (RESTRICT)",
+      "admin_sign_off_user_id -> profiles (SET NULL)"
+    ],
+    "checksCount": 7,
+    "uniquesCount": 1,
+    "indexesCount": 2,
+    "fksStr": "tenant_id -> tenants (RESTRICT); employee_id -> employees (RESTRICT); admin_sign_off_user_id -> profiles (SET NULL)",
+    "checksStr": "departure_type IN ('resigned', 'absent_without_notice', 'terminated', 'retired'; company_cash_held_lkr >= 0; loan_balance_remaining_lkr >= 0; loan_settlement_status IN ('settled', 'waived', 'pending', 'legal_action', 'not_applicable'; salary_advance_remaining_lkr >= 0; salary_advance_settlement_status IN ('recovered', 'waived', 'pending', 'not_applicable'; offboarding_status IN ('draft', 'in_review', 'cleared', 'settled', 'completed', 'cancelled'",
+    "uniquesStr": "uq_tenant_offboarding_checklist (tenant_id, checklist_number)",
+    "indexesStr": "idx_offboarding_emp (employee_id); idx_offboarding_tenant (tenant_id, offboarding_status)"
+  },
+  {
+    "file": "20261123000016_employee_lifecycle_and_security.sql",
+    "name": "employee_account_security_events",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)",
+      "employee_id -> employees (RESTRICT)",
+      "auth_user_id -> profiles (SET NULL)",
+      "performed_by_user_id -> profiles (SET NULL)"
+    ],
+    "checksCount": 1,
+    "uniquesCount": 0,
+    "indexesCount": 2,
+    "fksStr": "tenant_id -> tenants (RESTRICT); employee_id -> employees (RESTRICT); auth_user_id -> profiles (SET NULL); performed_by_user_id -> profiles (SET NULL)",
+    "checksStr": "event_type IN ('account_blocked', 'account_unblocked', 'account_suspended', 'account_reactivated', 'session_revoked', 'login_account_deleted', 'login_attempt_blocked', 'offline_sync_rejected', 'cache_wipe_directed'",
+    "uniquesStr": "None",
+    "indexesStr": "idx_security_events_emp (employee_id, created_at DESC); idx_security_events_tenant (tenant_id, created_at DESC)"
+  },
+  {
+    "file": "20261123000017_subscriptions_reports_and_rls.sql",
+    "name": "tenant_subscriptions",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)",
+      "plan_id -> subscription_plans (RESTRICT)"
+    ],
+    "checksCount": 3,
+    "uniquesCount": 0,
+    "indexesCount": 1,
+    "fksStr": "tenant_id -> tenants (RESTRICT); plan_id -> subscription_plans (RESTRICT)",
+    "checksStr": "billing_cycle IN ('monthly', 'quarterly', 'annual'; status IN ('active', 'overdue', 'grace_period', 'read_only', 'cancelled', 'renewed'; monthly_fee_lkr >= 0",
+    "uniquesStr": "None",
+    "indexesStr": "idx_tenant_subs_tenant (tenant_id, status)"
+  },
+  {
+    "file": "20261123000017_subscriptions_reports_and_rls.sql",
+    "name": "subscription_invoices",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)",
+      "subscription_id -> tenant_subscriptions (RESTRICT)"
+    ],
+    "checksCount": 2,
+    "uniquesCount": 0,
+    "indexesCount": 1,
+    "fksStr": "tenant_id -> tenants (RESTRICT); subscription_id -> tenant_subscriptions (RESTRICT)",
+    "checksStr": "amount_lkr > 0; payment_status IN ('unpaid', 'paid', 'overdue', 'void'",
+    "uniquesStr": "None",
+    "indexesStr": "idx_sub_invoices_tenant (tenant_id, issue_date DESC)"
+  },
+  {
+    "file": "20261123000017_subscriptions_reports_and_rls.sql",
+    "name": "subscription_payments",
+    "pk": "id (UUID)",
+    "fks": [
+      "invoice_id -> subscription_invoices (RESTRICT)",
+      "tenant_id -> tenants (RESTRICT)",
+      "verified_by -> profiles (SET NULL)"
+    ],
+    "checksCount": 3,
+    "uniquesCount": 0,
+    "indexesCount": 1,
+    "fksStr": "invoice_id -> subscription_invoices (RESTRICT); tenant_id -> tenants (RESTRICT); verified_by -> profiles (SET NULL)",
+    "checksStr": "amount_lkr > 0; payment_method IN ('bank_transfer', 'cheque', 'credit_card', 'cash'; verification_status IN ('pending', 'verified', 'rejected'",
+    "uniquesStr": "None",
+    "indexesStr": "idx_sub_payments_tenant (tenant_id, payment_date DESC)"
+  },
+  {
+    "file": "20261123000017_subscriptions_reports_and_rls.sql",
+    "name": "subscription_lifecycle_logs",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)",
+      "subscription_id -> tenant_subscriptions (CASCADE)",
+      "performed_by -> profiles (SET NULL)"
+    ],
+    "checksCount": 0,
+    "uniquesCount": 0,
+    "indexesCount": 1,
+    "fksStr": "tenant_id -> tenants (RESTRICT); subscription_id -> tenant_subscriptions (CASCADE); performed_by -> profiles (SET NULL)",
+    "checksStr": "None",
+    "uniquesStr": "None",
+    "indexesStr": "idx_sub_lifecycle_tenant (tenant_id, created_at DESC)"
+  },
+  {
+    "file": "20261123000017_subscriptions_reports_and_rls.sql",
+    "name": "custom_financial_reports",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)",
+      "created_by -> profiles (RESTRICT)"
+    ],
+    "checksCount": 1,
+    "uniquesCount": 1,
+    "indexesCount": 1,
+    "fksStr": "tenant_id -> tenants (RESTRICT); created_by -> profiles (RESTRICT)",
+    "checksStr": "date_filter_mode IN ('single_date', 'custom_range', 'multi_date_picker', 'specific_months'",
+    "uniquesStr": "uq_tenant_custom_report (tenant_id, report_number)",
+    "indexesStr": "idx_custom_reports_tenant (tenant_id, created_at DESC)"
+  },
+  {
+    "file": "20261123000017_subscriptions_reports_and_rls.sql",
+    "name": "custom_report_items",
+    "pk": "id (UUID)",
+    "fks": [
+      "tenant_id -> tenants (RESTRICT)",
+      "report_id -> custom_financial_reports (CASCADE)"
+    ],
+    "checksCount": 1,
+    "uniquesCount": 0,
+    "indexesCount": 1,
+    "fksStr": "tenant_id -> tenants (RESTRICT); report_id -> custom_financial_reports (CASCADE)",
+    "checksStr": "transaction_type IN ('invoice', 'payment', 'expense', 'company_expense', 'salary_turn', 'payroll_item'",
+    "uniquesStr": "None",
+    "indexesStr": "idx_report_items_report (report_id)"
+  }
+]
