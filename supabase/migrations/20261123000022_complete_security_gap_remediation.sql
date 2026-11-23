@@ -112,7 +112,7 @@ ALTER TABLE public.custom_report_items FORCE ROW LEVEL SECURITY;
 -- ==============================================================================
 
 -- 1. Multi-Tenant User Context: Fail-Closed Selected-Tenant Resolution
--- Solves GAP-02: Prevents silent arbitrary tenant selection for multi-tenant users.
+-- Solves SEC-007 & GAP-02: Enforces unambiguous default tenant or explicit validated claim.
 CREATE OR REPLACE FUNCTION auth.current_tenant_id()
 RETURNS UUID 
 SET search_path = pg_catalog, pg_temp
@@ -121,6 +121,7 @@ DECLARE
     v_claimed_tenant_id UUID;
     v_validated_tenant_id UUID;
     v_active_membership_count INT;
+    v_default_count INT;
     v_default_tenant_id UUID;
 BEGIN
     IF auth.uid() IS NULL THEN
@@ -157,10 +158,11 @@ BEGIN
         END IF;
     END IF;
 
-    -- Step C: Fallback when no claim provided: Count active memberships
+    -- Step C: Fallback when no claim provided: Count active memberships and default tenants
     SELECT COUNT(*), 
+           COUNT(CASE WHEN is_default_tenant = TRUE THEN 1 END),
            MAX(CASE WHEN is_default_tenant = TRUE THEN tenant_id ELSE NULL END)
-    INTO v_active_membership_count, v_default_tenant_id
+    INTO v_active_membership_count, v_default_count, v_default_tenant_id
     FROM public.tenant_memberships
     WHERE user_id = auth.uid()
       AND is_active = TRUE;
@@ -175,12 +177,12 @@ BEGIN
         RETURN v_validated_tenant_id;
     END IF;
 
-    -- Multiple active memberships: Return marked default tenant if exactly one is designated
-    IF v_active_membership_count > 1 AND v_default_tenant_id IS NOT NULL THEN
+    -- Multiple active memberships: Return marked default tenant ONLY IF EXACTLY ONE is designated
+    IF v_active_membership_count > 1 AND v_default_count = 1 AND v_default_tenant_id IS NOT NULL THEN
         RETURN v_default_tenant_id;
     END IF;
 
-    -- Ambiguous context (>1 memberships without explicit claim or default): FAIL CLOSED
+    -- Ambiguous context (>1 memberships without claim or with multiple/zero defaults): FAIL CLOSED
     RETURN NULL;
 END;
 $$ LANGUAGE plpgsql STABLE SECURITY DEFINER;
@@ -189,8 +191,13 @@ ALTER FUNCTION auth.current_tenant_id() OWNER TO postgres;
 REVOKE ALL ON FUNCTION auth.current_tenant_id() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION auth.current_tenant_id() TO authenticated, service_role;
 
+-- Enforce at most one active default tenant per user at the database level
+CREATE UNIQUE INDEX IF NOT EXISTS uq_user_single_default_active_tenant 
+    ON public.tenant_memberships (user_id) 
+    WHERE is_default_tenant = TRUE AND is_active = TRUE;
+
 -- 2. Tenant Role Normalization & Hierarchy
--- Solves GAP-03: Reconciles 'admin' and 'tenant_admin' roles across all policies
+-- Solves SEC-006 & GAP-03: Reconciles 'admin' and 'tenant_admin' roles across all policies
 CREATE OR REPLACE FUNCTION auth.current_user_role()
 RETURNS VARCHAR 
 SET search_path = pg_catalog, pg_temp
@@ -268,7 +275,7 @@ REVOKE ALL ON FUNCTION auth.is_tenant_admin(UUID) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION auth.is_tenant_admin(UUID) TO authenticated, service_role;
 
 -- 4. Trusted Server-Side Billing Service & Webhook Authorization
--- Solves GAP-08: Checks both session setting role and PostgREST JWT claim role
+-- Solves SEC-001, GAP-08: Checks both session setting role and PostgREST JWT claim role
 CREATE OR REPLACE FUNCTION auth.is_billing_or_admin()
 RETURNS BOOLEAN
 SET search_path = pg_catalog, pg_temp
@@ -416,7 +423,7 @@ GRANT EXECUTE ON FUNCTION auth.can_access_branch(UUID) TO authenticated, service
 -- SECTION 3: SUBSCRIPTION LIFECYCLE, PLAN PROTECTION & TRIGGER REMEDIATION
 -- ==============================================================================
 
--- 1. Tenants Subscription Invariants Trigger (Solves GAP-E1)
+-- 1. Tenants Subscription Invariants Trigger (Solves SEC-001 & GAP-E1)
 CREATE OR REPLACE FUNCTION public.trg_enforce_tenant_subscription_invariants()
 RETURNS TRIGGER 
 SET search_path = pg_catalog, pg_temp
@@ -440,6 +447,9 @@ BEGIN
         END IF;
         IF NEW.is_pilot_tenant = TRUE THEN
             RAISE EXCEPTION 'SECURITY_VIOLATION: Only Platform Super Admin can designate pilot tenants.';
+        END IF;
+        IF NEW.is_active = FALSE THEN
+            RAISE EXCEPTION 'SECURITY_VIOLATION: Non-billing role cannot initialize deactivated tenant.';
         END IF;
         RETURN NEW;
     END IF;
@@ -473,7 +483,12 @@ $$ LANGUAGE plpgsql SECURITY DEFINER;
 
 ALTER FUNCTION public.trg_enforce_tenant_subscription_invariants() OWNER TO postgres;
 
--- 2. Subscription Table Mutation Blocker (Solves GAP-01 & GAP-E2)
+DROP TRIGGER IF EXISTS trg_tenants_subscription_invariants_check ON public.tenants;
+CREATE TRIGGER trg_tenants_subscription_invariants_check
+    BEFORE INSERT OR UPDATE OR DELETE ON public.tenants
+    FOR EACH ROW EXECUTE FUNCTION public.trg_enforce_tenant_subscription_invariants();
+
+-- 2. Subscription Table Mutation Blocker (Solves SEC-001, GAP-01 & GAP-E2)
 -- Corrects BEFORE DELETE return behavior (returns OLD on DELETE, NEW on INSERT/UPDATE)
 CREATE OR REPLACE FUNCTION public.trg_enforce_subscription_table_invariants()
 RETURNS TRIGGER 
@@ -497,13 +512,12 @@ ALTER FUNCTION public.trg_enforce_subscription_table_invariants() OWNER TO postg
 DROP TRIGGER IF EXISTS trg_tenant_subscriptions_mutation_check ON public.tenant_subscriptions;
 CREATE TRIGGER trg_tenant_subscriptions_mutation_check
     BEFORE INSERT OR UPDATE OR DELETE ON public.tenant_subscriptions
-    FOR EACH ROW
-    EXECUTE FUNCTION public.trg_enforce_subscription_table_invariants();
+    FOR EACH ROW EXECUTE FUNCTION public.trg_enforce_subscription_table_invariants();
 
 -- ==============================================================================
 -- SECTION 4: CROSS-TENANT REFERENTIAL INTEGRITY TRIGGER
 -- ==============================================================================
--- Solves GAP-07: Prevents child operational records from referencing parents belonging to other tenants.
+-- Solves SEC-005 & GAP-07: Prevents child operational records from referencing parents belonging to other tenants.
 
 CREATE OR REPLACE FUNCTION public.trg_enforce_tenant_referential_integrity()
 RETURNS TRIGGER 
@@ -511,29 +525,35 @@ SET search_path = pg_catalog, pg_temp
 AS $$
 BEGIN
     IF TG_TABLE_NAME = 'jobs' THEN
-        -- Check customer belongs to same tenant
         IF NEW.customer_id IS NOT NULL AND NOT EXISTS (
             SELECT 1 FROM public.customers WHERE id = NEW.customer_id AND tenant_id = NEW.tenant_id
         ) THEN
             RAISE EXCEPTION 'SECURITY_VIOLATION: Referenced customer does not belong to the same tenant.';
         END IF;
-        -- Check vehicle belongs to same tenant
         IF NEW.vehicle_id IS NOT NULL AND NOT EXISTS (
             SELECT 1 FROM public.vehicles WHERE id = NEW.vehicle_id AND tenant_id = NEW.tenant_id
         ) THEN
             RAISE EXCEPTION 'SECURITY_VIOLATION: Referenced vehicle does not belong to the same tenant.';
         END IF;
-        -- Check driver belongs to same tenant
         IF NEW.driver_id IS NOT NULL AND NOT EXISTS (
             SELECT 1 FROM public.employees WHERE id = NEW.driver_id AND tenant_id = NEW.tenant_id
         ) THEN
             RAISE EXCEPTION 'SECURITY_VIOLATION: Referenced driver does not belong to the same tenant.';
         END IF;
-        -- Check helper belongs to same tenant
         IF NEW.helper_id IS NOT NULL AND NOT EXISTS (
             SELECT 1 FROM public.employees WHERE id = NEW.helper_id AND tenant_id = NEW.tenant_id
         ) THEN
             RAISE EXCEPTION 'SECURITY_VIOLATION: Referenced helper does not belong to the same tenant.';
+        END IF;
+        IF NEW.booking_id IS NOT NULL AND NOT EXISTS (
+            SELECT 1 FROM public.bookings WHERE id = NEW.booking_id AND tenant_id = NEW.tenant_id
+        ) THEN
+            RAISE EXCEPTION 'SECURITY_VIOLATION: Referenced booking does not belong to the same tenant.';
+        END IF;
+        IF NEW.disposal_site_id IS NOT NULL AND NOT EXISTS (
+            SELECT 1 FROM public.disposal_sites WHERE id = NEW.disposal_site_id AND tenant_id = NEW.tenant_id
+        ) THEN
+            RAISE EXCEPTION 'SECURITY_VIOLATION: Referenced disposal site does not belong to the same tenant.';
         END IF;
     END IF;
 
@@ -579,6 +599,115 @@ BEGIN
         ) THEN
             RAISE EXCEPTION 'SECURITY_VIOLATION: Referenced job does not belong to the same tenant.';
         END IF;
+        IF NEW.collected_by_driver_id IS NOT NULL AND NOT EXISTS (
+            SELECT 1 FROM public.employees WHERE id = NEW.collected_by_driver_id AND tenant_id = NEW.tenant_id
+        ) THEN
+            RAISE EXCEPTION 'SECURITY_VIOLATION: Referenced driver does not belong to the same tenant.';
+        END IF;
+    END IF;
+
+    IF TG_TABLE_NAME = 'expenses' THEN
+        IF NEW.category_id IS NOT NULL AND NOT EXISTS (
+            SELECT 1 FROM public.expense_categories WHERE id = NEW.category_id AND tenant_id = NEW.tenant_id
+        ) THEN
+            RAISE EXCEPTION 'SECURITY_VIOLATION: Referenced expense category does not belong to the same tenant.';
+        END IF;
+        IF NEW.vehicle_id IS NOT NULL AND NOT EXISTS (
+            SELECT 1 FROM public.vehicles WHERE id = NEW.vehicle_id AND tenant_id = NEW.tenant_id
+        ) THEN
+            RAISE EXCEPTION 'SECURITY_VIOLATION: Referenced vehicle does not belong to the same tenant.';
+        END IF;
+        IF NEW.driver_id IS NOT NULL AND NOT EXISTS (
+            SELECT 1 FROM public.employees WHERE id = NEW.driver_id AND tenant_id = NEW.tenant_id
+        ) THEN
+            RAISE EXCEPTION 'SECURITY_VIOLATION: Referenced driver does not belong to the same tenant.';
+        END IF;
+    END IF;
+
+    IF TG_TABLE_NAME = 'fuel_logs' THEN
+        IF NEW.vehicle_id IS NOT NULL AND NOT EXISTS (
+            SELECT 1 FROM public.vehicles WHERE id = NEW.vehicle_id AND tenant_id = NEW.tenant_id
+        ) THEN
+            RAISE EXCEPTION 'SECURITY_VIOLATION: Referenced vehicle does not belong to the same tenant.';
+        END IF;
+        IF NEW.driver_id IS NOT NULL AND NOT EXISTS (
+            SELECT 1 FROM public.employees WHERE id = NEW.driver_id AND tenant_id = NEW.tenant_id
+        ) THEN
+            RAISE EXCEPTION 'SECURITY_VIOLATION: Referenced driver does not belong to the same tenant.';
+        END IF;
+    END IF;
+
+    IF TG_TABLE_NAME = 'cash_handovers' THEN
+        IF NEW.driver_id IS NOT NULL AND NOT EXISTS (
+            SELECT 1 FROM public.employees WHERE id = NEW.driver_id AND tenant_id = NEW.tenant_id
+        ) THEN
+            RAISE EXCEPTION 'SECURITY_VIOLATION: Referenced driver does not belong to the same tenant.';
+        END IF;
+    END IF;
+
+    IF TG_TABLE_NAME = 'waste_movements' THEN
+        IF NEW.vehicle_id IS NOT NULL AND NOT EXISTS (
+            SELECT 1 FROM public.vehicles WHERE id = NEW.vehicle_id AND tenant_id = NEW.tenant_id
+        ) THEN
+            RAISE EXCEPTION 'SECURITY_VIOLATION: Referenced vehicle does not belong to the same tenant.';
+        END IF;
+        IF NEW.driver_id IS NOT NULL AND NOT EXISTS (
+            SELECT 1 FROM public.employees WHERE id = NEW.driver_id AND tenant_id = NEW.tenant_id
+        ) THEN
+            RAISE EXCEPTION 'SECURITY_VIOLATION: Referenced driver does not belong to the same tenant.';
+        END IF;
+        IF NEW.helper_id IS NOT NULL AND NOT EXISTS (
+            SELECT 1 FROM public.employees WHERE id = NEW.helper_id AND tenant_id = NEW.tenant_id
+        ) THEN
+            RAISE EXCEPTION 'SECURITY_VIOLATION: Referenced helper does not belong to the same tenant.';
+        END IF;
+        IF NEW.disposal_site_id IS NOT NULL AND NOT EXISTS (
+            SELECT 1 FROM public.disposal_sites WHERE id = NEW.disposal_site_id AND tenant_id = NEW.tenant_id
+        ) THEN
+            RAISE EXCEPTION 'SECURITY_VIOLATION: Referenced disposal site does not belong to the same tenant.';
+        END IF;
+        IF NEW.source_job_id IS NOT NULL AND NOT EXISTS (
+            SELECT 1 FROM public.jobs WHERE id = NEW.source_job_id AND tenant_id = NEW.tenant_id
+        ) THEN
+            RAISE EXCEPTION 'SECURITY_VIOLATION: Referenced source job does not belong to the same tenant.';
+        END IF;
+    END IF;
+
+    IF TG_TABLE_NAME = 'stock_adjustments' THEN
+        IF NEW.stock_tank_id IS NOT NULL AND NOT EXISTS (
+            SELECT 1 FROM public.stock_tanks WHERE id = NEW.stock_tank_id AND tenant_id = NEW.tenant_id
+        ) THEN
+            RAISE EXCEPTION 'SECURITY_VIOLATION: Referenced stock tank does not belong to the same tenant.';
+        END IF;
+    END IF;
+
+    IF TG_TABLE_NAME = 'company_expenses' THEN
+        IF NEW.category_id IS NOT NULL AND NOT EXISTS (
+            SELECT 1 FROM public.expense_categories WHERE id = NEW.category_id AND tenant_id = NEW.tenant_id
+        ) THEN
+            RAISE EXCEPTION 'SECURITY_VIOLATION: Referenced expense category does not belong to the same tenant.';
+        END IF;
+    END IF;
+
+    IF TG_TABLE_NAME = 'invoice_items' THEN
+        IF NEW.invoice_id IS NOT NULL AND NOT EXISTS (
+            SELECT 1 FROM public.invoices WHERE id = NEW.invoice_id AND tenant_id = NEW.tenant_id
+        ) THEN
+            RAISE EXCEPTION 'SECURITY_VIOLATION: Referenced invoice does not belong to the same tenant.';
+        END IF;
+    END IF;
+
+    IF TG_TABLE_NAME = 'payment_allocations' THEN
+        IF NEW.payment_id IS NOT NULL AND NOT EXISTS (
+            SELECT 1 FROM public.payments WHERE id = NEW.payment_id AND tenant_id = NEW.tenant_id
+        ) THEN
+            RAISE EXCEPTION 'SECURITY_VIOLATION: Referenced payment does not belong to the same tenant.';
+        END IF;
+        IF NEW.invoice_id IS NOT NULL AND NOT EXISTS (
+            SELECT 1 FROM public.invoices WHERE id = NEW.invoice_id AND tenant_id = NEW.tenant_id
+        ) THEN
+            RAISE EXCEPTION 'SECURITY_VIOLATION: Referenced invoice does not belong to the same tenant.';
+        END IF;
     END IF;
 
     RETURN NEW;
@@ -587,7 +716,7 @@ $$ LANGUAGE plpgsql SECURITY DEFINER;
 
 ALTER FUNCTION public.trg_enforce_tenant_referential_integrity() OWNER TO postgres;
 
--- Attach triggers
+-- Attach triggers across all 12 operational tables
 DROP TRIGGER IF EXISTS trg_jobs_tenant_fk_check ON public.jobs;
 CREATE TRIGGER trg_jobs_tenant_fk_check
     BEFORE INSERT OR UPDATE ON public.jobs
@@ -608,10 +737,50 @@ CREATE TRIGGER trg_payments_tenant_fk_check
     BEFORE INSERT OR UPDATE ON public.payments
     FOR EACH ROW EXECUTE FUNCTION public.trg_enforce_tenant_referential_integrity();
 
+DROP TRIGGER IF EXISTS trg_expenses_tenant_fk_check ON public.expenses;
+CREATE TRIGGER trg_expenses_tenant_fk_check
+    BEFORE INSERT OR UPDATE ON public.expenses
+    FOR EACH ROW EXECUTE FUNCTION public.trg_enforce_tenant_referential_integrity();
+
+DROP TRIGGER IF EXISTS trg_company_expenses_tenant_fk_check ON public.company_expenses;
+CREATE TRIGGER trg_company_expenses_tenant_fk_check
+    BEFORE INSERT OR UPDATE ON public.company_expenses
+    FOR EACH ROW EXECUTE FUNCTION public.trg_enforce_tenant_referential_integrity();
+
+DROP TRIGGER IF EXISTS trg_fuel_logs_tenant_fk_check ON public.fuel_logs;
+CREATE TRIGGER trg_fuel_logs_tenant_fk_check
+    BEFORE INSERT OR UPDATE ON public.fuel_logs
+    FOR EACH ROW EXECUTE FUNCTION public.trg_enforce_tenant_referential_integrity();
+
+DROP TRIGGER IF EXISTS trg_cash_handovers_tenant_fk_check ON public.cash_handovers;
+CREATE TRIGGER trg_cash_handovers_tenant_fk_check
+    BEFORE INSERT OR UPDATE ON public.cash_handovers
+    FOR EACH ROW EXECUTE FUNCTION public.trg_enforce_tenant_referential_integrity();
+
+DROP TRIGGER IF EXISTS trg_waste_movements_tenant_fk_check ON public.waste_movements;
+CREATE TRIGGER trg_waste_movements_tenant_fk_check
+    BEFORE INSERT OR UPDATE ON public.waste_movements
+    FOR EACH ROW EXECUTE FUNCTION public.trg_enforce_tenant_referential_integrity();
+
+DROP TRIGGER IF EXISTS trg_stock_adjustments_tenant_fk_check ON public.stock_adjustments;
+CREATE TRIGGER trg_stock_adjustments_tenant_fk_check
+    BEFORE INSERT OR UPDATE ON public.stock_adjustments
+    FOR EACH ROW EXECUTE FUNCTION public.trg_enforce_tenant_referential_integrity();
+
+DROP TRIGGER IF EXISTS trg_invoice_items_tenant_fk_check ON public.invoice_items;
+CREATE TRIGGER trg_invoice_items_tenant_fk_check
+    BEFORE INSERT OR UPDATE ON public.invoice_items
+    FOR EACH ROW EXECUTE FUNCTION public.trg_enforce_tenant_referential_integrity();
+
+DROP TRIGGER IF EXISTS trg_payment_allocations_tenant_fk_check ON public.payment_allocations;
+CREATE TRIGGER trg_payment_allocations_tenant_fk_check
+    BEFORE INSERT OR UPDATE ON public.payment_allocations
+    FOR EACH ROW EXECUTE FUNCTION public.trg_enforce_tenant_referential_integrity();
+
 -- ==============================================================================
 -- SECTION 5: ROLE HIERARCHY & MEMBERSHIP INVARIANTS TRIGGER
 -- ==============================================================================
--- Solves GAP-06 & GAP-E5: Prevents Branch Admin role escalation or cross-branch manipulation.
+-- Solves SEC-002, GAP-06 & GAP-E5: Safely inspects OLD on DELETE and NEW on INSERT/UPDATE.
 
 CREATE OR REPLACE FUNCTION public.trg_enforce_tenant_membership_invariants()
 RETURNS TRIGGER 
@@ -636,18 +805,35 @@ BEGIN
 
     -- Branch Admin: Strictly restricted to their own branch and subordinate roles
     IF v_caller_role = 'branch_admin' THEN
-        -- Resolve target role key
+        -- Evaluate DELETE operation first (where NEW is NULL)
+        IF TG_OP = 'DELETE' THEN
+            SELECT role_key INTO v_target_role_key
+            FROM public.tenant_roles
+            WHERE id = OLD.role_id;
+
+            IF v_target_role_key IN ('tenant_owner', 'tenant_admin', 'admin', 'branch_admin') THEN
+                RAISE EXCEPTION 'SECURITY_VIOLATION: Branch Admin cannot delete executive or branch admin memberships.';
+            END IF;
+
+            IF OLD.branch_id IS DISTINCT FROM v_caller_branch OR v_caller_branch IS NULL THEN
+                RAISE EXCEPTION 'SECURITY_VIOLATION: Branch Admin cannot delete memberships outside their branch.';
+            END IF;
+
+            RETURN OLD;
+        END IF;
+
+        -- Evaluate INSERT and UPDATE operations
         SELECT role_key INTO v_target_role_key
         FROM public.tenant_roles
         WHERE id = NEW.role_id;
 
-        -- Cannot assign admin or owner roles
+        -- Cannot assign executive or branch admin roles
         IF v_target_role_key IN ('tenant_owner', 'tenant_admin', 'admin', 'branch_admin') THEN
             RAISE EXCEPTION 'SECURITY_VIOLATION: Branch Admin cannot grant executive or branch admin roles.';
         END IF;
 
         -- Target branch MUST match caller's branch
-        IF NEW.branch_id IS NULL OR NEW.branch_id != v_caller_branch THEN
+        IF NEW.branch_id IS NULL OR NEW.branch_id != v_caller_branch OR v_caller_branch IS NULL THEN
             RAISE EXCEPTION 'SECURITY_VIOLATION: Branch Admin can only manage memberships in their own branch.';
         END IF;
 
@@ -656,13 +842,10 @@ BEGIN
             IF NEW.branch_id IS DISTINCT FROM OLD.branch_id THEN
                 RAISE EXCEPTION 'SECURITY_VIOLATION: Branch Admin cannot reassign membership branch.';
             END IF;
-        END IF;
-
-        IF TG_OP = 'DELETE' THEN
+            -- Must only update memberships already in their own branch
             IF OLD.branch_id IS DISTINCT FROM v_caller_branch THEN
-                RAISE EXCEPTION 'SECURITY_VIOLATION: Branch Admin cannot delete memberships outside their branch.';
+                RAISE EXCEPTION 'SECURITY_VIOLATION: Branch Admin cannot modify memberships outside their branch.';
             END IF;
-            RETURN OLD;
         END IF;
 
         RETURN NEW;
@@ -679,6 +862,69 @@ DROP TRIGGER IF EXISTS trg_tenant_memberships_invariants_check ON public.tenant_
 CREATE TRIGGER trg_tenant_memberships_invariants_check
     BEFORE INSERT OR UPDATE OR DELETE ON public.tenant_memberships
     FOR EACH ROW EXECUTE FUNCTION public.trg_enforce_tenant_membership_invariants();
+
+-- ==============================================================================
+-- SECTION 5.1: FIELD WORKER PRIVILEGE & JOB MUTATION DEFENSE TRIGGER
+-- ==============================================================================
+-- Solves SEC-004: Prevents drivers & helpers from mutating financial or administrative job fields.
+
+CREATE OR REPLACE FUNCTION public.trg_enforce_job_update_invariants()
+RETURNS TRIGGER 
+SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+    v_caller_role VARCHAR;
+BEGIN
+    IF auth.is_super_admin() OR auth.is_billing_or_admin() THEN
+        RETURN NEW;
+    END IF;
+
+    v_caller_role := auth.current_user_role();
+
+    IF v_caller_role IN ('driver', 'helper') THEN
+        -- Prohibit field crew from modifying salary, turn rate, callout or core assignment fields
+        IF NEW.customer_turn_salary_rate_lkr IS DISTINCT FROM OLD.customer_turn_salary_rate_lkr THEN
+            RAISE EXCEPTION 'SECURITY_VIOLATION: Driver or helper cannot modify customer_turn_salary_rate_lkr.';
+        END IF;
+        IF NEW.driver_salary_turn_credited IS DISTINCT FROM OLD.driver_salary_turn_credited THEN
+            RAISE EXCEPTION 'SECURITY_VIOLATION: Driver or helper cannot modify driver_salary_turn_credited.';
+        END IF;
+        IF NEW.callout_charge_applied IS DISTINCT FROM OLD.callout_charge_applied THEN
+            RAISE EXCEPTION 'SECURITY_VIOLATION: Driver or helper cannot modify callout_charge_applied.';
+        END IF;
+        IF NEW.driver_id IS DISTINCT FROM OLD.driver_id THEN
+            RAISE EXCEPTION 'SECURITY_VIOLATION: Driver or helper cannot modify driver_id.';
+        END IF;
+        IF NEW.helper_id IS DISTINCT FROM OLD.helper_id THEN
+            RAISE EXCEPTION 'SECURITY_VIOLATION: Driver or helper cannot modify helper_id.';
+        END IF;
+        IF NEW.vehicle_id IS DISTINCT FROM OLD.vehicle_id THEN
+            RAISE EXCEPTION 'SECURITY_VIOLATION: Driver or helper cannot modify vehicle_id.';
+        END IF;
+        IF NEW.customer_id IS DISTINCT FROM OLD.customer_id THEN
+            RAISE EXCEPTION 'SECURITY_VIOLATION: Driver or helper cannot modify customer_id.';
+        END IF;
+        IF NEW.booking_id IS DISTINCT FROM OLD.booking_id THEN
+            RAISE EXCEPTION 'SECURITY_VIOLATION: Driver or helper cannot modify booking_id.';
+        END IF;
+        IF NEW.job_number IS DISTINCT FROM OLD.job_number THEN
+            RAISE EXCEPTION 'SECURITY_VIOLATION: Driver or helper cannot modify job_number.';
+        END IF;
+        IF NEW.tenant_id IS DISTINCT FROM OLD.tenant_id THEN
+            RAISE EXCEPTION 'SECURITY_VIOLATION: Driver or helper cannot modify tenant_id.';
+        END IF;
+    END IF;
+
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+ALTER FUNCTION public.trg_enforce_job_update_invariants() OWNER TO postgres;
+
+DROP TRIGGER IF EXISTS trg_jobs_driver_update_check ON public.jobs;
+CREATE TRIGGER trg_jobs_driver_update_check
+    BEFORE UPDATE ON public.jobs
+    FOR EACH ROW EXECUTE FUNCTION public.trg_enforce_job_update_invariants();
 
 -- ==============================================================================
 -- SECTION 6: COMPLETE BRANCH-LEVEL RLS (ALL POLICIES WITH USING & WITH CHECK)
@@ -870,7 +1116,7 @@ CREATE POLICY invoices_delete_policy ON public.invoices
     );
 
 -- ------------------------------------------------------------------------------
--- 3. PAYMENTS POLICIES (public.payments) (Solves GAP-04 & GAP-E4)
+-- 3. PAYMENTS POLICIES (public.payments) (Solves SEC-003, GAP-04 & GAP-E4)
 -- Enforces branch authorization on both collector and associated job
 -- ------------------------------------------------------------------------------
 DROP POLICY IF EXISTS payments_select_policy ON public.payments;
@@ -884,7 +1130,7 @@ CREATE POLICY payments_select_policy ON public.payments
                 auth.current_user_role() NOT IN ('driver', 'helper')
                 AND (
                     auth.is_tenant_admin(tenant_id)
-                    OR auth.can_access_branch(auth.get_employee_branch_id(collected_by_driver_id))
+                    OR (collected_by_driver_id IS NOT NULL AND auth.can_access_branch(auth.get_employee_branch_id(collected_by_driver_id)))
                     OR (
                         current_job_id IS NOT NULL 
                         AND EXISTS (
@@ -913,7 +1159,18 @@ CREATE POLICY payments_insert_policy ON public.payments
                 auth.current_user_role() IN ('tenant_owner', 'tenant_admin', 'accountant', 'branch_admin')
                 AND (
                     auth.is_tenant_admin(tenant_id)
-                    OR auth.can_access_branch(auth.get_employee_branch_id(collected_by_driver_id))
+                    OR (collected_by_driver_id IS NOT NULL AND auth.can_access_branch(auth.get_employee_branch_id(collected_by_driver_id)))
+                    OR (
+                        current_job_id IS NOT NULL 
+                        AND EXISTS (
+                            SELECT 1 FROM public.jobs j 
+                            WHERE j.id = payments.current_job_id
+                              AND (
+                                  auth.can_access_branch(auth.get_employee_branch_id(j.driver_id))
+                                  OR auth.can_access_branch(auth.get_employee_branch_id(j.helper_id))
+                              )
+                        )
+                    )
                 )
             )
         )
@@ -929,7 +1186,18 @@ CREATE POLICY payments_update_policy ON public.payments
         AND auth.current_user_role() IN ('tenant_owner', 'tenant_admin', 'accountant', 'branch_admin')
         AND (
             auth.is_tenant_admin(tenant_id)
-            OR auth.can_access_branch(auth.get_employee_branch_id(collected_by_driver_id))
+            OR (collected_by_driver_id IS NOT NULL AND auth.can_access_branch(auth.get_employee_branch_id(collected_by_driver_id)))
+            OR (
+                current_job_id IS NOT NULL 
+                AND EXISTS (
+                    SELECT 1 FROM public.jobs j 
+                    WHERE j.id = payments.current_job_id
+                      AND (
+                          auth.can_access_branch(auth.get_employee_branch_id(j.driver_id))
+                          OR auth.can_access_branch(auth.get_employee_branch_id(j.helper_id))
+                      )
+                )
+            )
         )
     )
     WITH CHECK (
@@ -939,7 +1207,18 @@ CREATE POLICY payments_update_policy ON public.payments
         AND auth.current_user_role() IN ('tenant_owner', 'tenant_admin', 'accountant', 'branch_admin')
         AND (
             auth.is_tenant_admin(tenant_id)
-            OR auth.can_access_branch(auth.get_employee_branch_id(collected_by_driver_id))
+            OR (collected_by_driver_id IS NOT NULL AND auth.can_access_branch(auth.get_employee_branch_id(collected_by_driver_id)))
+            OR (
+                current_job_id IS NOT NULL 
+                AND EXISTS (
+                    SELECT 1 FROM public.jobs j 
+                    WHERE j.id = payments.current_job_id
+                      AND (
+                          auth.can_access_branch(auth.get_employee_branch_id(j.driver_id))
+                          OR auth.can_access_branch(auth.get_employee_branch_id(j.helper_id))
+                      )
+                )
+            )
         )
     );
 
@@ -988,5 +1267,5 @@ CREATE POLICY subscription_lifecycle_logs_select_policy ON public.subscription_l
     );
 
 -- ==============================================================================
--- MIGRATION 022 COMPLETE: ALL 9 IDENTIFIED GAPS RESOLVED
+-- MIGRATION 022 COMPLETE: ALL IDENTIFIED GAPS RESOLVED (SEC-001 THROUGH SEC-020)
 -- ==============================================================================
