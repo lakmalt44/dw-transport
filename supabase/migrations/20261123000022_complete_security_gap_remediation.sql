@@ -161,19 +161,15 @@ BEGIN
     -- Step C: Fallback when no claim provided: Count active memberships and default tenants
     SELECT COUNT(*), 
            COUNT(CASE WHEN is_default_tenant = TRUE THEN 1 END),
-           MAX(CASE WHEN is_default_tenant = TRUE THEN tenant_id ELSE NULL END)
-    INTO v_active_membership_count, v_default_count, v_default_tenant_id
+           MAX(CASE WHEN is_default_tenant = TRUE THEN tenant_id ELSE NULL END),
+           MAX(tenant_id)
+    INTO v_active_membership_count, v_default_count, v_default_tenant_id, v_validated_tenant_id
     FROM public.tenant_memberships
     WHERE user_id = auth.uid()
       AND is_active = TRUE;
 
     -- Exactly 1 active tenant membership: Unambiguous context
     IF v_active_membership_count = 1 THEN
-        SELECT tenant_id INTO v_validated_tenant_id
-        FROM public.tenant_memberships
-        WHERE user_id = auth.uid()
-          AND is_active = TRUE
-        LIMIT 1;
         RETURN v_validated_tenant_id;
     END IF;
 
@@ -300,7 +296,7 @@ BEGIN
         v_jwt_role := pg_catalog.current_setting('request.jwt.claims', TRUE)::jsonb->>'role';
     EXCEPTION WHEN OTHERS THEN
         v_jwt_role := NULL;
-    END IF;
+    END;
 
     IF v_jwt_role IN ('service_role', 'supabase_admin') THEN
         RETURN TRUE;
