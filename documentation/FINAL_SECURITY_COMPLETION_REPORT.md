@@ -2,12 +2,13 @@
 ## DW Transport — Commercial Multi-Tenant SaaS Platform
 ### Gully Bowser & Wastewater Logistics Management System
 
-**Document Version:** 1.1.0  
+**Document Version:** 1.2.0  
 **Completion Date:** November 24, 2026  
 **Final Release Gate Status:** **IMPLEMENTATION COMPLETE – LIVE DATABASE VERIFICATION BLOCKED**  
 **Audit Baseline:** Migrations 001–022 (`supabase/migrations/`)  
 **Consolidated Master Migration:** [20261123000022_complete_security_gap_remediation.sql](file:///c:/Users/PC%20Headquarters/Desktop/dw%20transport/supabase/migrations/20261123000022_complete_security_gap_remediation.sql)  
 **Migration 022 SHA-256:** `b6e07833786d8d4c5941b810bf9b8d97b1ce4f8f6be82e7ed0f72213e022b432`  
+**Current Commit:** `b613c0c3ddf12c29961e5a1b8f10e5f64df6f0b2`  
 **Lead Architect:** Principal PostgreSQL/Supabase Security Engineer & Multi-Tenant Architect  
 
 ---
@@ -35,7 +36,7 @@ This document certifies the completion of the Security Foundation phase for the 
   - Employee Lifecycle & Security Tests: 17 Passed, 0 Failed
   - Database Migrations & Security Tests: 60 Passed, 0 Failed (1 Blocked Live DB)
   - Genuine PostgreSQL Parser Tests: 22 Migrations Validated (1,163 Statements Parsed)
-- **Tests Blocked by External Infrastructure:** 1 Blocked (Local PostgreSQL daemon offline on Windows host)
+- **Tests Blocked by External Infrastructure:** Gate 12 (Live PostgreSQL daemon connection offline on Windows host)
 - **Unresolved In-Scope Security Defects:** 0
 
 ---
@@ -98,7 +99,25 @@ This document certifies the completion of the Security Foundation phase for the 
 
 ---
 
-## 3. ALL 22 MIGRATION SHA-256 CHECKSUMS
+## 3. GATE 12 LIVE DATABASE ENVIRONMENT ASSESSMENT & UNBLOCKING
+
+### Live Environment Diagnostic Results:
+- **Supabase CLI:** `npx supabase@3.3.0` operational.
+- **Container Runtime:** `npx supabase status` failed with:
+  `{"code":"StatusDbInspectError","message":"failed to inspect container health: docker: command not found (podman also not found) — install Docker Desktop or Podman and ensure it is on PATH"}`.
+- **Local Network Sockets:** Probed `localhost:5432` and `localhost:54322` via `Test-NetConnection`; both returned `False`.
+- **Infrastructure Assessment:** No local container daemon or PostgreSQL engine is installed on this host.
+
+### Safe Unblocking Pathways for Gate 12:
+1. **Pathway A (Local Stack):** Install Docker Desktop / Podman -> Run `npx supabase start` -> Apply `npx supabase db reset` -> Execute `node packages/business-logic/test/run-all-tests.js`.
+2. **Pathway B (Safe Disposable Cloud Project):** Create a dedicated disposable dev project on Supabase Cloud (never using production) -> Run `npx supabase link --project-ref <disposable-dev-ref>` -> Run `npx supabase db push` -> Execute live tests.
+
+Upon execution of either pathway, Gate 12 will be cleared and the release status transitioned to:
+**`SECURITY FOUNDATION COMPLETE – READY FOR PHASE 2 DEVELOPMENT`**.
+
+---
+
+## 4. ALL 22 MIGRATION SHA-256 CHECKSUMS
 
 | Migration File | SHA-256 Checksum |
 | :--- | :--- |

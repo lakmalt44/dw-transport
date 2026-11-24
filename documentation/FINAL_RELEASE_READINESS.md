@@ -3,6 +3,7 @@
 **Architecture:** Commercial Multi-Tenant SaaS Platform  
 **Evaluated Migrations:** 001–022  
 **Current Branch:** `master`  
+**Current HEAD Commit:** `b613c0c3ddf12c29961e5a1b8f10e5f64df6f0b2`  
 **Evaluation Date:** 2026-11-24  
 **Release Readiness Status:**  
 # `IMPLEMENTATION COMPLETE – LIVE DATABASE VERIFICATION BLOCKED`
@@ -26,7 +27,7 @@ The system has been evaluated against the 12 mandatory release gates required fo
 | **9** | **Safe Delete & Historical Immutability** | **PASS** | No hard deletion of financial ledgers (payments, invoices, expenses). Audit logs are append-only. Employees with operational records cannot be hard deleted. |
 | **10** | **Subscription Lifecycle & Read-Only Mode** | **PASS** | Server-side triggers prevent tenant admins from modifying subscription tiers or billing status. Expired/past-due subscriptions enforce read-only data access. |
 | **11** | **SECURITY DEFINER Hardening** | **PASS** | All 18 SECURITY DEFINER functions set `search_path = pg_catalog, pg_temp` and revoke `EXECUTE` privileges from `PUBLIC`. |
-| **12** | **Live Database Runtime Verification** | **BLOCKED** | Neither a local PostgreSQL 15+ service nor Docker daemon is active on the Windows host (port 5432/54322 connection failed). |
+| **12** | **Live Database Runtime Verification** | **BLOCKED** | Neither a local PostgreSQL 15+ service nor Docker daemon is active on the Windows host. Sockets 5432/54322 connection refused. CLI status: `docker: command not found (podman also not found)`. |
 
 ---
 
@@ -37,55 +38,71 @@ The system has been evaluated against the 12 mandatory release gates required fo
 
 Under the non-negotiable governance rules of this project:
 - **No software shall be declared "Production Ready" or approved for production deployment until Gate 12 (Live Database Runtime Verification) has been executed against a live PostgreSQL 15+ engine.**
-- All 11 architectural, structural, policy, trigger, and security invariant gates have been implemented, statically verified, validated via genuine PostgreSQL parser (`libpg_query`), and mathematically modeled with 100% pass rates across all 4 automated test suites.
+- All 11 architectural, structural, policy, trigger, and security invariant gates have been implemented, statically verified, validated via genuine PostgreSQL parser (`libpg_query`), and mathematically modeled with 100% pass rates across all 4 automated test suites (89 invariant tests passed + 22 libpg_query migration parses passed).
 
 ---
 
-## 3. Live Database Verification Unblocking Procedure
+## 3. Exact Gate 12 Infrastructure Diagnostics
 
-To clear Gate 12 and certify the system for production or Phase 2 live database development, execute the following steps:
-
-### Step 1: Start PostgreSQL or Supabase Engine
-On a host machine or CI runner with Docker or PostgreSQL installed:
-```powershell
-# Option A: Supabase Local Development
-supabase start
-
-# Option B: Standard PostgreSQL 15+ Docker Container
-docker run --name dw-transport-postgres -e POSTGRES_PASSWORD=postgres -p 5432:5432 -d postgres:15
-```
-
-### Step 2: Apply Migrations 001 through 022 Sequentially
-```powershell
-# Using Supabase CLI:
-supabase db push
-
-# Or using psql directly:
-Get-ChildItem -Path supabase/migrations/*.sql | ForEach-Object {
-    Write-Host "Applying $($_.Name)..."
-    psql -h localhost -U postgres -d postgres -f $_.FullName
-}
-```
-
-### Step 3: Run Full Automated Test Suite
-Execute the comprehensive test runner:
-```powershell
-node packages/business-logic/test/run-all-tests.js
-```
-
-Upon successful execution of all migrations and live SQL assertions, Gate 12 will transition from `BLOCKED` to `PASS`.
+An execution attempt for Gate 12 was conducted with the following verified outcomes:
+1. **Supabase CLI Availability:** `npx supabase@3.3.0` was downloaded and executed successfully.
+2. **Container Engine Inspection (`npx supabase status`):**
+   ```json
+   {
+     "linked_project": null,
+     "_tag": "Error",
+     "error": {
+       "code": "StatusDbInspectError",
+       "message": "failed to inspect container health: docker: command not found (podman also not found) — install Docker Desktop or Podman and ensure it is on PATH"
+     }
+   }
+   ```
+3. **Local Network Sockets:** Probed `localhost:5432` and `localhost:54322` via `Test-NetConnection`; both returned `False` (no process listening).
+4. **Cloud / Hosted Configuration:** No remote project or API keys configured (`.env.example` contains only template placeholders). In accordance with instructions, production must never be used for destructive test migrations.
 
 ---
 
-## 4. Phase 2 Development Roadmap
+## 4. Gate 12 Live Database Unblocking Procedures
 
-With the multi-tenant security foundation finalized in code, the development team may proceed to Phase 2 subject to live database unblocking:
+To clear Gate 12 and transition status to **`SECURITY FOUNDATION COMPLETE – READY FOR PHASE 2 DEVELOPMENT`**, execute one of the two authorized pathways below:
 
-1. **Step 2.1 — Live Database Verification & CI Setup:**  
-   Configure GitHub Actions or local Docker environment to run migrations 001–022 on pull requests.
-2. **Step 2.2 — Supabase Client SDK & Session Context Bridge:**  
-   Implement client-side session handlers that pass `X-Tenant-ID` and activate database sessions via `auth.current_tenant_id()`.
-3. **Step 2.3 — Role-Aware Frontend Views:**  
-   Build UI components that adapt dynamically to user role (e.g. hiding pricing and financial ledgers from drivers and helpers).
-4. **Step 2.4 — Offline Sync & Local Cache Invalidation:**  
+### Pathway A: Local Container Stack (Recommended for Local Dev)
+1. Install and launch Docker Desktop or Podman on the workstation.
+2. Initialize and start the local Supabase container stack:
+   ```powershell
+   npx supabase start
+   ```
+3. Apply all migrations from a clean state:
+   ```powershell
+   npx supabase db reset
+   ```
+4. Run the full regression test runner against the active local database:
+   ```powershell
+   node packages/business-logic/test/run-all-tests.js
+   ```
+
+### Pathway B: Safe Disposable Development Supabase Project (Cloud Alternative)
+*(Strict Safety Constraint: Never connect to or execute migrations against the production project)*
+1. Create a fresh, disposable development project in Supabase Cloud (e.g. `dw-transport-dev-disposable`).
+2. Link the CLI to the disposable development project:
+   ```powershell
+   npx supabase link --project-ref <disposable-dev-project-ref>
+   ```
+3. Push migrations 001–022 sequentially to the disposable development database:
+   ```powershell
+   npx supabase db push
+   ```
+4. Run live transaction tests and the regression runner.
+5. Record results and transition Gate 12 to **PASS**.
+
+---
+
+## 5. Phase 2 Development Roadmap
+
+Upon completing Gate 12 verification:
+1. **Step 2.1 — Supabase Client SDK Session Context Bridge:**  
+   Implement client-side session handlers passing `X-Tenant-ID` and activating database sessions via `auth.current_tenant_id()`.
+2. **Step 2.2 — Role-Aware Frontend Views:**  
+   Build UI components that adapt dynamically to user role (e.g. strictly hiding pricing, invoices, and employee ledger rates from drivers and helpers).
+3. **Step 2.3 — Offline Sync & Local Cache Invalidation:**  
    Implement device fingerprinting and offline sync queue handling that wipes local cache if an employee is blocked or suspended.
