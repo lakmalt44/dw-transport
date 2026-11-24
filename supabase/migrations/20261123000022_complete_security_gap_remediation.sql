@@ -113,7 +113,7 @@ ALTER TABLE public.custom_report_items FORCE ROW LEVEL SECURITY;
 
 -- 1. Multi-Tenant User Context: Fail-Closed Selected-Tenant Resolution
 -- Solves SEC-007 & GAP-02: Enforces unambiguous default tenant or explicit validated claim.
-CREATE OR REPLACE FUNCTION auth.current_tenant_id()
+CREATE OR REPLACE FUNCTION private.current_tenant_id()
 RETURNS UUID 
 SET search_path = pg_catalog, pg_temp
 AS $$
@@ -183,9 +183,9 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql STABLE SECURITY DEFINER;
 
-ALTER FUNCTION auth.current_tenant_id() OWNER TO postgres;
-REVOKE ALL ON FUNCTION auth.current_tenant_id() FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION auth.current_tenant_id() TO authenticated, service_role;
+ALTER FUNCTION private.current_tenant_id() OWNER TO postgres;
+REVOKE ALL ON FUNCTION private.current_tenant_id() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION private.current_tenant_id() TO authenticated, anon, service_role;
 
 -- Enforce at most one active default tenant per user at the database level
 CREATE UNIQUE INDEX IF NOT EXISTS uq_user_single_default_active_tenant 
@@ -194,7 +194,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_user_single_default_active_tenant
 
 -- 2. Tenant Role Normalization & Hierarchy
 -- Solves SEC-006 & GAP-03: Reconciles 'admin' and 'tenant_admin' roles across all policies
-CREATE OR REPLACE FUNCTION auth.current_user_role()
+CREATE OR REPLACE FUNCTION private.current_user_role()
 RETURNS VARCHAR 
 SET search_path = pg_catalog, pg_temp
 AS $$
@@ -206,7 +206,7 @@ BEGIN
         RETURN NULL;
     END IF;
 
-    v_tenant_id := auth.current_tenant_id();
+    v_tenant_id := private.current_tenant_id();
     IF v_tenant_id IS NULL THEN
         RETURN NULL;
     END IF;
@@ -228,12 +228,12 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql STABLE SECURITY DEFINER;
 
-ALTER FUNCTION auth.current_user_role() OWNER TO postgres;
-REVOKE ALL ON FUNCTION auth.current_user_role() FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION auth.current_user_role() TO authenticated, service_role;
+ALTER FUNCTION private.current_user_role() OWNER TO postgres;
+REVOKE ALL ON FUNCTION private.current_user_role() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION private.current_user_role() TO authenticated, anon, service_role;
 
 -- 3. Recursion-Free Tenant Admin Checker (Normalizing both admin and tenant_admin)
-CREATE OR REPLACE FUNCTION auth.is_tenant_admin(p_tenant_id UUID)
+CREATE OR REPLACE FUNCTION private.is_tenant_admin(p_tenant_id UUID)
 RETURNS BOOLEAN
 SET search_path = pg_catalog, pg_temp
 AS $$
@@ -244,11 +244,11 @@ BEGIN
         RETURN FALSE;
     END IF;
 
-    IF NOT auth.is_account_active() THEN
+    IF NOT private.is_account_active() THEN
         RETURN FALSE;
     END IF;
 
-    IF auth.is_super_admin() THEN
+    IF private.is_super_admin() THEN
         RETURN TRUE;
     END IF;
 
@@ -266,13 +266,13 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql STABLE SECURITY DEFINER;
 
-ALTER FUNCTION auth.is_tenant_admin(UUID) OWNER TO postgres;
-REVOKE ALL ON FUNCTION auth.is_tenant_admin(UUID) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION auth.is_tenant_admin(UUID) TO authenticated, service_role;
+ALTER FUNCTION private.is_tenant_admin(UUID) OWNER TO postgres;
+REVOKE ALL ON FUNCTION private.is_tenant_admin(UUID) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION private.is_tenant_admin(UUID) TO authenticated, anon, service_role;
 
 -- 4. Trusted Server-Side Billing Service & Webhook Authorization
 -- Solves SEC-001, GAP-08: Checks both session setting role and PostgREST JWT claim role
-CREATE OR REPLACE FUNCTION auth.is_billing_or_admin()
+CREATE OR REPLACE FUNCTION private.is_billing_or_admin()
 RETURNS BOOLEAN
 SET search_path = pg_catalog, pg_temp
 AS $$
@@ -303,7 +303,7 @@ BEGIN
     END IF;
 
     -- Check Platform Super Admin
-    IF auth.is_super_admin() THEN
+    IF private.is_super_admin() THEN
         RETURN TRUE;
     END IF;
 
@@ -311,12 +311,12 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql STABLE SECURITY DEFINER;
 
-ALTER FUNCTION auth.is_billing_or_admin() OWNER TO postgres;
-REVOKE ALL ON FUNCTION auth.is_billing_or_admin() FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION auth.is_billing_or_admin() TO authenticated, service_role;
+ALTER FUNCTION private.is_billing_or_admin() OWNER TO postgres;
+REVOKE ALL ON FUNCTION private.is_billing_or_admin() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION private.is_billing_or_admin() TO authenticated, anon, service_role;
 
--- 5. Helper: auth.get_employee_branch_id (Tenant Isolated & Privacy Preserving)
-CREATE OR REPLACE FUNCTION auth.get_employee_branch_id(p_employee_id UUID)
+-- 5. Helper: private.get_employee_branch_id (Tenant Isolated & Privacy Preserving)
+CREATE OR REPLACE FUNCTION private.get_employee_branch_id(p_employee_id UUID)
 RETURNS UUID 
 SET search_path = pg_catalog, pg_temp
 AS $$
@@ -328,11 +328,11 @@ BEGIN
         RETURN NULL;
     END IF;
 
-    IF NOT auth.is_account_active() THEN
+    IF NOT private.is_account_active() THEN
         RETURN NULL;
     END IF;
 
-    IF auth.is_super_admin() THEN
+    IF private.is_super_admin() THEN
         SELECT tm.branch_id INTO v_branch_id
         FROM public.employees e
         JOIN public.tenant_memberships tm ON e.user_id = tm.user_id AND e.tenant_id = tm.tenant_id
@@ -342,7 +342,7 @@ BEGIN
         RETURN v_branch_id;
     END IF;
 
-    v_curr_tenant := auth.current_tenant_id();
+    v_curr_tenant := private.current_tenant_id();
     IF v_curr_tenant IS NULL THEN
         RETURN NULL;
     END IF;
@@ -361,12 +361,12 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql STABLE SECURITY DEFINER;
 
-ALTER FUNCTION auth.get_employee_branch_id(UUID) OWNER TO postgres;
-REVOKE ALL ON FUNCTION auth.get_employee_branch_id(UUID) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION auth.get_employee_branch_id(UUID) TO authenticated, service_role;
+ALTER FUNCTION private.get_employee_branch_id(UUID) OWNER TO postgres;
+REVOKE ALL ON FUNCTION private.get_employee_branch_id(UUID) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION private.get_employee_branch_id(UUID) TO authenticated, anon, service_role;
 
--- 6. Helper: auth.can_access_branch (Fail Closed)
-CREATE OR REPLACE FUNCTION auth.can_access_branch(p_branch_id UUID)
+-- 6. Helper: private.can_access_branch (Fail Closed)
+CREATE OR REPLACE FUNCTION private.can_access_branch(p_branch_id UUID)
 RETURNS BOOLEAN 
 SET search_path = pg_catalog, pg_temp
 AS $$
@@ -378,26 +378,26 @@ BEGIN
         RETURN FALSE;
     END IF;
 
-    IF NOT auth.is_account_active() THEN
+    IF NOT private.is_account_active() THEN
         RETURN FALSE;
     END IF;
 
-    IF auth.is_super_admin() THEN
+    IF private.is_super_admin() THEN
         RETURN TRUE;
     END IF;
 
-    v_curr_tenant := auth.current_tenant_id();
+    v_curr_tenant := private.current_tenant_id();
     IF v_curr_tenant IS NULL THEN
         RETURN FALSE;
     END IF;
 
     -- Company-wide administrators have access to all branches and unassigned records
-    IF auth.is_tenant_admin(v_curr_tenant) THEN
+    IF private.is_tenant_admin(v_curr_tenant) THEN
         RETURN TRUE;
     END IF;
 
     -- Branch-scoped staff must have an assigned branch
-    v_user_branch_id := auth.current_user_branch_id();
+    v_user_branch_id := private.current_user_branch_id();
     IF v_user_branch_id IS NULL THEN
         RETURN FALSE;
     END IF;
@@ -411,9 +411,9 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql STABLE SECURITY DEFINER;
 
-ALTER FUNCTION auth.can_access_branch(UUID) OWNER TO postgres;
-REVOKE ALL ON FUNCTION auth.can_access_branch(UUID) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION auth.can_access_branch(UUID) TO authenticated, service_role;
+ALTER FUNCTION private.can_access_branch(UUID) OWNER TO postgres;
+REVOKE ALL ON FUNCTION private.can_access_branch(UUID) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION private.can_access_branch(UUID) TO authenticated, anon, service_role;
 
 -- ==============================================================================
 -- SECTION 3: SUBSCRIPTION LIFECYCLE, PLAN PROTECTION & TRIGGER REMEDIATION
@@ -425,7 +425,7 @@ RETURNS TRIGGER
 SET search_path = pg_catalog, pg_temp
 AS $$
 BEGIN
-    IF auth.is_billing_or_admin() THEN
+    IF private.is_billing_or_admin() THEN
         IF TG_OP = 'DELETE' THEN
             RETURN OLD;
         ELSE
@@ -491,7 +491,7 @@ RETURNS TRIGGER
 SET search_path = pg_catalog, pg_temp
 AS $$
 BEGIN
-    IF auth.is_billing_or_admin() THEN
+    IF private.is_billing_or_admin() THEN
         IF TG_OP = 'DELETE' THEN
             RETURN OLD;
         ELSE
@@ -787,12 +787,12 @@ DECLARE
     v_caller_branch UUID;
     v_target_role_key VARCHAR;
 BEGIN
-    IF auth.is_super_admin() THEN
+    IF private.is_super_admin() OR private.is_billing_or_admin() THEN
         IF TG_OP = 'DELETE' THEN RETURN OLD; ELSE RETURN NEW; END IF;
     END IF;
 
-    v_caller_role := auth.current_user_role();
-    v_caller_branch := auth.current_user_branch_id();
+    v_caller_role := private.current_user_role();
+    v_caller_branch := private.current_user_branch_id();
 
     -- Tenant Owner & Tenant Admin have full authority within active tenant
     IF v_caller_role IN ('tenant_owner', 'tenant_admin') THEN
@@ -871,11 +871,11 @@ AS $$
 DECLARE
     v_caller_role VARCHAR;
 BEGIN
-    IF auth.is_super_admin() OR auth.is_billing_or_admin() THEN
+    IF private.is_super_admin() OR private.is_billing_or_admin() THEN
         RETURN NEW;
     END IF;
 
-    v_caller_role := auth.current_user_role();
+    v_caller_role := private.current_user_role();
 
     IF v_caller_role IN ('driver', 'helper') THEN
         -- Prohibit field crew from modifying salary, turn rate, callout or core assignment fields
@@ -932,16 +932,16 @@ CREATE TRIGGER trg_jobs_driver_update_check
 DROP POLICY IF EXISTS jobs_select_policy ON public.jobs;
 CREATE POLICY jobs_select_policy ON public.jobs
     FOR SELECT USING (
-        tenant_id = auth.current_tenant_id() 
-        AND auth.is_account_active() 
+        tenant_id = private.current_tenant_id() 
+        AND private.is_account_active() 
         AND (
-            driver_id = auth.current_employee_id() 
-            OR helper_id = auth.current_employee_id()
+            driver_id = private.current_employee_id() 
+            OR helper_id = private.current_employee_id()
             OR (
-                auth.current_user_role() NOT IN ('driver', 'helper')
+                private.current_user_role() NOT IN ('driver', 'helper')
                 AND (
-                    auth.can_access_branch(auth.get_employee_branch_id(driver_id))
-                    OR auth.can_access_branch(auth.get_employee_branch_id(helper_id))
+                    private.can_access_branch(private.get_employee_branch_id(driver_id))
+                    OR private.can_access_branch(private.get_employee_branch_id(helper_id))
                 )
             )
         )
@@ -950,14 +950,14 @@ CREATE POLICY jobs_select_policy ON public.jobs
 DROP POLICY IF EXISTS jobs_insert_policy ON public.jobs;
 CREATE POLICY jobs_insert_policy ON public.jobs
     FOR INSERT WITH CHECK (
-        tenant_id = auth.current_tenant_id() 
-        AND auth.is_account_active() 
-        AND NOT auth.is_tenant_read_only(tenant_id) 
-        AND auth.current_user_role() IN ('tenant_owner', 'tenant_admin', 'branch_admin', 'dispatcher')
+        tenant_id = private.current_tenant_id() 
+        AND private.is_account_active() 
+        AND NOT private.is_tenant_read_only(tenant_id) 
+        AND private.current_user_role() IN ('tenant_owner', 'tenant_admin', 'branch_admin', 'dispatcher')
         AND (
-            auth.is_tenant_admin(tenant_id)
-            OR auth.can_access_branch(auth.get_employee_branch_id(driver_id))
-            OR auth.can_access_branch(auth.get_employee_branch_id(helper_id))
+            private.is_tenant_admin(tenant_id)
+            OR private.can_access_branch(private.get_employee_branch_id(driver_id))
+            OR private.can_access_branch(private.get_employee_branch_id(helper_id))
         )
     );
 
@@ -965,31 +965,31 @@ DROP POLICY IF EXISTS jobs_update_policy ON public.jobs;
 CREATE POLICY jobs_update_policy ON public.jobs
     FOR UPDATE 
     USING (
-        tenant_id = auth.current_tenant_id() 
-        AND auth.is_account_active() 
-        AND NOT auth.is_tenant_read_only(tenant_id) 
+        tenant_id = private.current_tenant_id() 
+        AND private.is_account_active() 
+        AND NOT private.is_tenant_read_only(tenant_id) 
         AND (
-            driver_id = auth.current_employee_id()
+            driver_id = private.current_employee_id()
             OR (
-                auth.current_user_role() IN ('tenant_owner', 'tenant_admin', 'branch_admin', 'dispatcher', 'supervisor')
+                private.current_user_role() IN ('tenant_owner', 'tenant_admin', 'branch_admin', 'dispatcher', 'supervisor')
                 AND (
-                    auth.can_access_branch(auth.get_employee_branch_id(driver_id))
-                    OR auth.can_access_branch(auth.get_employee_branch_id(helper_id))
+                    private.can_access_branch(private.get_employee_branch_id(driver_id))
+                    OR private.can_access_branch(private.get_employee_branch_id(helper_id))
                 )
             )
         )
     )
     WITH CHECK (
-        tenant_id = auth.current_tenant_id() 
-        AND auth.is_account_active() 
-        AND NOT auth.is_tenant_read_only(tenant_id) 
+        tenant_id = private.current_tenant_id() 
+        AND private.is_account_active() 
+        AND NOT private.is_tenant_read_only(tenant_id) 
         AND (
-            driver_id = auth.current_employee_id()
+            driver_id = private.current_employee_id()
             OR (
-                auth.current_user_role() IN ('tenant_owner', 'tenant_admin', 'branch_admin', 'dispatcher', 'supervisor')
+                private.current_user_role() IN ('tenant_owner', 'tenant_admin', 'branch_admin', 'dispatcher', 'supervisor')
                 AND (
-                    auth.can_access_branch(auth.get_employee_branch_id(driver_id))
-                    OR auth.can_access_branch(auth.get_employee_branch_id(helper_id))
+                    private.can_access_branch(private.get_employee_branch_id(driver_id))
+                    OR private.can_access_branch(private.get_employee_branch_id(helper_id))
                 )
             )
         )
@@ -998,13 +998,13 @@ CREATE POLICY jobs_update_policy ON public.jobs
 DROP POLICY IF EXISTS jobs_delete_policy ON public.jobs;
 CREATE POLICY jobs_delete_policy ON public.jobs
     FOR DELETE USING (
-        tenant_id = auth.current_tenant_id() 
-        AND auth.is_account_active() 
-        AND NOT auth.is_tenant_read_only(tenant_id) 
-        AND auth.current_user_role() IN ('tenant_owner', 'tenant_admin', 'branch_admin')
+        tenant_id = private.current_tenant_id() 
+        AND private.is_account_active() 
+        AND NOT private.is_tenant_read_only(tenant_id) 
+        AND private.current_user_role() IN ('tenant_owner', 'tenant_admin', 'branch_admin')
         AND (
-            auth.can_access_branch(auth.get_employee_branch_id(driver_id))
-            OR auth.can_access_branch(auth.get_employee_branch_id(helper_id))
+            private.can_access_branch(private.get_employee_branch_id(driver_id))
+            OR private.can_access_branch(private.get_employee_branch_id(helper_id))
         )
     );
 
@@ -1015,19 +1015,19 @@ CREATE POLICY jobs_delete_policy ON public.jobs
 DROP POLICY IF EXISTS invoices_select_policy ON public.invoices;
 CREATE POLICY invoices_select_policy ON public.invoices
     FOR SELECT USING (
-        tenant_id = auth.current_tenant_id() 
-        AND auth.is_account_active() 
-        AND auth.current_user_role() NOT IN ('driver', 'helper')
+        tenant_id = private.current_tenant_id() 
+        AND private.is_account_active() 
+        AND private.current_user_role() NOT IN ('driver', 'helper')
         AND (
-            auth.is_tenant_admin(tenant_id)
+            private.is_tenant_admin(tenant_id)
             OR (
                 job_id IS NOT NULL 
                 AND EXISTS (
                     SELECT 1 FROM public.jobs j 
                     WHERE j.id = invoices.job_id
                       AND (
-                          auth.can_access_branch(auth.get_employee_branch_id(j.driver_id))
-                          OR auth.can_access_branch(auth.get_employee_branch_id(j.helper_id))
+                          private.can_access_branch(private.get_employee_branch_id(j.driver_id))
+                          OR private.can_access_branch(private.get_employee_branch_id(j.helper_id))
                       )
                 )
             )
@@ -1037,20 +1037,20 @@ CREATE POLICY invoices_select_policy ON public.invoices
 DROP POLICY IF EXISTS invoices_insert_policy ON public.invoices;
 CREATE POLICY invoices_insert_policy ON public.invoices
     FOR INSERT WITH CHECK (
-        tenant_id = auth.current_tenant_id() 
-        AND auth.is_account_active() 
-        AND NOT auth.is_tenant_read_only(tenant_id) 
-        AND auth.current_user_role() IN ('tenant_owner', 'tenant_admin', 'accountant', 'office_manager', 'branch_admin')
+        tenant_id = private.current_tenant_id() 
+        AND private.is_account_active() 
+        AND NOT private.is_tenant_read_only(tenant_id) 
+        AND private.current_user_role() IN ('tenant_owner', 'tenant_admin', 'accountant', 'office_manager', 'branch_admin')
         AND (
-            auth.is_tenant_admin(tenant_id)
+            private.is_tenant_admin(tenant_id)
             OR (
                 job_id IS NOT NULL 
                 AND EXISTS (
                     SELECT 1 FROM public.jobs j 
                     WHERE j.id = invoices.job_id
                       AND (
-                          auth.can_access_branch(auth.get_employee_branch_id(j.driver_id))
-                          OR auth.can_access_branch(auth.get_employee_branch_id(j.helper_id))
+                          private.can_access_branch(private.get_employee_branch_id(j.driver_id))
+                          OR private.can_access_branch(private.get_employee_branch_id(j.helper_id))
                       )
                 )
             )
@@ -1061,40 +1061,40 @@ DROP POLICY IF EXISTS invoices_update_policy ON public.invoices;
 CREATE POLICY invoices_update_policy ON public.invoices
     FOR UPDATE 
     USING (
-        tenant_id = auth.current_tenant_id() 
-        AND auth.is_account_active() 
-        AND NOT auth.is_tenant_read_only(tenant_id) 
-        AND auth.current_user_role() IN ('tenant_owner', 'tenant_admin', 'accountant', 'branch_admin')
+        tenant_id = private.current_tenant_id() 
+        AND private.is_account_active() 
+        AND NOT private.is_tenant_read_only(tenant_id) 
+        AND private.current_user_role() IN ('tenant_owner', 'tenant_admin', 'accountant', 'branch_admin')
         AND (
-            auth.is_tenant_admin(tenant_id)
+            private.is_tenant_admin(tenant_id)
             OR (
                 job_id IS NOT NULL 
                 AND EXISTS (
                     SELECT 1 FROM public.jobs j 
                     WHERE j.id = invoices.job_id
                       AND (
-                          auth.can_access_branch(auth.get_employee_branch_id(j.driver_id))
-                          OR auth.can_access_branch(auth.get_employee_branch_id(j.helper_id))
+                          private.can_access_branch(private.get_employee_branch_id(j.driver_id))
+                          OR private.can_access_branch(private.get_employee_branch_id(j.helper_id))
                       )
                 )
             )
         )
     )
     WITH CHECK (
-        tenant_id = auth.current_tenant_id() 
-        AND auth.is_account_active() 
-        AND NOT auth.is_tenant_read_only(tenant_id) 
-        AND auth.current_user_role() IN ('tenant_owner', 'tenant_admin', 'accountant', 'branch_admin')
+        tenant_id = private.current_tenant_id() 
+        AND private.is_account_active() 
+        AND NOT private.is_tenant_read_only(tenant_id) 
+        AND private.current_user_role() IN ('tenant_owner', 'tenant_admin', 'accountant', 'branch_admin')
         AND (
-            auth.is_tenant_admin(tenant_id)
+            private.is_tenant_admin(tenant_id)
             OR (
                 job_id IS NOT NULL 
                 AND EXISTS (
                     SELECT 1 FROM public.jobs j 
                     WHERE j.id = invoices.job_id
                       AND (
-                          auth.can_access_branch(auth.get_employee_branch_id(j.driver_id))
-                          OR auth.can_access_branch(auth.get_employee_branch_id(j.helper_id))
+                          private.can_access_branch(private.get_employee_branch_id(j.driver_id))
+                          OR private.can_access_branch(private.get_employee_branch_id(j.helper_id))
                       )
                 )
             )
@@ -1104,10 +1104,10 @@ CREATE POLICY invoices_update_policy ON public.invoices
 DROP POLICY IF EXISTS invoices_delete_policy ON public.invoices;
 CREATE POLICY invoices_delete_policy ON public.invoices
     FOR DELETE USING (
-        tenant_id = auth.current_tenant_id() 
-        AND auth.is_account_active() 
-        AND NOT auth.is_tenant_read_only(tenant_id) 
-        AND auth.current_user_role() IN ('tenant_owner', 'tenant_admin')
+        tenant_id = private.current_tenant_id() 
+        AND private.is_account_active() 
+        AND NOT private.is_tenant_read_only(tenant_id) 
+        AND private.current_user_role() IN ('tenant_owner', 'tenant_admin')
         AND payment_status = 'unpaid'
     );
 
@@ -1118,23 +1118,23 @@ CREATE POLICY invoices_delete_policy ON public.invoices
 DROP POLICY IF EXISTS payments_select_policy ON public.payments;
 CREATE POLICY payments_select_policy ON public.payments
     FOR SELECT USING (
-        tenant_id = auth.current_tenant_id() 
-        AND auth.is_account_active() 
+        tenant_id = private.current_tenant_id() 
+        AND private.is_account_active() 
         AND (
-            collected_by_driver_id = auth.current_employee_id()
+            collected_by_driver_id = private.current_employee_id()
             OR (
-                auth.current_user_role() NOT IN ('driver', 'helper')
+                private.current_user_role() NOT IN ('driver', 'helper')
                 AND (
-                    auth.is_tenant_admin(tenant_id)
-                    OR (collected_by_driver_id IS NOT NULL AND auth.can_access_branch(auth.get_employee_branch_id(collected_by_driver_id)))
+                    private.is_tenant_admin(tenant_id)
+                    OR (collected_by_driver_id IS NOT NULL AND private.can_access_branch(private.get_employee_branch_id(collected_by_driver_id)))
                     OR (
                         current_job_id IS NOT NULL 
                         AND EXISTS (
                             SELECT 1 FROM public.jobs j 
                             WHERE j.id = payments.current_job_id
                               AND (
-                                  auth.can_access_branch(auth.get_employee_branch_id(j.driver_id))
-                                  OR auth.can_access_branch(auth.get_employee_branch_id(j.helper_id))
+                                  private.can_access_branch(private.get_employee_branch_id(j.driver_id))
+                                  OR private.can_access_branch(private.get_employee_branch_id(j.helper_id))
                               )
                         )
                     )
@@ -1146,24 +1146,24 @@ CREATE POLICY payments_select_policy ON public.payments
 DROP POLICY IF EXISTS payments_insert_policy ON public.payments;
 CREATE POLICY payments_insert_policy ON public.payments
     FOR INSERT WITH CHECK (
-        tenant_id = auth.current_tenant_id() 
-        AND auth.is_account_active() 
-        AND NOT auth.is_tenant_read_only(tenant_id) 
+        tenant_id = private.current_tenant_id() 
+        AND private.is_account_active() 
+        AND NOT private.is_tenant_read_only(tenant_id) 
         AND (
-            collected_by_driver_id = auth.current_employee_id()
+            collected_by_driver_id = private.current_employee_id()
             OR (
-                auth.current_user_role() IN ('tenant_owner', 'tenant_admin', 'accountant', 'branch_admin')
+                private.current_user_role() IN ('tenant_owner', 'tenant_admin', 'accountant', 'branch_admin')
                 AND (
-                    auth.is_tenant_admin(tenant_id)
-                    OR (collected_by_driver_id IS NOT NULL AND auth.can_access_branch(auth.get_employee_branch_id(collected_by_driver_id)))
+                    private.is_tenant_admin(tenant_id)
+                    OR (collected_by_driver_id IS NOT NULL AND private.can_access_branch(private.get_employee_branch_id(collected_by_driver_id)))
                     OR (
                         current_job_id IS NOT NULL 
                         AND EXISTS (
                             SELECT 1 FROM public.jobs j 
                             WHERE j.id = payments.current_job_id
                               AND (
-                                  auth.can_access_branch(auth.get_employee_branch_id(j.driver_id))
-                                  OR auth.can_access_branch(auth.get_employee_branch_id(j.helper_id))
+                                  private.can_access_branch(private.get_employee_branch_id(j.driver_id))
+                                  OR private.can_access_branch(private.get_employee_branch_id(j.helper_id))
                               )
                         )
                     )
@@ -1176,42 +1176,42 @@ DROP POLICY IF EXISTS payments_update_policy ON public.payments;
 CREATE POLICY payments_update_policy ON public.payments
     FOR UPDATE 
     USING (
-        tenant_id = auth.current_tenant_id() 
-        AND auth.is_account_active() 
-        AND NOT auth.is_tenant_read_only(tenant_id) 
-        AND auth.current_user_role() IN ('tenant_owner', 'tenant_admin', 'accountant', 'branch_admin')
+        tenant_id = private.current_tenant_id() 
+        AND private.is_account_active() 
+        AND NOT private.is_tenant_read_only(tenant_id) 
+        AND private.current_user_role() IN ('tenant_owner', 'tenant_admin', 'accountant', 'branch_admin')
         AND (
-            auth.is_tenant_admin(tenant_id)
-            OR (collected_by_driver_id IS NOT NULL AND auth.can_access_branch(auth.get_employee_branch_id(collected_by_driver_id)))
+            private.is_tenant_admin(tenant_id)
+            OR (collected_by_driver_id IS NOT NULL AND private.can_access_branch(private.get_employee_branch_id(collected_by_driver_id)))
             OR (
                 current_job_id IS NOT NULL 
                 AND EXISTS (
                     SELECT 1 FROM public.jobs j 
                     WHERE j.id = payments.current_job_id
                       AND (
-                          auth.can_access_branch(auth.get_employee_branch_id(j.driver_id))
-                          OR auth.can_access_branch(auth.get_employee_branch_id(j.helper_id))
+                          private.can_access_branch(private.get_employee_branch_id(j.driver_id))
+                          OR private.can_access_branch(private.get_employee_branch_id(j.helper_id))
                       )
                 )
             )
         )
     )
     WITH CHECK (
-        tenant_id = auth.current_tenant_id() 
-        AND auth.is_account_active() 
-        AND NOT auth.is_tenant_read_only(tenant_id) 
-        AND auth.current_user_role() IN ('tenant_owner', 'tenant_admin', 'accountant', 'branch_admin')
+        tenant_id = private.current_tenant_id() 
+        AND private.is_account_active() 
+        AND NOT private.is_tenant_read_only(tenant_id) 
+        AND private.current_user_role() IN ('tenant_owner', 'tenant_admin', 'accountant', 'branch_admin')
         AND (
-            auth.is_tenant_admin(tenant_id)
-            OR (collected_by_driver_id IS NOT NULL AND auth.can_access_branch(auth.get_employee_branch_id(collected_by_driver_id)))
+            private.is_tenant_admin(tenant_id)
+            OR (collected_by_driver_id IS NOT NULL AND private.can_access_branch(private.get_employee_branch_id(collected_by_driver_id)))
             OR (
                 current_job_id IS NOT NULL 
                 AND EXISTS (
                     SELECT 1 FROM public.jobs j 
                     WHERE j.id = payments.current_job_id
                       AND (
-                          auth.can_access_branch(auth.get_employee_branch_id(j.driver_id))
-                          OR auth.can_access_branch(auth.get_employee_branch_id(j.helper_id))
+                          private.can_access_branch(private.get_employee_branch_id(j.driver_id))
+                          OR private.can_access_branch(private.get_employee_branch_id(j.helper_id))
                       )
                 )
             )
@@ -1225,42 +1225,148 @@ CREATE POLICY payments_update_policy ON public.payments
 DROP POLICY IF EXISTS subscription_invoices_select_policy ON public.subscription_invoices;
 CREATE POLICY subscription_invoices_select_policy ON public.subscription_invoices
     FOR SELECT USING (
-        (tenant_id = auth.current_tenant_id() 
-         AND auth.is_account_active() 
-         AND auth.is_tenant_admin(tenant_id))
-        OR auth.is_super_admin()
-        OR auth.is_billing_or_admin()
+        (tenant_id = private.current_tenant_id() 
+         AND private.is_account_active() 
+         AND private.is_tenant_admin(tenant_id))
+        OR private.is_super_admin()
+        OR private.is_billing_or_admin()
     );
 
 DROP POLICY IF EXISTS subscription_payments_select_policy ON public.subscription_payments;
 CREATE POLICY subscription_payments_select_policy ON public.subscription_payments
     FOR SELECT USING (
-        (tenant_id = auth.current_tenant_id() 
-         AND auth.is_account_active() 
-         AND auth.is_tenant_admin(tenant_id))
-        OR auth.is_super_admin()
-        OR auth.is_billing_or_admin()
+        (tenant_id = private.current_tenant_id() 
+         AND private.is_account_active() 
+         AND private.is_tenant_admin(tenant_id))
+        OR private.is_super_admin()
+        OR private.is_billing_or_admin()
     );
 
 DROP POLICY IF EXISTS tenant_subscriptions_select_policy ON public.tenant_subscriptions;
 CREATE POLICY tenant_subscriptions_select_policy ON public.tenant_subscriptions
     FOR SELECT USING (
-        (tenant_id = auth.current_tenant_id() 
-         AND auth.is_account_active() 
-         AND auth.is_tenant_admin(tenant_id))
-        OR auth.is_super_admin()
-        OR auth.is_billing_or_admin()
+        (tenant_id = private.current_tenant_id() 
+         AND private.is_account_active() 
+         AND private.is_tenant_admin(tenant_id))
+        OR private.is_super_admin()
+        OR private.is_billing_or_admin()
     );
 
 DROP POLICY IF EXISTS subscription_lifecycle_logs_select_policy ON public.subscription_lifecycle_logs;
 CREATE POLICY subscription_lifecycle_logs_select_policy ON public.subscription_lifecycle_logs
     FOR SELECT USING (
-        (tenant_id = auth.current_tenant_id() 
-         AND auth.is_account_active() 
-         AND auth.is_tenant_admin(tenant_id))
-        OR auth.is_super_admin()
-        OR auth.is_billing_or_admin()
+        (tenant_id = private.current_tenant_id() 
+         AND private.is_account_active() 
+         AND private.is_tenant_admin(tenant_id))
+        OR private.is_super_admin()
+        OR private.is_billing_or_admin()
     );
+
+-- ------------------------------------------------------------------------------
+-- PROFILE & ACCOUNT STATUS SECURITY INVARIANTS (SEC-024 & SEC-025)
+-- ------------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION private.is_account_active()
+RETURNS BOOLEAN 
+SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+    v_status VARCHAR;
+BEGIN
+    IF auth.uid() IS NULL THEN
+        RETURN FALSE;
+    END IF;
+
+    SELECT account_status
+    INTO v_status
+    FROM public.profiles 
+    WHERE id = auth.uid();
+
+    RETURN (v_status IS NOT NULL AND v_status = 'active');
+END;
+$$ LANGUAGE plpgsql STABLE SECURITY DEFINER;
+
+ALTER FUNCTION private.is_account_active() OWNER TO postgres;
+REVOKE EXECUTE ON FUNCTION private.is_account_active() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION private.is_account_active() TO authenticated, service_role;
+
+CREATE OR REPLACE FUNCTION public.trg_enforce_profile_security_invariants()
+RETURNS TRIGGER 
+SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+    v_caller_role VARCHAR;
+    v_caller_tenant_id UUID;
+    v_is_target_in_tenant BOOLEAN;
+    v_is_caller_super BOOLEAN;
+BEGIN
+    v_is_caller_super := private.is_super_admin() OR private.is_billing_or_admin();
+    IF v_is_caller_super THEN
+        RETURN NEW;
+    END IF;
+
+    -- INSERT by non-super admin
+    IF TG_OP = 'INSERT' THEN
+        IF NEW.is_super_admin = TRUE THEN
+            RAISE EXCEPTION 'SECURITY_VIOLATION: Non-super admin cannot create a Super Admin profile.';
+        END IF;
+        NEW.account_status := 'active';
+        RETURN NEW;
+    END IF;
+
+    -- UPDATE by non-super admin
+    IF TG_OP = 'UPDATE' THEN
+        -- Invariant 1: Nobody except platform super admin can set is_super_admin = TRUE
+        IF NEW.is_super_admin IS DISTINCT FROM OLD.is_super_admin THEN
+            RAISE EXCEPTION 'SECURITY_VIOLATION: Only Platform Super Admin can alter is_super_admin.';
+        END IF;
+
+        -- Invariant 2: Users cannot unblock themselves or reactivate their own account
+        IF auth.uid() = OLD.id THEN
+            IF NEW.account_status IS DISTINCT FROM OLD.account_status THEN
+                RAISE EXCEPTION 'SECURITY_VIOLATION: Users cannot alter their own account_status.';
+            END IF;
+        END IF;
+
+        -- Invariant 3: Tenant Admins can only manage members within their active tenant
+        v_caller_role := private.current_user_role();
+        v_caller_tenant_id := private.current_tenant_id();
+
+        IF v_caller_role IN ('tenant_owner', 'admin') THEN
+            SELECT EXISTS (
+                SELECT 1 FROM public.tenant_memberships tm
+                WHERE tm.user_id = OLD.id
+                  AND tm.tenant_id = v_caller_tenant_id
+            ) INTO v_is_target_in_tenant;
+
+            IF NOT v_is_target_in_tenant AND auth.uid() <> OLD.id THEN
+                RAISE EXCEPTION 'SECURITY_VIOLATION: Cannot modify profile of user outside your active tenant.';
+            END IF;
+
+            NEW.is_super_admin := OLD.is_super_admin;
+        ELSE
+            -- Ordinary users updating their own profile
+            IF auth.uid() = OLD.id THEN
+                NEW.account_status := OLD.account_status;
+                NEW.is_super_admin := OLD.is_super_admin;
+            ELSE
+                RAISE EXCEPTION 'SECURITY_VIOLATION: Unauthorized attempt to modify another user profile.';
+            END IF;
+        END IF;
+
+        RETURN NEW;
+    END IF;
+
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+ALTER FUNCTION public.trg_enforce_profile_security_invariants() OWNER TO postgres;
+
+DROP TRIGGER IF EXISTS trg_profiles_security_check ON public.profiles;
+CREATE TRIGGER trg_profiles_security_check
+    BEFORE INSERT OR UPDATE ON public.profiles
+    FOR EACH ROW
+    EXECUTE FUNCTION public.trg_enforce_profile_security_invariants();
 
 -- ==============================================================================
 -- MIGRATION 022 COMPLETE: ALL IDENTIFIED GAPS RESOLVED (SEC-001 THROUGH SEC-020)

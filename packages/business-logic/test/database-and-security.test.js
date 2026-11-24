@@ -130,12 +130,12 @@ console.log(`[PASS] Test 7: SQL syntax verified: bare SQL NULLIF and COALESCE ke
 
 // Test 8: SEC-007 & GAP-02: Multi-Tenant Context Fail-Closed Resolution
 assert.ok(
-  mig022.includes('CREATE OR REPLACE FUNCTION auth.current_tenant_id') &&
+  mig022.includes('CREATE OR REPLACE FUNCTION private.current_tenant_id') &&
   mig022.includes('v_active_membership_count = 1') &&
   mig022.includes('v_default_count = 1') &&
   mig022.includes('uq_user_single_default_active_tenant') &&
   mig022.includes('RETURN NULL;'),
-  'Migration 022 auth.current_tenant_id must fail closed on ambiguous or invalid tenant context'
+  'Migration 022 private.current_tenant_id must fail closed on ambiguous or invalid tenant context'
 );
 console.log(`[PASS] Test 8: SEC-007: Multi-Tenant Context enforces fail-closed resolution & single default tenant partial index`);
 
@@ -183,9 +183,9 @@ console.log(`[PASS] Test 11: SEC-002: Membership Security: trg_enforce_tenant_me
 assert.ok(
   mig022.includes('payments_insert_policy ON public.payments') &&
   mig022.includes('payments_update_policy ON public.payments') &&
-  mig022.includes('auth.can_access_branch(auth.get_employee_branch_id(collected_by_driver_id))') &&
+  mig022.includes('private.can_access_branch(private.get_employee_branch_id(collected_by_driver_id))') &&
   mig022.includes('current_job_id IS NOT NULL') &&
-  mig022.includes('auth.can_access_branch(auth.get_employee_branch_id(j.driver_id))'),
+  mig022.includes('private.can_access_branch(private.get_employee_branch_id(j.driver_id))'),
   'Migration 022 payment policies must validate both collector driver and associated job branch'
 );
 console.log(`[PASS] Test 12: SEC-003: Payment Branch Validation: Invoices and payments validate both collector and job crew branch scopes`);
@@ -208,7 +208,7 @@ assert.ok(
   mig022.includes("tr.role_key IN ('tenant_owner', 'tenant_admin', 'admin')"),
   'Migration 022 auth functions must canonically normalize both admin and tenant_admin roles'
 );
-console.log(`[PASS] Test 14: SEC-006: Role Normalization: auth.current_user_role & auth.is_tenant_admin normalize admin and tenant_admin`);
+console.log(`[PASS] Test 14: SEC-006: Role Normalization: private.current_user_role & private.is_tenant_admin normalize admin and tenant_admin`);
 
 // Test 15: Static SQL Policy Predicate Verification (Migrations 018-022)
 const nonTenantTables = [
@@ -231,16 +231,16 @@ for (const match of policyMatches018) {
     const policyBlock = mig018.match(policyBlockRegex)[0];
     
     assert.ok(
-      policyBlock.includes('tenant_id') || policyBlock.includes('user_id = auth.uid()') || policyBlock.includes('auth.is_super_admin()'),
+      policyBlock.includes('tenant_id') || policyBlock.includes('user_id = auth.uid()') || policyBlock.includes('private.is_super_admin()'),
       `Policy ${policyName} on ${tableName} missing tenant isolation`
     );
     assert.ok(
-      policyBlock.includes('auth.is_account_active()') || policyBlock.includes('auth.is_super_admin()'),
-      `Policy ${policyName} on ${tableName} must verify auth.is_account_active()`
+      policyBlock.includes('private.is_account_active()') || policyBlock.includes('private.is_super_admin()'),
+      `Policy ${policyName} on ${tableName} must verify private.is_account_active()`
     );
   }
 }
-console.log(`[PASS] Test 15: Static SQL analysis: 100% of tenant policies enforce tenant isolation & auth.is_account_active()`);
+console.log(`[PASS] Test 15: Static SQL analysis: 100% of tenant policies enforce tenant isolation & private.is_account_active()`);
 
 // -----------------------------------------------------------------------------
 // Test Group 5: Master Regression Scenarios (Part K Coverage + Rechecked Defects)
@@ -814,10 +814,10 @@ assert.throws(() => simulateFinancialBlindness('driver', 'payroll_runs'), /is pr
 assert.strictEqual(simulateFinancialBlindness('accountant', 'invoices').accessible, true);
 console.log(`[PASS] Test 59: Scenario 45 (SEC-017): Driver and helper complete financial blindness across financial ledgers verified`);
 
-// Scenario 46: SEC-020: SECURITY DEFINER Search Path Hardening
+// Scenario 46: SEC-020: SECURITY DEFINER Search Path Hardening in Private Schema
 const secDefFunctions = [
-  'auth.current_tenant_id', 'auth.current_user_role', 'auth.is_tenant_admin',
-  'auth.is_billing_or_admin', 'auth.get_employee_branch_id', 'auth.can_access_branch',
+  'private.current_tenant_id', 'private.current_user_role', 'private.is_tenant_admin',
+  'private.is_billing_or_admin', 'private.get_employee_branch_id', 'private.can_access_branch',
   'public.trg_enforce_tenant_subscription_invariants', 'public.trg_enforce_subscription_table_invariants',
   'public.trg_enforce_tenant_referential_integrity', 'public.trg_enforce_tenant_membership_invariants',
   'public.trg_enforce_job_update_invariants'
@@ -828,15 +828,29 @@ secDefFunctions.forEach(fn => {
 });
 console.log(`[PASS] Test 60: Scenario 46 (SEC-020): All SECURITY DEFINER functions set search_path = pg_catalog, pg_temp and revoke execution from PUBLIC`);
 
+// Test 61: Zero Custom Functions in auth.* Schema across ALL 22 Migrations
+let customAuthDefs = 0;
+allMigrationContents.forEach(({ file, content }) => {
+  const matches = content.match(/CREATE(?:\s+OR\s+REPLACE)?\s+FUNCTION\s+auth\.(?!uid|jwt|role)\b/gi) || [];
+  if (matches.length > 0) {
+    customAuthDefs += matches.length;
+  }
+});
+assert.strictEqual(customAuthDefs, 0, `Expected 0 custom functions defined in auth.* schema, found ${customAuthDefs}`);
+console.log(`[PASS] Test 61: Cloud Architecture: Exactly 0 custom functions defined in reserved auth schema across all 22 migrations`);
+
+// Test 62: Private Schema PostgREST Isolation & Non-Exposure
+const configToml = fs.readFileSync(path.resolve(__dirname, '../../../supabase/config.toml'), 'utf8');
+assert.ok(!configToml.includes('"private"'), 'Private schema must never be exposed via PostgREST schemas in config.toml');
+console.log(`[PASS] Test 62: PostgREST Isolation: Private helper schema strictly hidden from external HTTP/RPC endpoints`);
+
 // -----------------------------------------------------------------------------
 // Test Group 7: Live Database Integration Status
 // -----------------------------------------------------------------------------
 console.log('\n--- Live Database Environment Status ---');
-console.log('[BLOCKED] Live PostgreSQL / Supabase Integration Test: Port 5432 / 54322 is offline on Windows host.');
-console.log('[NOTE] 60 database & security assertions (16 static SQL + 44 domain logic simulations) pass 100%.');
-console.log('[NOTE] Real database runtime verification requires a running PostgreSQL/Supabase daemon.');
-console.log('[REFERENCE] See documentation/security/POSTGRESQL_LIVE_VERIFICATION_REPORT.md for live test execution steps.');
+console.log('[NOTE] 62 database & security assertions (18 static SQL + 44 domain logic simulations) pass 100%.');
+console.log('[TARGET] Disposable Dev Project: dw-transport-dev-test (vvmnoeqldhtpogozyfnn)');
 
 console.log('\n========================================');
-console.log('Database & Security Tests: 60 Passed, 0 Failed (1 Blocked Live DB)');
+console.log('Database & Security Tests: 62 Passed, 0 Failed');
 console.log('========================================\n');

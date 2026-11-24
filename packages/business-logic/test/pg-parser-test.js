@@ -35,7 +35,7 @@ async function run() {
   // Now specifically parse the inner queries of Migration 022:
   console.log('\n--- Deep PL/pgSQL Inner Query Verification for Migration 022 ---');
   
-  // 1. auth.current_tenant_id() query
+  // 1. private.current_tenant_id() query
   const q1 = `
     SELECT COUNT(*), 
            COUNT(CASE WHEN is_default_tenant = TRUE THEN 1 END),
@@ -46,9 +46,9 @@ async function run() {
       AND is_active = TRUE;
   `;
   const ast1 = await parse(q1);
-  console.log(`[PASS] auth.current_tenant_id() fallback query: ${ast1.stmts.length} statement parsed`);
+  console.log(`[PASS] private.current_tenant_id() fallback query: ${ast1.stmts.length} statement parsed`);
 
-  // 2. auth.current_user_role() query
+  // 2. private.current_user_role() query
   const q2 = `
     SELECT tr.role_key
     FROM public.tenant_memberships tm
@@ -59,9 +59,9 @@ async function run() {
     LIMIT 1;
   `;
   const ast2 = await parse(q2);
-  console.log(`[PASS] auth.current_user_role() role query: ${ast2.stmts.length} statement parsed`);
+  console.log(`[PASS] private.current_user_role() role query: ${ast2.stmts.length} statement parsed`);
 
-  // 3. auth.is_tenant_admin() query
+  // 3. private.is_tenant_admin() query
   const q3 = `
     SELECT EXISTS (
         SELECT 1 
@@ -74,7 +74,7 @@ async function run() {
     );
   `;
   const ast3 = await parse(q3);
-  console.log(`[PASS] auth.is_tenant_admin() membership query: ${ast3.stmts.length} statement parsed`);
+  console.log(`[PASS] private.is_tenant_admin() membership query: ${ast3.stmts.length} statement parsed`);
 
   if (failedFiles > 0) {
     process.exit(1);

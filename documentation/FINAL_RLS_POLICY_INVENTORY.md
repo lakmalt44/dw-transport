@@ -30,9 +30,9 @@ Row-Level Security is strictly enforced across 100% of the relational database s
 ### Module 1: Fleet, Telemetry & Dispatch Operations
 | Table Name | Policy Name | Command | Permitted Roles | Isolation & Security Condition |
 | :--- | :--- | :---: | :--- | :--- |
-| `public.vehicles` | `vehicles_select_policy` | SELECT | All Tenant Staff | `tenant_id = auth.current_tenant_id() AND auth.is_account_active()` |
-| `public.vehicles` | `vehicles_insert_policy` | INSERT | Owner, Admin, Branch Admin | `auth.can_access_branch(branch_id)` |
-| `public.vehicles` | `vehicles_update_policy` | UPDATE | Owner, Admin, Branch Admin | `auth.can_access_branch(branch_id)` (USING & WITH CHECK) |
+| `public.vehicles` | `vehicles_select_policy` | SELECT | All Tenant Staff | `tenant_id = private.current_tenant_id() AND private.is_account_active()` |
+| `public.vehicles` | `vehicles_insert_policy` | INSERT | Owner, Admin, Branch Admin | `private.can_access_branch(branch_id)` |
+| `public.vehicles` | `vehicles_update_policy` | UPDATE | Owner, Admin, Branch Admin | `private.can_access_branch(branch_id)` (USING & WITH CHECK) |
 | `public.vehicles` | `vehicles_delete_policy` | DELETE | Tenant Owner, Tenant Admin | Unassigned/Retired vehicles only |
 | `public.bookings` | `bookings_select_policy` | SELECT | All Tenant Staff | Branch scoped; dispatchers manage triage |
 | `public.bookings` | `bookings_insert_policy` | INSERT | Owner, Admin, Dispatcher, Branch Admin | Active tenant & non-read-only |

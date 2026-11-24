@@ -122,8 +122,12 @@ CREATE INDEX IF NOT EXISTS idx_report_items_report ON public.custom_report_items
 -- CORE POSTGRESQL SECURITY & RLS HELPER FUNCTIONS
 -- ==============================================================================
 
+-- Create dedicated secure private schema for application security & RLS helper functions
+CREATE SCHEMA IF NOT EXISTS private;
+GRANT USAGE ON SCHEMA private TO authenticated, anon, service_role;
+
 -- 1. Extract Current Tenant ID from JWT claims
-CREATE OR REPLACE FUNCTION auth.current_tenant_id()
+CREATE OR REPLACE FUNCTION private.current_tenant_id()
 RETURNS UUID AS $$
 BEGIN
     RETURN COALESCE(
@@ -135,7 +139,7 @@ END;
 $$ LANGUAGE plpgsql STABLE SECURITY DEFINER;
 
 -- 2. Extract Current User Role
-CREATE OR REPLACE FUNCTION auth.current_user_role()
+CREATE OR REPLACE FUNCTION private.current_user_role()
 RETURNS VARCHAR AS $$
 BEGIN
     RETURN COALESCE(
@@ -149,20 +153,20 @@ END;
 $$ LANGUAGE plpgsql STABLE SECURITY DEFINER;
 
 -- 3. Resolve Current Employee ID
-CREATE OR REPLACE FUNCTION auth.current_employee_id()
+CREATE OR REPLACE FUNCTION private.current_employee_id()
 RETURNS UUID AS $$
 BEGIN
     RETURN (
         SELECT id FROM public.employees 
         WHERE user_id = auth.uid() 
-          AND tenant_id = auth.current_tenant_id() 
+          AND tenant_id = private.current_tenant_id() 
         LIMIT 1
     );
 END;
 $$ LANGUAGE plpgsql STABLE SECURITY DEFINER;
 
 -- 4. Check if Current User is Super Admin
-CREATE OR REPLACE FUNCTION auth.is_super_admin()
+CREATE OR REPLACE FUNCTION private.is_super_admin()
 RETURNS BOOLEAN AS $$
 BEGIN
     RETURN COALESCE(
@@ -173,7 +177,7 @@ END;
 $$ LANGUAGE plpgsql STABLE SECURITY DEFINER;
 
 -- 5. Check if User Account is Active (Live Database Check for Immediate Revocation)
-CREATE OR REPLACE FUNCTION auth.is_account_active()
+CREATE OR REPLACE FUNCTION private.is_account_active()
 RETURNS BOOLEAN AS $$
 DECLARE
     v_status VARCHAR;
@@ -184,7 +188,7 @@ END;
 $$ LANGUAGE plpgsql STABLE SECURITY DEFINER;
 
 -- 6. Check if Tenant is in Read-Only Mode
-CREATE OR REPLACE FUNCTION auth.is_tenant_read_only(p_tenant_id UUID)
+CREATE OR REPLACE FUNCTION private.is_tenant_read_only(p_tenant_id UUID)
 RETURNS BOOLEAN AS $$
 DECLARE
     v_status VARCHAR;
@@ -203,17 +207,17 @@ END;
 $$ LANGUAGE plpgsql STABLE SECURITY DEFINER;
 
 -- 7. Check Granular Module/Action Permission
-CREATE OR REPLACE FUNCTION auth.has_permission(p_module VARCHAR, p_action VARCHAR)
+CREATE OR REPLACE FUNCTION private.has_permission(p_module VARCHAR, p_action VARCHAR)
 RETURNS BOOLEAN AS $$
 DECLARE
     v_user_id UUID := auth.uid();
-    v_tenant_id UUID := auth.current_tenant_id();
-    v_role VARCHAR := auth.current_user_role();
+    v_tenant_id UUID := private.current_tenant_id();
+    v_role VARCHAR := private.current_user_role();
     v_override BOOLEAN;
     v_has_perm BOOLEAN;
 BEGIN
     -- Tenant owners and platform super admins have blanket bypass
-    IF v_role = 'tenant_owner' OR auth.is_super_admin() THEN
+    IF v_role = 'tenant_owner' OR private.is_super_admin() THEN
         RETURN TRUE;
     END IF;
 
@@ -350,88 +354,88 @@ ALTER TABLE public.platform_audit_logs ENABLE ROW LEVEL SECURITY;
 -- 1. Standard Tenant Isolation Policy (SELECT) with Account Active check
 CREATE POLICY tenant_isolation_select_customers ON public.customers
     FOR SELECT USING (
-        tenant_id = auth.current_tenant_id() 
-        AND auth.is_account_active()
+        tenant_id = private.current_tenant_id() 
+        AND private.is_account_active()
     );
 
 CREATE POLICY tenant_isolation_write_customers ON public.customers
     FOR ALL USING (
-        tenant_id = auth.current_tenant_id()
-        AND auth.is_account_active()
-        AND NOT auth.is_tenant_read_only(tenant_id)
+        tenant_id = private.current_tenant_id()
+        AND private.is_account_active()
+        AND NOT private.is_tenant_read_only(tenant_id)
     );
 
 -- 2. Invoices: Driver Financial Blindness Policy
 CREATE POLICY invoices_select_policy ON public.invoices
     FOR SELECT USING (
-        tenant_id = auth.current_tenant_id()
-        AND auth.is_account_active()
-        AND auth.current_user_role() NOT IN ('driver', 'helper') -- Driver Blindness!
+        tenant_id = private.current_tenant_id()
+        AND private.is_account_active()
+        AND private.current_user_role() NOT IN ('driver', 'helper') -- Driver Blindness!
     );
 
 CREATE POLICY invoices_write_policy ON public.invoices
     FOR ALL USING (
-        tenant_id = auth.current_tenant_id()
-        AND auth.is_account_active()
-        AND NOT auth.is_tenant_read_only(tenant_id)
-        AND auth.current_user_role() IN ('tenant_owner', 'admin', 'accountant')
+        tenant_id = private.current_tenant_id()
+        AND private.is_account_active()
+        AND NOT private.is_tenant_read_only(tenant_id)
+        AND private.current_user_role() IN ('tenant_owner', 'admin', 'accountant')
     );
 
 -- 3. Payments: Driver Blindness for Company Balances
 CREATE POLICY payments_select_policy ON public.payments
     FOR SELECT USING (
-        tenant_id = auth.current_tenant_id()
-        AND auth.is_account_active()
+        tenant_id = private.current_tenant_id()
+        AND private.is_account_active()
         AND (
-            auth.current_user_role() NOT IN ('driver', 'helper')
-            OR collected_by_driver_id = auth.current_employee_id() -- Driver can see their own collections
+            private.current_user_role() NOT IN ('driver', 'helper')
+            OR collected_by_driver_id = private.current_employee_id() -- Driver can see their own collections
         )
     );
 
 CREATE POLICY payments_insert_policy ON public.payments
     FOR INSERT WITH CHECK (
-        tenant_id = auth.current_tenant_id()
-        AND auth.is_account_active()
-        AND NOT auth.is_tenant_read_only(tenant_id)
+        tenant_id = private.current_tenant_id()
+        AND private.is_account_active()
+        AND NOT private.is_tenant_read_only(tenant_id)
     );
 
 -- 4. Employee Self-Record Isolation for Payroll
 CREATE POLICY payroll_items_select_policy ON public.payroll_items
     FOR SELECT USING (
-        tenant_id = auth.current_tenant_id()
-        AND auth.is_account_active()
+        tenant_id = private.current_tenant_id()
+        AND private.is_account_active()
         AND (
-            auth.current_user_role() IN ('tenant_owner', 'admin', 'accountant')
-            OR employee_id = auth.current_employee_id() -- Driver/Helper only sees own payslip!
+            private.current_user_role() IN ('tenant_owner', 'admin', 'accountant')
+            OR employee_id = private.current_employee_id() -- Driver/Helper only sees own payslip!
         )
     );
 
 -- 5. Employee Self-Record Isolation for Loans
 CREATE POLICY employee_loans_select_policy ON public.employee_loans
     FOR SELECT USING (
-        tenant_id = auth.current_tenant_id()
-        AND auth.is_account_active()
+        tenant_id = private.current_tenant_id()
+        AND private.is_account_active()
         AND (
-            auth.current_user_role() IN ('tenant_owner', 'admin', 'accountant')
-            OR employee_id = auth.current_employee_id()
+            private.current_user_role() IN ('tenant_owner', 'admin', 'accountant')
+            OR employee_id = private.current_employee_id()
         )
     );
 
 -- 6. Jobs Policy: Drivers can see assigned jobs
 CREATE POLICY jobs_select_policy ON public.jobs
     FOR SELECT USING (
-        tenant_id = auth.current_tenant_id()
-        AND auth.is_account_active()
+        tenant_id = private.current_tenant_id()
+        AND private.is_account_active()
         AND (
-            auth.current_user_role() NOT IN ('driver', 'helper')
-            OR driver_id = auth.current_employee_id()
-            OR helper_id = auth.current_employee_id()
+            private.current_user_role() NOT IN ('driver', 'helper')
+            OR driver_id = private.current_employee_id()
+            OR helper_id = private.current_employee_id()
         )
     );
 
 CREATE POLICY jobs_update_policy ON public.jobs
     FOR UPDATE USING (
-        tenant_id = auth.current_tenant_id()
-        AND auth.is_account_active()
-        AND NOT auth.is_tenant_read_only(tenant_id)
+        tenant_id = private.current_tenant_id()
+        AND private.is_account_active()
+        AND NOT private.is_tenant_read_only(tenant_id)
     );

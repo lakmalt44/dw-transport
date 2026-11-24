@@ -10,7 +10,7 @@
 --   4. SEC-02 Remediation: Prevent Tenant Subscription Tampering (Trigger + Column Privileges + RLS WITH CHECK)
 --   5. SEC-03 Remediation: Decouple tenant_memberships_select_policy to eliminate recursive RLS
 --   6. SEC-04 Remediation: Function ownership explicitly set to postgres + least privilege grants
---   7. SEC-05 Remediation: Branch-level access control & auth.can_access_branch helper
+--   7. SEC-05 Remediation: Branch-level access control & private.can_access_branch helper
 --   8. Driver & Helper Privacy: Restrict drivers from full customer directory & other employees' personal files
 -- ==============================================================================
 
@@ -26,7 +26,7 @@ REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 -- ==============================================================================
 
 -- 1. Resolve Current Tenant ID with Active Membership Validation
-CREATE OR REPLACE FUNCTION auth.current_tenant_id()
+CREATE OR REPLACE FUNCTION private.current_tenant_id()
 RETURNS UUID 
 SET search_path = pg_catalog, pg_temp
 AS $$
@@ -71,10 +71,10 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql STABLE SECURITY DEFINER;
 
-ALTER FUNCTION auth.current_tenant_id() OWNER TO postgres;
+ALTER FUNCTION private.current_tenant_id() OWNER TO postgres;
 
 -- 2. Resolve Current User Role in Resolved Active Tenant
-CREATE OR REPLACE FUNCTION auth.current_user_role()
+CREATE OR REPLACE FUNCTION private.current_user_role()
 RETURNS VARCHAR 
 SET search_path = pg_catalog, pg_temp
 AS $$
@@ -86,7 +86,7 @@ BEGIN
         RETURN NULL;
     END IF;
 
-    v_tenant_id := auth.current_tenant_id();
+    v_tenant_id := private.current_tenant_id();
     IF v_tenant_id IS NULL THEN
         RETURN NULL;
     END IF;
@@ -103,10 +103,10 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql STABLE SECURITY DEFINER;
 
-ALTER FUNCTION auth.current_user_role() OWNER TO postgres;
+ALTER FUNCTION private.current_user_role() OWNER TO postgres;
 
 -- 3. Resolve Current Employee ID in Resolved Active Tenant
-CREATE OR REPLACE FUNCTION auth.current_employee_id()
+CREATE OR REPLACE FUNCTION private.current_employee_id()
 RETURNS UUID 
 SET search_path = pg_catalog, pg_temp
 AS $$
@@ -118,7 +118,7 @@ BEGIN
         RETURN NULL;
     END IF;
 
-    v_tenant_id := auth.current_tenant_id();
+    v_tenant_id := private.current_tenant_id();
     IF v_tenant_id IS NULL THEN
         RETURN NULL;
     END IF;
@@ -133,10 +133,10 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql STABLE SECURITY DEFINER;
 
-ALTER FUNCTION auth.current_employee_id() OWNER TO postgres;
+ALTER FUNCTION private.current_employee_id() OWNER TO postgres;
 
 -- 4. Check if Current User is Platform Super Admin
-CREATE OR REPLACE FUNCTION auth.is_super_admin()
+CREATE OR REPLACE FUNCTION private.is_super_admin()
 RETURNS BOOLEAN 
 SET search_path = pg_catalog, pg_temp
 AS $$
@@ -155,34 +155,33 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql STABLE SECURITY DEFINER;
 
-ALTER FUNCTION auth.is_super_admin() OWNER TO postgres;
+ALTER FUNCTION private.is_super_admin() OWNER TO postgres;
 
 -- 5. Live Account Status Verification
-CREATE OR REPLACE FUNCTION auth.is_account_active()
+CREATE OR REPLACE FUNCTION private.is_account_active()
 RETURNS BOOLEAN 
 SET search_path = pg_catalog, pg_temp
 AS $$
 DECLARE
     v_status VARCHAR;
-    v_blocked BOOLEAN;
 BEGIN
     IF auth.uid() IS NULL THEN
         RETURN FALSE;
     END IF;
 
-    SELECT account_status, COALESCE(is_blocked, FALSE)
-    INTO v_status, v_blocked
+    SELECT account_status
+    INTO v_status
     FROM public.profiles 
     WHERE id = auth.uid();
 
-    RETURN (v_status IS NOT NULL AND v_status = 'active' AND v_blocked = FALSE);
+    RETURN (v_status IS NOT NULL AND v_status = 'active');
 END;
 $$ LANGUAGE plpgsql STABLE SECURITY DEFINER;
 
-ALTER FUNCTION auth.is_account_active() OWNER TO postgres;
+ALTER FUNCTION private.is_account_active() OWNER TO postgres;
 
 -- 6. Check if Tenant Subscription is in Read-Only Mode
-CREATE OR REPLACE FUNCTION auth.is_tenant_read_only(p_tenant_id UUID)
+CREATE OR REPLACE FUNCTION private.is_tenant_read_only(p_tenant_id UUID)
 RETURNS BOOLEAN 
 SET search_path = pg_catalog, pg_temp
 AS $$
@@ -210,17 +209,17 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql STABLE SECURITY DEFINER;
 
-ALTER FUNCTION auth.is_tenant_read_only(UUID) OWNER TO postgres;
+ALTER FUNCTION private.is_tenant_read_only(UUID) OWNER TO postgres;
 
 -- 7. Granular Role & User Permission Check
-CREATE OR REPLACE FUNCTION auth.has_permission(p_module VARCHAR, p_action VARCHAR)
+CREATE OR REPLACE FUNCTION private.has_permission(p_module VARCHAR, p_action VARCHAR)
 RETURNS BOOLEAN 
 SET search_path = pg_catalog, pg_temp
 AS $$
 DECLARE
     v_user_id UUID := auth.uid();
-    v_tenant_id UUID := auth.current_tenant_id();
-    v_role VARCHAR := auth.current_user_role();
+    v_tenant_id UUID := private.current_tenant_id();
+    v_role VARCHAR := private.current_user_role();
     v_override BOOLEAN;
     v_has_perm BOOLEAN;
 BEGIN
@@ -266,16 +265,16 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql STABLE SECURITY DEFINER;
 
-ALTER FUNCTION auth.has_permission(VARCHAR, VARCHAR) OWNER TO postgres;
+ALTER FUNCTION private.has_permission(VARCHAR, VARCHAR) OWNER TO postgres;
 
 -- 8. Helper: Resolve Current User Branch ID
-CREATE OR REPLACE FUNCTION auth.current_user_branch_id()
+CREATE OR REPLACE FUNCTION private.current_user_branch_id()
 RETURNS UUID 
 SET search_path = pg_catalog, pg_temp
 AS $$
 DECLARE
     v_branch_id UUID;
-    v_tenant_id UUID := auth.current_tenant_id();
+    v_tenant_id UUID := private.current_tenant_id();
 BEGIN
     IF auth.uid() IS NULL OR v_tenant_id IS NULL THEN
         RETURN NULL;
@@ -292,10 +291,10 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql STABLE SECURITY DEFINER;
 
-ALTER FUNCTION auth.current_user_branch_id() OWNER TO postgres;
+ALTER FUNCTION private.current_user_branch_id() OWNER TO postgres;
 
 -- 9. Helper: Validate Branch Authorization Scope
-CREATE OR REPLACE FUNCTION auth.can_access_branch(p_branch_id UUID)
+CREATE OR REPLACE FUNCTION private.can_access_branch(p_branch_id UUID)
 RETURNS BOOLEAN 
 SET search_path = pg_catalog, pg_temp
 AS $$
@@ -307,16 +306,16 @@ BEGIN
         RETURN FALSE;
     END IF;
 
-    IF auth.is_super_admin() THEN
+    IF private.is_super_admin() THEN
         RETURN TRUE;
     END IF;
 
-    v_role := auth.current_user_role();
+    v_role := private.current_user_role();
     IF v_role IN ('tenant_owner', 'admin') THEN
         RETURN TRUE;
     END IF;
 
-    v_user_branch_id := auth.current_user_branch_id();
+    v_user_branch_id := private.current_user_branch_id();
     -- Tenant-wide unrestricted staff
     IF v_user_branch_id IS NULL THEN
         RETURN TRUE;
@@ -327,28 +326,28 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql STABLE SECURITY DEFINER;
 
-ALTER FUNCTION auth.can_access_branch(UUID) OWNER TO postgres;
+ALTER FUNCTION private.can_access_branch(UUID) OWNER TO postgres;
 
 -- Privilege Governance on Security Functions
-REVOKE EXECUTE ON FUNCTION auth.current_tenant_id() FROM PUBLIC;
-REVOKE EXECUTE ON FUNCTION auth.current_user_role() FROM PUBLIC;
-REVOKE EXECUTE ON FUNCTION auth.current_employee_id() FROM PUBLIC;
-REVOKE EXECUTE ON FUNCTION auth.is_super_admin() FROM PUBLIC;
-REVOKE EXECUTE ON FUNCTION auth.is_account_active() FROM PUBLIC;
-REVOKE EXECUTE ON FUNCTION auth.is_tenant_read_only(UUID) FROM PUBLIC;
-REVOKE EXECUTE ON FUNCTION auth.has_permission(VARCHAR, VARCHAR) FROM PUBLIC;
-REVOKE EXECUTE ON FUNCTION auth.current_user_branch_id() FROM PUBLIC;
-REVOKE EXECUTE ON FUNCTION auth.can_access_branch(UUID) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION private.current_tenant_id() FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION private.current_user_role() FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION private.current_employee_id() FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION private.is_super_admin() FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION private.is_account_active() FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION private.is_tenant_read_only(UUID) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION private.has_permission(VARCHAR, VARCHAR) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION private.current_user_branch_id() FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION private.can_access_branch(UUID) FROM PUBLIC;
 
-GRANT EXECUTE ON FUNCTION auth.current_tenant_id() TO authenticated, service_role;
-GRANT EXECUTE ON FUNCTION auth.current_user_role() TO authenticated, service_role;
-GRANT EXECUTE ON FUNCTION auth.current_employee_id() TO authenticated, service_role;
-GRANT EXECUTE ON FUNCTION auth.is_super_admin() TO authenticated, service_role;
-GRANT EXECUTE ON FUNCTION auth.is_account_active() TO authenticated, service_role;
-GRANT EXECUTE ON FUNCTION auth.is_tenant_read_only(UUID) TO authenticated, service_role;
-GRANT EXECUTE ON FUNCTION auth.has_permission(VARCHAR, VARCHAR) TO authenticated, service_role;
-GRANT EXECUTE ON FUNCTION auth.current_user_branch_id() TO authenticated, service_role;
-GRANT EXECUTE ON FUNCTION auth.can_access_branch(UUID) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION private.current_tenant_id() TO authenticated, anon, service_role;
+GRANT EXECUTE ON FUNCTION private.current_user_role() TO authenticated, anon, service_role;
+GRANT EXECUTE ON FUNCTION private.current_employee_id() TO authenticated, anon, service_role;
+GRANT EXECUTE ON FUNCTION private.is_super_admin() TO authenticated, anon, service_role;
+GRANT EXECUTE ON FUNCTION private.is_account_active() TO authenticated, anon, service_role;
+GRANT EXECUTE ON FUNCTION private.is_tenant_read_only(UUID) TO authenticated, anon, service_role;
+GRANT EXECUTE ON FUNCTION private.has_permission(VARCHAR, VARCHAR) TO authenticated, anon, service_role;
+GRANT EXECUTE ON FUNCTION private.current_user_branch_id() TO authenticated, anon, service_role;
+GRANT EXECUTE ON FUNCTION private.can_access_branch(UUID) TO authenticated, anon, service_role;
 
 -- ==============================================================================
 -- SECTION 3: SEC-01 REMEDIATION: PROTECT PROFILES SECURITY FIELDS
@@ -361,7 +360,7 @@ SET search_path = pg_catalog, pg_temp
 AS $$
 BEGIN
     -- Super Admin can perform any profile administration
-    IF auth.is_super_admin() THEN
+    IF private.is_super_admin() THEN
         RETURN NEW;
     END IF;
 
@@ -373,7 +372,6 @@ BEGIN
         IF NEW.account_status IS NULL OR NEW.account_status <> 'active' THEN
             NEW.account_status := 'active';
         END IF;
-        NEW.is_blocked := FALSE;
         RETURN NEW;
     END IF;
 
@@ -389,18 +387,14 @@ BEGIN
             IF NEW.account_status IS DISTINCT FROM OLD.account_status THEN
                 RAISE EXCEPTION 'SECURITY_VIOLATION: Users cannot alter their own account_status.';
             END IF;
-            IF NEW.is_blocked IS DISTINCT FROM OLD.is_blocked THEN
-                RAISE EXCEPTION 'SECURITY_VIOLATION: Users cannot alter their own is_blocked flag.';
-            END IF;
         END IF;
 
         -- Tenant Admins can only deactivate or block users within their tenant, cannot elevate
-        IF auth.current_user_role() IN ('tenant_owner', 'admin') THEN
+        IF private.current_user_role() IN ('tenant_owner', 'admin') THEN
             NEW.is_super_admin := OLD.is_super_admin; -- Enforce invariant
         ELSE
             -- Ordinary users cannot alter any security fields
             NEW.account_status := OLD.account_status;
-            NEW.is_blocked := OLD.is_blocked;
             NEW.is_super_admin := OLD.is_super_admin;
         END IF;
 
@@ -428,32 +422,32 @@ GRANT UPDATE (full_name, calling_name, phone_number, nic_number, driving_license
 DROP POLICY IF EXISTS profiles_insert_policy ON public.profiles;
 CREATE POLICY profiles_insert_policy ON public.profiles
     FOR INSERT WITH CHECK (
-        auth.is_super_admin()
+        private.is_super_admin()
         OR (id = auth.uid() AND is_super_admin = FALSE)
     );
 
 DROP POLICY IF EXISTS profiles_update_policy ON public.profiles;
 CREATE POLICY profiles_update_policy ON public.profiles
     FOR UPDATE USING (
-        auth.is_super_admin()
-        OR (id = auth.uid() AND auth.is_account_active())
+        private.is_super_admin()
+        OR (id = auth.uid() AND private.is_account_active())
         OR (
-            auth.current_user_role() IN ('tenant_owner', 'admin') 
+            private.current_user_role() IN ('tenant_owner', 'admin') 
             AND id IN (
                 SELECT tm.user_id FROM public.tenant_memberships tm
-                WHERE tm.tenant_id = auth.current_tenant_id()
+                WHERE tm.tenant_id = private.current_tenant_id()
             )
         )
     )
     WITH CHECK (
-        auth.is_super_admin()
+        private.is_super_admin()
         OR (
             id = auth.uid() 
-            AND auth.is_account_active() 
+            AND private.is_account_active() 
             AND is_super_admin = FALSE
         )
         OR (
-            auth.current_user_role() IN ('tenant_owner', 'admin')
+            private.current_user_role() IN ('tenant_owner', 'admin')
             AND is_super_admin = FALSE
         )
     );
@@ -469,7 +463,7 @@ SET search_path = pg_catalog, pg_temp
 AS $$
 BEGIN
     -- Super Admin can modify subscription controls
-    IF auth.is_super_admin() THEN
+    IF private.is_super_admin() THEN
         RETURN NEW;
     END IF;
 
@@ -504,15 +498,15 @@ GRANT UPDATE (business_name, legal_name, business_registration_number, tax_ident
 DROP POLICY IF EXISTS tenants_update_policy ON public.tenants;
 CREATE POLICY tenants_update_policy ON public.tenants
     FOR UPDATE USING (
-        auth.is_super_admin() 
-        OR (id = auth.current_tenant_id() AND auth.current_user_role() IN ('tenant_owner', 'admin') AND NOT auth.is_tenant_read_only(id))
+        private.is_super_admin() 
+        OR (id = private.current_tenant_id() AND private.current_user_role() IN ('tenant_owner', 'admin') AND NOT private.is_tenant_read_only(id))
     )
     WITH CHECK (
-        auth.is_super_admin() 
+        private.is_super_admin() 
         OR (
-            id = auth.current_tenant_id() 
-            AND auth.current_user_role() IN ('tenant_owner', 'admin')
-            AND NOT auth.is_tenant_read_only(id)
+            id = private.current_tenant_id() 
+            AND private.current_user_role() IN ('tenant_owner', 'admin')
+            AND NOT private.is_tenant_read_only(id)
             AND read_only_mode = FALSE
         )
     );
@@ -524,7 +518,7 @@ CREATE POLICY tenants_update_policy ON public.tenants
 DROP POLICY IF EXISTS tenant_memberships_select_policy ON public.tenant_memberships;
 CREATE POLICY tenant_memberships_select_policy ON public.tenant_memberships
     FOR SELECT USING (
-        auth.is_account_active() 
+        private.is_account_active() 
         AND (
             -- User can always view their own membership
             user_id = auth.uid() 
@@ -545,15 +539,15 @@ CREATE POLICY tenant_memberships_select_policy ON public.tenant_memberships
 DROP POLICY IF EXISTS tenant_memberships_update_policy ON public.tenant_memberships;
 CREATE POLICY tenant_memberships_update_policy ON public.tenant_memberships
     FOR UPDATE USING (
-        tenant_id = auth.current_tenant_id() 
-        AND auth.is_account_active() 
-        AND NOT auth.is_tenant_read_only(tenant_id) 
+        tenant_id = private.current_tenant_id() 
+        AND private.is_account_active() 
+        AND NOT private.is_tenant_read_only(tenant_id) 
         AND (
-            auth.current_user_role() IN ('tenant_owner', 'admin')
+            private.current_user_role() IN ('tenant_owner', 'admin')
             OR (
-                auth.current_user_role() = 'branch_admin' 
+                private.current_user_role() = 'branch_admin' 
                 AND branch_id IS NOT NULL 
-                AND branch_id = auth.current_user_branch_id()
+                AND branch_id = private.current_user_branch_id()
             )
         )
     );
@@ -566,22 +560,22 @@ CREATE POLICY tenant_memberships_update_policy ON public.tenant_memberships
 DROP POLICY IF EXISTS customers_select_policy ON public.customers;
 CREATE POLICY customers_select_policy ON public.customers
     FOR SELECT USING (
-        tenant_id = auth.current_tenant_id() 
-        AND auth.is_account_active()
+        tenant_id = private.current_tenant_id() 
+        AND private.is_account_active()
         AND (
             -- Administrative and dispatch staff have full customer visibility
-            auth.current_user_role() NOT IN ('driver', 'helper')
+            private.current_user_role() NOT IN ('driver', 'helper')
             OR
             -- Drivers & helpers can view ONLY customers associated with their assigned jobs or bookings
             id IN (
                 SELECT customer_id FROM public.jobs 
-                WHERE (driver_id = auth.current_employee_id() OR helper_id = auth.current_employee_id())
-                  AND status IN ('scheduled', 'dispatched', 'in_progress', 'completed')
+                WHERE (driver_id = private.current_employee_id() OR helper_id = private.current_employee_id())
+                  AND service_status IN ('scheduled', 'en_route', 'on_site', 'pumping', 'dumping', 'completed', 'dispatched', 'in_progress')
             )
             OR
             id IN (
                 SELECT customer_id FROM public.bookings
-                WHERE (assigned_driver_id = auth.current_employee_id() OR assigned_helper_id = auth.current_employee_id())
+                WHERE (assigned_driver_id = private.current_employee_id() OR assigned_helper_id = private.current_employee_id())
             )
         )
     );
@@ -590,20 +584,20 @@ CREATE POLICY customers_select_policy ON public.customers
 DROP POLICY IF EXISTS employees_select_policy ON public.employees;
 CREATE POLICY employees_select_policy ON public.employees
     FOR SELECT USING (
-        tenant_id = auth.current_tenant_id() 
-        AND auth.is_account_active()
+        tenant_id = private.current_tenant_id() 
+        AND private.is_account_active()
         AND (
             -- Administrative, HR, and office staff have employee directory access
-            auth.current_user_role() IN ('tenant_owner', 'admin', 'office_manager', 'branch_admin', 'supervisor', 'dispatcher', 'accountant')
+            private.current_user_role() IN ('tenant_owner', 'admin', 'office_manager', 'branch_admin', 'supervisor', 'dispatcher', 'accountant')
             OR
             -- Employee can view their own record
-            id = auth.current_employee_id()
+            id = private.current_employee_id()
             OR
             -- Drivers & helpers can view only crew members paired on their assigned jobs
             id IN (
-                SELECT helper_id FROM public.jobs WHERE driver_id = auth.current_employee_id()
+                SELECT helper_id FROM public.jobs WHERE driver_id = private.current_employee_id()
                 UNION
-                SELECT driver_id FROM public.jobs WHERE helper_id = auth.current_employee_id()
+                SELECT driver_id FROM public.jobs WHERE helper_id = private.current_employee_id()
             )
         )
     );
