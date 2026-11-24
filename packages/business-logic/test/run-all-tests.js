@@ -13,7 +13,8 @@ console.log('===============================================================\n')
 const testSuites = [
   'document-engine.test.js',
   'employee-lifecycle.test.js',
-  'database-and-security.test.js'
+  'database-and-security.test.js',
+  'pg-parser-test.js'
 ];
 
 let totalSuites = 0;
