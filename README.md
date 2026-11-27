@@ -1,19 +1,75 @@
-# DW Transport Management System (Gully Bowser Services)
+# Gully Bowser & Wastewater Management System
 
-A modern, cloud-based Gully Bowser & Wastewater Transport Service Management System engineered specifically for **DW Transport** operations in **Sri Lanka**.
+A modern, cloud-based, commercial multi-tenant SaaS platform engineered specifically for **Gully Bowser & Wastewater Management Companies** in **Sri Lanka**.
+
+---
+
+## 🚛 DW Transport Pilot MVP — Quickstart
+
+The DW Transport Pilot deployment (Ja-Ela Depot) is ready for immediate operation across three connected applications:
+
+```text
+1. Admin Web Application    --> http://localhost:3000
+2. Driver Mobile Simulator  --> http://localhost:3001
+3. Admin Mobile Simulator   --> http://localhost:3002
+```
+
+### 1. Launch Admin Web Application
+The primary dispatch, customer CRM, invoicing, and fleet telemetry portal:
+```bash
+# From workspace root
+node apps/admin-web/server.js
+# Or inside apps/admin-web: npm start
+```
+Open **[http://localhost:3000](http://localhost:3000)** in any browser.
+
+### 2. Launch Driver Mobile Application (Android / Expo)
+The rugged field application for bowser drivers (Kamal Perera, Nimal Silva):
+```bash
+# Launch Android mobile simulator preview:
+node apps/driver-mobile/server.js
+
+# Or start Expo build for physical Android device:
+cd apps/driver-mobile && npm run android
+```
+Open **[http://localhost:3001](http://localhost:3001)** for the mobile viewport simulator.
+
+### 3. Launch Admin Mobile Application (Android / Expo)
+The executive mobile application for managers and dispatchers on the go:
+```bash
+# Launch Android mobile simulator preview:
+node apps/admin-mobile/server.js
+
+# Or start Expo build for physical Android device:
+cd apps/admin-mobile && npm run android
+```
+Open **[http://localhost:3002](http://localhost:3002)** for the mobile viewport simulator.
+
+### 4. Run Complete Verification Test Suite
+Execute all 8 automated test suites verifying document engines, security, database migrations, operations service lifecycle, Government Plant rules, and connected 3-application HTTP integration:
+```bash
+node packages/business-logic/test/run-all-tests.js
+```
+
+> **Note:** `apps/driver-mobile` (`:3001`) and `apps/admin-mobile` (`:3002`) currently run as Android browser preview apps via `node server.js`; native Expo/APK builds are not yet compiled. See [`documentation/PROJECT_CONTINUATION.md`](documentation/PROJECT_CONTINUATION.md) for GitHub setup and cloning instructions for another laptop.
 
 ---
 
 ## 🚛 Project Overview
 
-DW Transport operates specialized gully bowser vehicles (cesspool emptiers / sludge suction trucks) servicing residential, commercial, industrial, and municipal clients across Sri Lanka. This enterprise system digitizes and synchronizes the complete operational lifecycle:
+The **Gully Bowser & Wastewater Management System** is a commercial Software-as-a-Service (SaaS) platform designed for multiple independent wastewater logistics, cesspool emptying, septic pumping, and municipal/industrial sludge transport operators. 
+
+Each subscribing company operates as an isolated tenant with its own dedicated company branding, fleet, crew, branches, invoices, and letterheads. (DW Transport serves as the platform's initial pilot tenant).
+
+The system digitizes and synchronizes the complete operational lifecycle:
 
 - Inbound customer requests & dispatching
 - Bowser fleet tracking & trip execution
 - Driver & helper field operations
 - Municipal disposal gate fee and fuel expense tracking
 - Invoicing and payment collection in Sri Lankan Rupees (LKR)
-- Automated crew allowances & payroll calculations
+- Automated crew allowances & statutory payroll calculations (EPF/ETF)
+- Native Word-like document and quotation engine with bilingual Sinhala/English support
 - Future AI-assisted telephone booking ingestion (Sinhala & English)
 
 ---
@@ -23,19 +79,22 @@ DW Transport operates specialized gully bowser vehicles (cesspool emptiers / slu
 The repository is structured as an **npm workspaces** monorepo:
 
 ```text
-dw-transport/
+gully-bowser-management-system/
 ├── apps/
-│   ├── admin-web/          # Web Admin Portal (Next.js 14, React, TypeScript, Tailwind)
-│   ├── admin-mobile/       # Manager Mobile App (React Native with Expo)
-│   └── driver-mobile/      # Driver & Crew Mobile App (React Native with Expo, Android first)
+│   ├── admin-web/          # Web Admin Portal (Port 3000 — CRM, Dispatch, Invoicing, Evidence Review)
+│   ├── admin-mobile/       # Manager Mobile App (Port 3002 — React Native / Expo "Gully Bowser Management")
+│   └── driver-mobile/      # Driver Mobile App (Port 3001 — React Native / Expo "Gully Bowser Driver")
 ├── packages/
-│   ├── shared-types/       # TypeScript interfaces, enums, DTOs, Zod schemas
-│   ├── business-logic/     # Pricing algorithms (LKR), commission logic, distance calculators
-│   └── database/           # Shared Supabase client, query definitions, repository abstractions
+│   ├── shared-types/       # TypeScript domain models (Customers, Jobs, Invoices, Fleet, Handover)
+│   ├── business-logic/     # Quotation math, document engine, lifecycle validator, test runners
+│   └── database/           # Supabase client factories, DW Operations Service, Pilot seed data
 ├── supabase/
-│   ├── migrations/         # PostgreSQL DDL migrations & Row-Level Security policies
-│   └── seed/               # Initial seed data (Sri Lankan vehicle models, roles, municipal dumps)
+│   ├── migrations/         # 23 PostgreSQL DDL migrations & Row-Level Security policies
+│   └── seed/               # Reference seed data and pilot tenant setup
 ├── documentation/          # Architectural blueprints and engineering guides
+│   ├── DW_PILOT_MVP_REPOSITORY_AUDIT.md
+│   ├── DW_PILOT_MVP_IMPLEMENTATION_REPORT.md
+│   ├── DW_PILOT_MVP_TEST_REPORT.md
 │   ├── PROJECT_OVERVIEW.md
 │   ├── SYSTEM_ARCHITECTURE.md
 │   ├── DATABASE_PLAN.md
@@ -51,25 +110,30 @@ dw-transport/
 
 | Layer | Technology | Rationale |
 |---|---|---|
-| **Web Admin** | Next.js 14+ (App Router), React, TypeScript, Tailwind CSS | High performance, server-side rendering, responsive desktop/tablet dashboard |
+| **Web Admin** | Next.js 14 / Vanilla Node HTTP Server, HTML5, CSS3 | High performance, responsive desktop/tablet dashboard, print-ready invoices |
 | **Admin Mobile** | React Native with Expo (iOS & Android) | Quick executive reviews, real-time dispatch, push notifications |
 | **Driver Mobile** | React Native with Expo (Android first) | Rugged field interface, offline queue, GPS location telemetry, photo capture |
-| **Backend & Database** | Supabase (PostgreSQL 15+) | Unified database, Auth, Storage, Realtime pub/sub, Row-Level Security |
-| **Authentication** | Supabase Auth | Role-Based Access Control (Admin, Manager, Driver, Helper) |
+| **Backend & Database** | Supabase (PostgreSQL 17+) + DW Operations Service | Unified database, Auth, Storage, Realtime pub/sub, Row-Level Security |
+| **Authentication** | Supabase Auth | Role-Based Access Control (Tenant Owner, Admin, Driver, Helper, etc.) |
 | **File Storage** | Supabase Storage | Secure buckets for fuel receipts, job completion photos, dump slips |
 | **Mapping & Routing** | Google Maps Platform | Distance Matrix API, Geocoding, Places API, Directions API |
-| **Localization** | i18next (Sinhala `si-LK` & English `en-LK`) | Full bilingual UI for field staff and admin operators |
 | **Currency** | Sri Lankan Rupees (`LKR`, `Rs.`, `රු.`) | Localized financial formatting and tax handling |
-| **Future Voice AI** | Telephony Webhooks + Whisper / Sinhala Speech AI + LLM | Automated inbound phone call triage and draft booking creation |
 
 ---
 
-## 👥 User Roles & Permissions
+## 👥 Multi-Tenant Architecture & Roles
 
-1. **Admin (Super Admin)**: Full administrative authority, financial ledger, crew payroll approvals, fleet lifecycle management, audit logs.
-2. **Manager**: Booking intake, bowser dispatching, customer quotes, invoice issuance, fuel & expense verification.
-3. **Driver**: Daily assigned trips, turn-by-turn navigation, suction & disposal stage logging, cash collection receipts, fuel meter logging.
-4. **Helper**: Crew trip attendance, vehicle assignment verification, trip allowance logging.
+The platform enforces strict logical data isolation across all companies using PostgreSQL Row-Level Security (RLS) on all 97 public tables. Each company's staff access only their tenant's data:
+
+1. **Company Owner (`tenant_owner`)**: Full authority over company workspace, financial ledgers, settings, and subscription.
+2. **System Administrator (`tenant_admin`)**: General administration of fleet, crew, jobs, customers, and operations.
+3. **Branch Manager (`branch_admin`)**: Depot-level dispatching and operations management.
+4. **Dispatcher (`dispatcher`)**: Bowser scheduling and real-time trip coordination.
+5. **Office Manager (`office_manager`)**: Customer inquiries, quotes, and service agreements.
+6. **Financial Accountant (`accountant`)**: Invoices, payments, credit limits, and statutory payroll.
+7. **Operations Supervisor (`supervisor`)**: Field sludge suction and disposal manifest oversight.
+8. **Bowser Driver (`driver`)**: Mobile app user for trip navigation, execution logging, and receipts.
+9. **Bowser Helper (`helper`)**: Crew assistant for suction equipment and task confirmation.
 
 ---
 
@@ -77,14 +141,12 @@ dw-transport/
 
 For in-depth architectural and operational specifications, consult:
 
-- [Project Overview](file:///c:/Users/PC%20Headquarters/Desktop/dw%20transport/documentation/PROJECT_OVERVIEW.md)
-- [System Architecture](file:///c:/Users/PC%20Headquarters/Desktop/dw%20transport/documentation/SYSTEM_ARCHITECTURE.md)
-- [Database Plan](file:///c:/Users/PC%20Headquarters/Desktop/dw%20transport/documentation/DATABASE_PLAN.md)
-- [Development Roadmap](file:///c:/Users/PC%20Headquarters/Desktop/dw%20transport/documentation/DEVELOPMENT_ROADMAP.md)
-
----
-
-## 🚦 Current Status
-
-- **Phase 1 (Task 1) - Project Foundation**: Monorepo scaffolding, Git repository initialization, and core architectural documentation complete.
-- **Next Step**: Awaiting product owner approval to proceed to Phase 2 (Shared packages initialization & Supabase schema configuration).
+- [Project Continuation & Laptop Setup](documentation/PROJECT_CONTINUATION.md)
+- [Supabase Connection Setup](documentation/DW_SUPABASE_CONNECTION_SETUP.md)
+- [DW Pilot MVP Repository Audit](documentation/DW_PILOT_MVP_REPOSITORY_AUDIT.md)
+- [DW Pilot MVP Implementation Report](documentation/DW_PILOT_MVP_IMPLEMENTATION_REPORT.md)
+- [DW Pilot MVP Test Report](documentation/DW_PILOT_MVP_TEST_REPORT.md)
+- [Project Overview](documentation/PROJECT_OVERVIEW.md)
+- [System Architecture](documentation/SYSTEM_ARCHITECTURE.md)
+- [Database Plan](documentation/DATABASE_PLAN.md)
+- [Development Roadmap](documentation/DEVELOPMENT_ROADMAP.md)

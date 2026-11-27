@@ -1,5 +1,5 @@
 /**
- * Quotation Calculation Engine for DW Transport
+ * Quotation Calculation Engine — Gully Bowser & Wastewater Management System
  * Computes loads, volumes, unit charges, discounts, taxes and grand totals.
  */
 

@@ -1,8 +1,8 @@
-# DW Transport Management System — Database Plan
+# Gully Bowser & Wastewater Management System — Database Plan
 
 ## 1. Database Architecture & Design Principles
 
-The DW Transport Management System utilizes **Supabase PostgreSQL** as its single, shared cloud database. All client applications (Web Admin, Admin Mobile, Driver Mobile) and future AI voice integrations read and write through this unified schema.
+The Gully Bowser & Wastewater Management System utilizes **Supabase PostgreSQL** as its single, shared cloud database. All client applications (Web Admin, Admin Mobile, Driver Mobile) and future AI voice integrations read and write through this unified schema.
 
 ### Key Architectural Guidelines
 - **Unified Schema**: A single database serves all applications with role-based visibility.

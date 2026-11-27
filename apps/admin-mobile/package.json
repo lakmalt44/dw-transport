@@ -1,0 +1,18 @@
+{
+  "name": "@gully-bowser/admin-mobile",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Executive & Dispatcher Mobile Application — Gully Bowser & Wastewater Management System",
+  "main": "index.js",
+  "scripts": {
+    "start": "node server.js",
+    "preview": "node server.js",
+    "android": "expo start --android",
+    "ios": "expo start --ios",
+    "lint": "echo 'Linting admin mobile...'"
+  },
+  "dependencies": {
+    "@dw/database": "*",
+    "@dw/shared-types": "*"
+  }
+}

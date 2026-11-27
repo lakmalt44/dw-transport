@@ -1,8 +1,8 @@
-# DW Transport Management System — Commercial Multi-Tenant SaaS Platform Project Overview
+# Gully Bowser & Wastewater Management System — Commercial Multi-Tenant SaaS Platform Project Overview
 
 ## 1. Executive Summary
 
-The **DW Transport Management System** is a commercial, cloud-based, multi-company **Software-as-a-Service (SaaS)** platform engineered specifically for the **Gully Bowser & Environmental Waste Logistics Industry in Sri Lanka**.
+The **Gully Bowser & Wastewater Management System** is a commercial, cloud-based, multi-company **Software-as-a-Service (SaaS)** platform engineered specifically for the **Gully Bowser & Environmental Waste Logistics Industry in Sri Lanka**.
 
 While initially commissioned to digitize and automate the fleet and accounting operations of **DW Transport**—a premier gully bowser operator in the Western Province—the platform has been architected from the ground up as a scalable, multi-tenant commercial SaaS solution. It enables independent gully bowser service companies across Sri Lanka (e.g., *ABC Gully Bowser Service*, *XYZ Environmental Services*, and future regional operators) to register, subscribe across flexible monthly or annual tiers, and operate their own isolated business management systems.
 

@@ -14,7 +14,11 @@ const testSuites = [
   'document-engine.test.js',
   'employee-lifecycle.test.js',
   'database-and-security.test.js',
-  'pg-parser-test.js'
+  'pg-parser-test.js',
+  'validate-migration-023.js',
+  'operations-service.test.js',
+  'pilot-mvp-e2e.test.js',
+  'supabase-integration.test.js'
 ];
 
 let totalSuites = 0;

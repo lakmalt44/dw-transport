@@ -1,6 +1,6 @@
 /**
  * Account Security & Session Revocation Manager
- * DW Transport Multi-Tenant SaaS Platform
+ * Gully Bowser & Wastewater Management System
  */
 
 function blockAccount(employee, actor = {}, reason = 'Administrative account block') {

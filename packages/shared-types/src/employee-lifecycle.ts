@@ -1,6 +1,6 @@
 /**
  * Employee Lifecycle, Offboarding & Account Security Types
- * DW Transport Multi-Tenant SaaS Platform
+ * Gully Bowser & Wastewater Management System
  */
 
 export type EmploymentStatus =

@@ -1,0 +1,28 @@
+{
+  "expo": {
+    "name": "Gully Bowser Driver",
+    "slug": "gully-bowser-driver",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "scheme": "gullybowserdriver",
+    "splash": {
+      "resizeMode": "contain",
+      "backgroundColor": "#0F766E"
+    },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.gullybowser.driver"
+    },
+    "android": {
+      "package": "com.gullybowser.driver",
+      "adaptiveIcon": {
+        "backgroundColor": "#0F766E"
+      }
+    },
+    "notification": {
+      "icon": "./assets/notification-icon.png",
+      "color": "#0F766E"
+    }
+  }
+}

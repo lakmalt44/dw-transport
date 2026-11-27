@@ -1,6 +1,6 @@
 /**
  * Automated Test Suite: Employee Lifecycle, Offboarding & Account Security
- * DW Transport Multi-Tenant SaaS Platform
+ * Gully Bowser & Wastewater Management System
  * 
  * Tests 16 Scenarios:
  * 1. Employee resigns with notice.

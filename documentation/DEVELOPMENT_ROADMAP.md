@@ -1,8 +1,8 @@
-# DW Transport Management System — Multi-Tenant SaaS Development Roadmap
+# Gully Bowser & Wastewater Management System — Multi-Tenant SaaS Development Roadmap
 
 ## 1. Strategic Phasing Overview
 
-The development lifecycle for the **DW Transport Multi-Tenant SaaS Platform** is structured into 10 sequential, milestone-gated phases. Each phase establishes a production-grade foundation before subsequent modules are integrated.
+The development lifecycle for the **Gully Bowser & Wastewater Management System** is structured into 10 sequential, milestone-gated phases. Each phase establishes a production-grade foundation before subsequent modules are integrated.
 
 ```mermaid
 flowchart TD
@@ -31,7 +31,7 @@ flowchart TD
   - Define Super Admin platform dashboard capabilities (23 features) and emergency support access protocol.
   - Define 14-step company registration and onboarding workflow.
   - Specify dynamic subscription plan catalog (Silver: LKR 5,000, Gold: LKR 8,500, Premium: LKR 10,500) and approved Grace Period + Read-Only policy.
-  - Preserve all 43 DW Transport core operational tables (stock tanks, waste movements, turn-based salaries, blind cash intake).
+  - Preserve all 43 core operational tables (stock tanks, waste movements, turn-based salaries, blind cash intake).
   - Design Granular RBAC (35 modules, 15 action primitives) and strict company financial privacy rules.
   - Design Enterprise Multi-Frequency Payroll (daily, weekly, monthly, per-turn, commission) and three-account separation (Company Payable vs. Employee Loans vs. Salary Advances).
   - Design Statutory EPF (8%/12%) and ETF (3% employer-only) compliance modules.

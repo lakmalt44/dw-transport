@@ -1,6 +1,6 @@
 /**
  * Employee Lifecycle & Status Validator
- * DW Transport Multi-Tenant SaaS Platform
+ * Gully Bowser & Wastewater Management System
  */
 
 const VALID_EMPLOYMENT_STATUS_TRANSITIONS = {

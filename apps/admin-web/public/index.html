@@ -1,0 +1,897 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Gully Bowser & Wastewater Management System — DW Transport Pilot</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+  <!-- Top Navigation Header -->
+  <header class="app-header">
+    <div class="brand-section">
+      <div class="brand-icon">🚛</div>
+      <div class="brand-title">
+        <h1>Gully Bowser & Wastewater Management System</h1>
+        <p>
+          <span class="pilot-badge">Pilot Deployment</span>
+          <span>DW Transport Services (Pvt) Ltd — Ja-Ela Depot</span>
+        </p>
+      </div>
+    </div>
+    <div class="header-status">
+      <div class="status-pill online" id="storage-mode-pill">
+        <span style="font-size: 8px;">●</span> Checking storage mode...
+      </div>
+      <div class="user-profile">
+        <span>👤</span>
+        <strong id="active-user-name">Suneth Bandara</strong> <span id="active-user-role">(Operations Mgr)</span>
+      </div>
+      <button class="btn btn-outline btn-sm" id="btn-reset-demo" style="color: #ffffff; border-color: rgba(255,255,255,0.3);" onclick="app.resetDemo()">🔄 Reset Demo</button>
+      <button class="btn btn-outline btn-sm" id="btn-auth-action" style="display: none; color: #ffffff; border-color: rgba(255,255,255,0.3);" onclick="app.handleAuthButton()">🔐 Sign In</button>
+    </div>
+  </header>
+
+  <!-- Navigation Tabs -->
+  <nav class="app-nav">
+    <div class="nav-tab active" data-tab="dashboard">📊 Operations Dashboard</div>
+    <div class="nav-tab" data-tab="dispatch">📋 Dispatch & Bookings</div>
+    <div class="nav-tab" data-tab="evidence">📸 Job Tracking & Evidence</div>
+    <div class="nav-tab" data-tab="customers">🏢 Customers (CRM)</div>
+    <div class="nav-tab" data-tab="invoicing">🧾 Invoicing & Billing</div>
+    <div class="nav-tab" data-tab="payments">💰 Payments & Handovers</div>
+    <div class="nav-tab" data-tab="fleet">⛽ Fleet, Fuel & Yard Tanks</div>
+    <div class="nav-tab" data-tab="driverops">🚨 Driver Ops & Ledgers</div>
+  </nav>
+
+  <!-- Main Workspace Views -->
+  <main class="app-main">
+
+    <!-- VIEW 1: DASHBOARD -->
+    <section id="view-dashboard" class="view-section active">
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-title">Active Dispatches</div>
+          <div class="kpi-value" id="kpi-active-jobs">0</div>
+          <div class="kpi-sub">On-road & in-progress</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-title">Completed Today</div>
+          <div class="kpi-value" id="kpi-completed-jobs">0</div>
+          <div class="kpi-sub">Service trips finished</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-title">Today's Revenue</div>
+          <div class="kpi-value" id="kpi-today-revenue">LKR 0</div>
+          <div class="kpi-sub">Collected collections</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-title">Liters Pumped</div>
+          <div class="kpi-value" id="kpi-liters-pumped">0 L</div>
+          <div class="kpi-sub">Total sludge discharged</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-title">Active Bowsers</div>
+          <div class="kpi-value" id="kpi-active-vehicles">0</div>
+          <div class="kpi-sub">Operational in fleet</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-title">Customer Debt</div>
+          <div class="kpi-value" id="kpi-customer-debt" style="color: var(--danger);">LKR 0</div>
+          <div class="kpi-sub">Outstanding credit balance</div>
+        </div>
+      </div>
+
+      <div class="grid-2col">
+        <!-- Live Dispatches -->
+        <div class="card">
+          <div class="card-header">
+            <h2>Today's Live Bowser Operations</h2>
+            <button class="btn btn-primary btn-sm" onclick="app.openModal('modal-create-job')">+ Dispatch Job</button>
+          </div>
+          <div class="card-body">
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Job #</th>
+                    <th>Customer</th>
+                    <th>Vehicle</th>
+                    <th>Driver</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="dashboard-jobs-table">
+                  <!-- Injected via app.js -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Fleet & Yard Status Overview -->
+        <div>
+          <div class="card">
+            <div class="card-header">
+              <h2>DW Transport Bowser Fleet</h2>
+            </div>
+            <div class="card-body" id="dashboard-fleet-summary">
+              <!-- Injected via app.js -->
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2>Yard Stock Holding Tanks</h2>
+            </div>
+            <div class="card-body" id="dashboard-tanks-summary">
+              <!-- Injected via app.js -->
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2>Pending Payments Overview</h2>
+              <button class="btn btn-outline btn-sm" onclick="app.switchTab('payments')">View All</button>
+            </div>
+            <div class="card-body" id="dashboard-pending-payments">
+              <!-- Injected via app.js -->
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 2: DISPATCH & BOOKINGS -->
+    <section id="view-dispatch" class="view-section">
+      <div class="action-bar">
+        <h2>Bowser Dispatch & Job Queue</h2>
+        <div>
+          <button class="btn btn-primary" onclick="app.openModal('modal-create-job')">+ Create New Dispatch</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-body">
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Job Number</th>
+                  <th>Date</th>
+                  <th>Customer Name</th>
+                  <th>Vehicle Reg</th>
+                  <th>Assigned Driver</th>
+                  <th>Loads / Liters</th>
+                  <th>Status</th>
+                  <th>Controls</th>
+                </tr>
+              </thead>
+              <tbody id="dispatch-full-table">
+                <!-- Injected via app.js -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 3: JOB TRACKING & EVIDENCE -->
+    <section id="view-evidence" class="view-section">
+      <div class="action-bar">
+        <h2>Field Evidence & Telemetry Verification</h2>
+        <span class="text-muted">Review driver-submitted suction photos, odometer logs, and disposal tickets</span>
+      </div>
+
+      <div class="card">
+        <div class="card-body">
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Job Number</th>
+                  <th>Customer</th>
+                  <th>Driver</th>
+                  <th>Disposal Site</th>
+                  <th>Evidence Status</th>
+                  <th>Turn Salary</th>
+                  <th>Inspection</th>
+                </tr>
+              </thead>
+              <tbody id="evidence-table">
+                <!-- Injected via app.js -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 4: CUSTOMERS (CRM) -->
+    <section id="view-customers" class="view-section">
+      <div class="action-bar">
+        <div style="display: flex; gap: 10px; align-items: center;">
+          <input type="text" class="search-input" id="customer-search-input" placeholder="Search customer, city, phone..." onkeyup="app.filterCustomers()">
+          <select class="form-control" id="customer-type-filter" style="width: 160px;" onchange="app.filterCustomers()">
+            <option value="all">All Categories</option>
+            <option value="commercial">Commercial</option>
+            <option value="hotel">Hotel / Banquet</option>
+            <option value="residential">Residential</option>
+            <option value="hospital">Hospital / Medical</option>
+          </select>
+        </div>
+        <button class="btn btn-accent" onclick="app.openModal('modal-create-customer')">+ Register New Customer</button>
+      </div>
+
+      <div class="card">
+        <div class="card-body">
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Code</th>
+                  <th>Business / Customer Name</th>
+                  <th>Category</th>
+                  <th>Contact Person</th>
+                  <th>Phone</th>
+                  <th>Service Address</th>
+                  <th>Terms</th>
+                  <th>Outstanding (LKR)</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="customers-table">
+                <!-- Injected via app.js -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 5: INVOICING & BILLING -->
+    <section id="view-invoicing" class="view-section">
+      <div class="action-bar">
+        <h2>Commercial Invoicing & Billing</h2>
+        <span class="text-muted">Generate bills for completed sludge suction jobs and monitor receivables</span>
+      </div>
+
+      <div class="card" style="margin-bottom: 16px;">
+        <div class="card-header">
+          <h2>Completed Jobs Ready for Invoicing</h2>
+        </div>
+        <div class="card-body">
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Job #</th>
+                  <th>Date</th>
+                  <th>Customer</th>
+                  <th>Loads / Liters</th>
+                  <th>Rate / Load (LKR)</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="uninvoiced-jobs-table">
+                <!-- Injected via app.js -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-body">
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Invoice #</th>
+                  <th>Issue Date</th>
+                  <th>Due Date</th>
+                  <th>Customer</th>
+                  <th>Total (LKR)</th>
+                  <th>Paid (LKR)</th>
+                  <th>Balance (LKR)</th>
+                  <th>Payment Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="invoices-table">
+                <!-- Injected via app.js -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 6: PAYMENTS & HANDOVERS -->
+    <section id="view-payments" class="view-section">
+      <div class="action-bar">
+        <h2>Collections & Driver Cash Handovers</h2>
+        <button class="btn btn-accent" onclick="app.openModal('modal-record-payment')">+ Record Direct Payment</button>
+      </div>
+
+      <div class="card" style="margin-bottom: 16px;">
+        <div class="card-header">
+          <h2>Pending Payment Overview (Unpaid & Partially Paid Invoices)</h2>
+          <strong id="pending-payments-total" style="color: var(--danger);">LKR 0.00</strong>
+        </div>
+        <div class="card-body">
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Invoice #</th>
+                  <th>Customer</th>
+                  <th>Due Date</th>
+                  <th>Total (LKR)</th>
+                  <th>Paid (LKR)</th>
+                  <th>Pending Balance (LKR)</th>
+                  <th>Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="pending-payments-table">
+                <!-- Injected via app.js -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2col">
+        <!-- Driver Cash Handovers Verification -->
+        <div class="card">
+          <div class="card-header">
+            <h2>Driver Shift Cash Handovers</h2>
+          </div>
+          <div class="card-body">
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Handover #</th>
+                    <th>Driver</th>
+                    <th>Date</th>
+                    <th>Cash Handed (LKR)</th>
+                    <th>Status</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody id="handovers-table">
+                  <!-- Injected via app.js -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Payments Ledger -->
+        <div class="card">
+          <div class="card-header">
+            <h2>Recent Payment Receipts</h2>
+          </div>
+          <div class="card-body">
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Receipt #</th>
+                    <th>Customer</th>
+                    <th>Method</th>
+                    <th>Amount (LKR)</th>
+                  </tr>
+                </thead>
+                <tbody id="payments-table">
+                  <!-- Injected via app.js -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 7: FLEET, FUEL & YARD TANKS -->
+    <section id="view-fleet" class="view-section">
+      <div class="action-bar">
+        <h2>Fleet Assets, Refueling Logs & Holding Tanks</h2>
+        <button class="btn btn-primary" onclick="app.openModal('modal-record-fuel')">+ Log Fuel Refill</button>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2>Gully Bowser Vehicle Fleet</h2>
+        </div>
+        <div class="card-body">
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Vehicle Reg</th>
+                  <th>Model</th>
+                  <th>Capacity</th>
+                  <th>Odometer (KM)</th>
+                  <th>Assigned Driver</th>
+                  <th>Turn Rate (LKR)</th>
+                  <th>Operational Status</th>
+                </tr>
+              </thead>
+              <tbody id="fleet-master-table">
+                <!-- Injected via app.js -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2col">
+        <div class="card">
+          <div class="card-header">
+            <h2>Diesel Refueling Ledger</h2>
+          </div>
+          <div class="card-body">
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th>Vehicle</th>
+                    <th>Driver</th>
+                    <th>Liters</th>
+                    <th>Total (LKR)</th>
+                    <th>Filling Station</th>
+                  </tr>
+                </thead>
+                <tbody id="fuel-logs-table">
+                  <!-- Injected via app.js -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Approved Disposal Facilities</h2>
+          </div>
+          <div class="card-body">
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Site Name</th>
+                    <th>Type</th>
+                    <th>Standard Fee</th>
+                  </tr>
+                </thead>
+                <tbody id="disposal-sites-table">
+                  <!-- Injected via app.js -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 8: DRIVER REPORTS, UNLOADINGS, CASH & SALARY LEDGERS -->
+    <section id="view-driverops" class="view-section">
+      <div class="action-bar">
+        <h2>Driver Alerts, Cannot-Do Reports, Unloading & Ledgers</h2>
+        <span class="text-muted">Live operational visibility separated by Salary vs Company Cash</span>
+      </div>
+
+      <div class="grid-2col" style="margin-bottom: 16px;">
+        <div class="card">
+          <div class="card-header">
+            <h2>🚨 Emergency Messages from Drivers</h2>
+          </div>
+          <div class="card-body" id="admin-emergency-messages"></div>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <h2>⚠ Cannot Do Job Reports (Pending Review)</h2>
+          </div>
+          <div class="card-body" id="admin-cannot-do-reports"></div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom: 16px;">
+        <div class="card-header">
+          <h2>🏭 Disposal / Unloading & Government Plant Balance Records</h2>
+        </div>
+        <div class="card-body">
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Time</th>
+                  <th>Driver</th>
+                  <th>Destination & Category</th>
+                  <th>Load / Qty</th>
+                  <th>Gov Plant Balance Status</th>
+                  <th>Plant Charge / Method</th>
+                  <th>Evidence & Notes</th>
+                </tr>
+              </thead>
+              <tbody id="admin-unloadings-table"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2col" style="margin-bottom: 16px;">
+        <div class="card">
+          <div class="card-header">
+            <h2>💵 Driver Company Cash Balances (Verified)</h2>
+          </div>
+          <div class="card-body" id="admin-driver-cash-summary"></div>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <h2>⏳ Driver Pending Customer Payment Reports</h2>
+          </div>
+          <div class="card-body" id="admin-pending-payment-reports"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2>💼 Driver Salary Transactions (Separate Ledger)</h2>
+        </div>
+        <div class="card-body">
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Job #</th>
+                  <th>Driver</th>
+                  <th>Turns</th>
+                  <th>Rate (LKR)</th>
+                  <th>Amount (LKR)</th>
+                  <th>Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="admin-salary-transactions-table"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- MODAL 1: REGISTER CUSTOMER -->
+  <div class="modal-overlay" id="modal-create-customer">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3>Register New Customer</h3>
+        <button class="modal-close" onclick="app.closeModal('modal-create-customer')">&times;</button>
+      </div>
+      <form id="form-create-customer" onsubmit="app.handleCreateCustomer(event)">
+        <div class="modal-body">
+          <div class="form-group">
+            <label>Customer / Enterprise Name *</label>
+            <input type="text" class="form-control" name="name" required placeholder="e.g. Ceylon Cold Stores / Silva Residence">
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>Customer Category *</label>
+              <select class="form-control" name="customerType" required>
+                <option value="commercial">Commercial / Factory</option>
+                <option value="hotel">Hotel / Banquet</option>
+                <option value="residential">Residential</option>
+                <option value="hospital">Hospital / Clinic</option>
+                <option value="municipal">Municipal / Council</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Contact Person</label>
+              <input type="text" class="form-control" name="contactPerson" placeholder="Mr. / Mrs. Name">
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>Primary Phone *</label>
+              <input type="tel" class="form-control" name="primaryPhone" required placeholder="+9477xxxxxxx">
+            </div>
+            <div class="form-group">
+              <label>Email Address</label>
+              <input type="email" class="form-control" name="email" placeholder="contact@domain.lk">
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Service / Suction Location Address *</label>
+            <textarea class="form-control" name="serviceAddress" rows="2" required placeholder="Street address for bowser parking & suction"></textarea>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>City *</label>
+              <input type="text" class="form-control" name="city" required value="Ja-Ela">
+            </div>
+            <div class="form-group">
+              <label>District *</label>
+              <input type="text" class="form-control" name="district" required value="Gampaha">
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Payment Terms (Days Credit, 0 = Cash on Delivery)</label>
+            <input type="number" class="form-control" name="paymentTermsDays" value="0" min="0" max="90">
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" onclick="app.closeModal('modal-create-customer')">Cancel</button>
+          <button type="submit" class="btn btn-accent">Save Customer Profile</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 2: DISPATCH JOB -->
+  <div class="modal-overlay" id="modal-create-job">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3>Dispatch Gully Bowser Job</h3>
+        <button class="modal-close" onclick="app.closeModal('modal-create-job')">&times;</button>
+      </div>
+      <form id="form-create-job" onsubmit="app.handleCreateJob(event)">
+        <div class="modal-body">
+          <div class="form-group">
+            <label>Select Customer *</label>
+            <select class="form-control" name="customerId" id="dispatch-customer-select" required>
+              <!-- Injected dynamically -->
+            </select>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>Select Bowser Vehicle *</label>
+              <select class="form-control" name="vehicleId" id="dispatch-vehicle-select" required onchange="app.handleVehicleChange(this.value)">
+                <!-- Injected dynamically -->
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Assigned Driver *</label>
+              <select class="form-control" name="driverId" id="dispatch-driver-select" required>
+                <!-- Injected dynamically -->
+              </select>
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>Disposal Facility Destination *</label>
+              <select class="form-control" name="disposalSiteId" id="dispatch-disposal-select" required>
+                <!-- Injected dynamically -->
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Service Date</label>
+              <input type="date" class="form-control" name="jobDate" id="dispatch-job-date">
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Driver Turn Salary Credit (LKR per completed turn)</label>
+            <input type="number" class="form-control" name="customerTurnSalaryRateLkr" value="1000" step="100">
+          </div>
+          <div class="form-group">
+            <label>Job Notes / Site Instructions</label>
+            <textarea class="form-control" name="notes" rows="2" placeholder="Optional gate access code, tank location, or customer instructions"></textarea>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" onclick="app.closeModal('modal-create-job')">Cancel</button>
+          <button type="submit" class="btn btn-primary">Dispatch Job to Driver Mobile</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 3: EVIDENCE & PHOTO INSPECTION -->
+  <div class="modal-overlay" id="modal-evidence-viewer">
+    <div class="modal-dialog" style="max-width: 700px;">
+      <div class="modal-header">
+        <h3 id="evidence-modal-title">Job Evidence & Telemetry</h3>
+        <button class="modal-close" onclick="app.closeModal('modal-evidence-viewer')">&times;</button>
+      </div>
+      <div class="modal-body" id="evidence-modal-content">
+        <!-- Injected via app.js -->
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" onclick="app.closeModal('modal-evidence-viewer')">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 4: RECORD DIRECT PAYMENT -->
+  <div class="modal-overlay" id="modal-record-payment">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3>Record Customer Payment</h3>
+        <button class="modal-close" onclick="app.closeModal('modal-record-payment')">&times;</button>
+      </div>
+      <form id="form-record-payment" onsubmit="app.handleRecordPayment(event)">
+        <div class="modal-body">
+          <div class="form-group">
+            <label>Customer *</label>
+            <select class="form-control" name="customerId" id="payment-customer-select" required onchange="app.handlePaymentCustomerChange(this.value)">
+              <!-- Injected dynamically -->
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Target Invoice (Optional — auto-allocates if empty)</label>
+            <select class="form-control" name="invoiceId" id="payment-invoice-select">
+              <option value="">Auto-allocate oldest unpaid invoice</option>
+            </select>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>Payment Method *</label>
+              <select class="form-control" name="paymentMethod" required>
+                <option value="cash">Cash Collection</option>
+                <option value="bank_transfer">Bank Transfer (Commercial Bank)</option>
+                <option value="cheque">Company Cheque</option>
+                <option value="online_card">Card / Online</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Amount (LKR) *</label>
+              <input type="number" class="form-control" name="amountLkr" id="payment-amount-input" required min="100" step="100">
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Collected By (Optional)</label>
+            <select class="form-control" name="collectedByDriverId" id="payment-driver-select">
+              <option value="">Direct Office / Bank Deposit</option>
+              <!-- Driver options injected -->
+            </select>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" onclick="app.closeModal('modal-record-payment')">Cancel</button>
+          <button type="submit" class="btn btn-accent">Record & Allocate Payment</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 5: LOG FUEL REFILL -->
+  <div class="modal-overlay" id="modal-record-fuel">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3>Log Diesel Refueling</h3>
+        <button class="modal-close" onclick="app.closeModal('modal-record-fuel')">&times;</button>
+      </div>
+      <form id="form-record-fuel" onsubmit="app.handleRecordFuel(event)">
+        <div class="modal-body">
+          <div class="form-row">
+            <div class="form-group">
+              <label>Vehicle *</label>
+              <select class="form-control" name="vehicleId" id="fuel-vehicle-select" required>
+                <!-- Injected dynamically -->
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Driver *</label>
+              <select class="form-control" name="driverId" id="fuel-driver-select" required>
+                <!-- Injected dynamically -->
+              </select>
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>Liters Filled *</label>
+              <input type="number" class="form-control" name="litersFilled" required min="1" step="0.5" id="fuel-liters-input" oninput="app.calculateFuelTotal()">
+            </div>
+            <div class="form-group">
+              <label>Cost Per Liter (LKR) *</label>
+              <input type="number" class="form-control" name="costPerLiterLkr" required value="320" min="1" step="1" id="fuel-cost-input" oninput="app.calculateFuelTotal()">
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>Total Cost (LKR)</label>
+              <input type="number" class="form-control" name="totalCostLkr" id="fuel-total-input" readonly>
+            </div>
+            <div class="form-group">
+              <label>Odometer Reading (KM) *</label>
+              <input type="number" class="form-control" name="currentOdometerKm" required min="1000">
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Filling Station Name</label>
+            <input type="text" class="form-control" name="fuelStationName" value="Ceypetco Filling Station, Ja-Ela">
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" onclick="app.closeModal('modal-record-fuel')">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Refueling Record</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 6: PRINTABLE INVOICE VIEWER -->
+  <div class="modal-overlay" id="modal-invoice-viewer">
+    <div class="modal-dialog" style="max-width: 750px;">
+      <div class="modal-header">
+        <h3>Tax Invoice Document</h3>
+        <div>
+          <button class="btn btn-primary btn-sm" onclick="window.print()">🖨️ Print / Save PDF</button>
+          <button class="modal-close" onclick="app.closeModal('modal-invoice-viewer')">&times;</button>
+        </div>
+      </div>
+      <div class="modal-body" id="invoice-modal-content">
+        <!-- Injected via app.js -->
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 7: SUPABASE AUTH SIGN IN (Shown when DW_STORAGE_MODE=supabase) -->
+  <div class="modal-overlay" id="modal-auth-login">
+    <div class="modal-dialog" style="max-width: 420px;">
+      <div class="modal-header">
+        <h3>DW Transport — Operator Sign In</h3>
+      </div>
+      <form id="form-auth-login" onsubmit="app.handleLogin(event)">
+        <div class="modal-body">
+          <p style="font-size: 12px; color: var(--text-muted); margin-bottom: 12px;">
+            Persistent Supabase storage is active. Sign in with your operator account.
+          </p>
+          <div id="auth-login-error" style="display: none; background: #fee2e2; color: #991b1b; padding: 8px 10px; border-radius: 6px; font-size: 12px; margin-bottom: 12px;"></div>
+          <div class="form-group">
+            <label>Email Address *</label>
+            <input type="email" class="form-control" name="email" required placeholder="operator@dwtransport.lk">
+          </div>
+          <div class="form-group">
+            <label>Password *</label>
+            <input type="password" class="form-control" name="password" required placeholder="Enter your password">
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="submit" class="btn btn-primary" style="width: 100%; justify-content: center;">Sign In to Supabase</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 8: ASSIGN / REASSIGN DRIVER & VEHICLE -->
+  <div class="modal-overlay" id="modal-assign-job">
+    <div class="modal-dialog" style="max-width: 480px;">
+      <div class="modal-header">
+        <h3 id="assign-job-title">Assign Driver & Bowser Vehicle</h3>
+        <button class="modal-close" onclick="app.closeModal('modal-assign-job')">&times;</button>
+      </div>
+      <form id="form-assign-job" onsubmit="app.handleAssignJob(event)">
+        <div class="modal-body">
+          <input type="hidden" name="jobId" id="assign-job-id">
+          <div class="form-group">
+            <label>Bowser Vehicle *</label>
+            <select class="form-control" name="vehicleId" id="assign-vehicle-select" required></select>
+          </div>
+          <div class="form-group">
+            <label>Assigned Driver *</label>
+            <select class="form-control" name="driverId" id="assign-driver-select" required></select>
+          </div>
+          <div class="form-group">
+            <label>Dispatch Notes</label>
+            <textarea class="form-control" name="notes" id="assign-job-notes" rows="2" placeholder="Optional dispatch instructions"></textarea>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" onclick="app.closeModal('modal-assign-job')">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Assignment</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Application Logic -->
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,4 +1,4 @@
-# DW Transport Management System — Commercial Multi-Tenant SaaS Platform Master Database Design Review (Phase 2)
+# Gully Bowser & Wastewater Management System — Commercial Multi-Tenant SaaS Platform Master Database Design Review (Phase 2)
 ## Enterprise Multi-Company Architecture, Tenant Isolation, Subscription Plans, Granular RBAC, Comprehensive Payroll, Employee Loans & Advances, Statutory EPF/ETF Compliance, VAT Accounting, Business Document Engine, Employee Lifecycle & Account Security & 97-Table Relational Schema
 
 ---
@@ -6,7 +6,7 @@
 ## 1. Executive Summary & SaaS Business Model Architecture
 
 ### 1.1 Commercial Multi-Company SaaS Transformation
-The **DW Transport Management System** is architected not merely as a single-company utility, but as a **commercial, cloud-based, multi-company Software-as-a-Service (SaaS) platform** engineered specifically for the gully-bowser (cesspool emptying, wastewater extraction, and industrial sludge transport) logistics industry in Sri Lanka.
+The **Gully Bowser & Wastewater Management System** is architected not merely as a single-company utility, but as a **commercial, cloud-based, multi-company Software-as-a-Service (SaaS) platform** engineered specifically for the gully-bowser (cesspool emptying, wastewater extraction, and industrial sludge transport) logistics industry in Sri Lanka.
 
 - **DW Transport as Pilot Tenant**: **DW Transport** is established as the founding/first subscribing tenant (**Tenant 1**) of the platform.
 - **Independent Subscribing Companies**: External commercial operators and regional competitors (e.g. *ABC Gully Bowser Service*, *XYZ Environmental Services*, and future regional licensees) register, subscribe, pay monthly platform fees, and operate their businesses in **100% complete logical data isolation**.
@@ -98,7 +98,7 @@ graph TD
 
 1. **Global Platform & SaaS Governance (12 Tables)**: Managed exclusively by the Super Admin platform operator. Governs company registrations, subscription tiers, platform invoices, lifecycle transitions, announcements, support grants, and the global catalog of permission definitions.
 2. **Tenant-User Membership & Granular RBAC (5 Tables)**: Maps authenticated users to tenant organizations and enforces 15 granular action permissions across 35 business modules with user-specific overrides.
-3. **Core Operational, Fleet & Commercial Finance (43 Tables)**: The complete suite of original DW Transport operational, fleet, logistics, pricing, customer, invoicing, fleet expense, sole proprietorship tax, and crew turn payroll tables. Every table carries a mandatory `tenant_id UUID NOT NULL REFERENCES tenants(id)`.
+3. **Core Operational, Fleet & Commercial Finance (43 Tables)**: The complete suite of core operational, fleet, logistics, pricing, customer, invoicing, fleet expense, sole proprietorship tax, and crew turn payroll tables. Every table carries a mandatory `tenant_id UUID NOT NULL REFERENCES tenants(id)`.
 4. **Custom Financial Report Generator (2 Tables)**: Tenant-owned tables supporting non-contiguous manual transaction selection across dates and storing immutable report snapshots with exact terminology.
 5. **Enterprise Employee Registry, Payroll & Employee Finance (11 Tables)**: Manages all employee types (drivers, helpers, office staff, supervisors, accountants, branch managers), multi-frequency payroll (daily, weekly, monthly, per-turn, commission), employee loans, and salary advances.
 6. **Statutory EPF, ETF & VAT Tax Compliance (13 Tables)**: Manages effective-dated statutory rules for EPF (8%/12%), ETF (3% employer-only), monthly statutory registers, and comprehensive VAT accounting (18% standard, exclusive/inclusive, input tax recovery, and 15M/60M threshold monitoring).
@@ -2986,7 +2986,7 @@ To preserve the operational purity of the gully bowser fleet while ensuring comp
 ## 9. Waste Movement Ledger & Stock Tank Integrity Engine
 
 ### 9.1 Strict Separation: Physical Waste Volume vs. Business Revenue
-A fundamental financial and operational principle of the DW Transport Management System is the **absolute separation of physical sludge volume from business revenue**:
+A fundamental financial and operational principle of the Gully Bowser & Wastewater Management System is the **absolute separation of physical sludge volume from business revenue**:
 
 1. **Physical Volume is Not Revenue**:
    - `jobs.actual_waste_liters` and `waste_movements.volume_liters` represent **strictly physical waste volume** measured in litres.
@@ -3652,7 +3652,7 @@ In standard enterprise operations, gully bowser and waste logistics companies mu
 7. **Customer Statement Letters** summarizing multi-job historical balances.
 8. **Custom Documents** tailored to bespoke business requests.
 
-Rather than forcing users to rely on external desktop word processors (e.g. Microsoft Word or Google Docs) with disconnected pricing data and fragmented file storage, the DW Transport SaaS platform integrates a native, **Word-Like Document & Letter Management Engine** directly into the cloud platform.
+Rather than forcing users to rely on external desktop word processors (e.g. Microsoft Word or Google Docs) with disconnected pricing data and fragmented file storage, the Gully Bowser & Wastewater Management System integrates a native, **Word-Like Document & Letter Management Engine** directly into the cloud platform.
 
 ```mermaid
 flowchart TD
@@ -3942,7 +3942,7 @@ flowchart LR
 
 #### Strict Three-Account Separation Invariant
 > [!CAUTION]
-> In strict adherence to DW Transport accounting rules, the offboarding engine **PERMANENTLY PROHIBITS automatic cross-offsetting or netting out** between:
+> In strict adherence to platform accounting rules, the offboarding engine **PERMANENTLY PROHIBITS automatic cross-offsetting or netting out** between:
 > 1. **Account A (Company Cash Payable)**: Money collected by the driver on-site from customers on behalf of the company.
 > 2. **Account B (Employee Loan)**: Long-term commercial borrowing amortized over an agreed loan schedule.
 > 3. **Account C (Salary Advance)**: Short-term payroll advance disbursed against upcoming wages.
@@ -4286,7 +4286,7 @@ CREATE POLICY employee_self_payroll_view ON public.payroll_items
 The platform preserves the approved **npm workspaces monorepo** architecture, hosting four client applications and shared domain packages:
 
 ```
-dw-transport-saas/
+gully-bowser-management-system/
 ├── apps/
 │   ├── platform-admin/             # Super Admin SaaS Platform Management Portal (Next.js 14)
 │   ├── admin-web/                  # Tenant Admin, Manager & Accountant Web Portal (Next.js 14)

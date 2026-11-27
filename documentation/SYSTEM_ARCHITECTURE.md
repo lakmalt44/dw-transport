@@ -1,8 +1,8 @@
-# DW Transport Management System — Multi-Tenant SaaS System Architecture
+# Gully Bowser & Wastewater Management System — Multi-Tenant SaaS System Architecture
 
 ## 1. Architecture Overview
 
-The **DW Transport Management System** is built on a commercial, cloud-native, multi-tenant Software-as-a-Service (SaaS) architecture utilizing an **npm workspaces monorepo**. It powers four specialized client applications backed by a single, unified **Supabase PostgreSQL 15+** cloud database engine with strict logical data isolation enforced via **PostgreSQL Row-Level Security (RLS)** across **97 relational database tables organized into 20 modules**.
+The **Gully Bowser & Wastewater Management System** is built on a commercial, cloud-native, multi-tenant Software-as-a-Service (SaaS) architecture utilizing an **npm workspaces monorepo**. It powers four specialized client applications backed by a single, unified **Supabase PostgreSQL 15+** cloud database engine with strict logical data isolation enforced via **PostgreSQL Row-Level Security (RLS)** across **97 relational database tables organized into 20 modules**.
 
 ```mermaid
 flowchart TB
@@ -62,7 +62,7 @@ flowchart TB
 The codebase is organized into independent, version-controlled packages under a unified root workspace:
 
 ```text
-dw-transport-saas/
+gully-bowser-management-system/
 ├── apps/
 │   ├── platform-admin/    # Super Admin SaaS Portal (Next.js 14 App Router, Tailwind CSS)
 │   ├── admin-web/         # Tenant Admin, Manager & Accountant Web Portal (Next.js 14 App Router)

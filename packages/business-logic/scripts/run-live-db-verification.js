@@ -3,7 +3,7 @@ const path = require('path');
 const fs = require('fs');
 
 console.log('===============================================================');
-console.log('DW Transport SaaS — Gate 12 Live Remote Database Verification');
+console.log('Gully Bowser & Wastewater Management System — Live Remote Database Verification');
 console.log('Target: dw-transport-dev-test (vvmnoeqldhtpogozyfnn)');
 console.log('PostgreSQL Version: 17.12 Cloud Hosted');
 console.log('===============================================================\n');

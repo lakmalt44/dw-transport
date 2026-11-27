@@ -1,0 +1,761 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DW Transport — Admin Mobile (Android Preview)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background-color: #0f172a;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      padding: 20px;
+    }
+    .phone-frame {
+      width: 400px;
+      height: 820px;
+      background: #000000;
+      border-radius: 44px;
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.7), 0 0 0 10px #1e293b;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+    }
+    .phone-notch {
+      height: 28px;
+      background: #000000;
+      color: #94a3b8;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0 20px;
+      font-size: 11px;
+      font-weight: bold;
+    }
+    .app-screen {
+      flex: 1;
+      background: #f1f5f9;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .admin-header {
+      background: #1e3a8a;
+      color: #ffffff;
+      padding: 12px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .admin-brand { font-size: 10px; color: #93c5fd; font-weight: 700; text-transform: uppercase; }
+    .admin-name { font-size: 16px; font-weight: 700; }
+    .admin-role { font-size: 11px; color: #bfdbfe; }
+    .mode-pill {
+      display: inline-block;
+      margin-top: 4px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 9px;
+      font-weight: 700;
+      background: rgba(255, 255, 255, 0.16);
+      color: #dbeafe;
+    }
+    .btn-refresh {
+      background: #1e40af;
+      color: #ffffff;
+      border: 1px solid rgba(255,255,255,0.2);
+      padding: 5px 10px;
+      border-radius: 12px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab-bar {
+      display: flex;
+      background: #ffffff;
+      border-bottom: 1px solid #cbd5e1;
+    }
+    .tab-btn {
+      flex: 1;
+      padding: 10px 2px;
+      text-align: center;
+      font-size: 11px;
+      font-weight: 600;
+      color: #64748b;
+      cursor: pointer;
+      border-bottom: 3px solid transparent;
+    }
+    .tab-btn.active {
+      color: #1e3a8a;
+      border-bottom-color: #1e3a8a;
+    }
+    .content-area {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px;
+    }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .kpi-box {
+      background: #ffffff;
+      padding: 10px;
+      border-radius: 8px;
+      border: 1px solid #e2e8f0;
+    }
+    .kpi-title { font-size: 9px; font-weight: 700; color: #64748b; text-transform: uppercase; }
+    .kpi-num { font-size: 16px; font-weight: 700; color: #0f172a; margin-top: 2px; }
+    .card {
+      background: #ffffff;
+      border-radius: 8px;
+      padding: 12px;
+      margin-bottom: 10px;
+      border: 1px solid #e2e8f0;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+    }
+    .badge {
+      font-size: 9px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 8px;
+      text-transform: uppercase;
+    }
+    .badge-scheduled { background: #e0e7ff; color: #3730a3; }
+    .badge-en_route { background: #fef3c7; color: #92400e; }
+    .badge-on_site { background: #e0f2fe; color: #075985; }
+    .badge-pumping { background: #fed7aa; color: #9a3412; }
+    .badge-dumping { background: #fbcfe8; color: #9d174d; }
+    .badge-completed { background: #d1fae5; color: #065f46; }
+    .badge-verified { background: #d1fae5; color: #065f46; }
+    .badge-pending { background: #fef3c7; color: #92400e; }
+    .badge-unpaid { background: #fee2e2; color: #991b1b; }
+    .badge-partially_paid { background: #fef3c7; color: #92400e; }
+    .badge-paid { background: #d1fae5; color: #065f46; }
+    .btn-primary {
+      background: #1e3a8a;
+      color: #ffffff;
+      border: none;
+      padding: 10px;
+      border-radius: 6px;
+      font-weight: 700;
+      font-size: 13px;
+      width: 100%;
+      cursor: pointer;
+      margin-bottom: 12px;
+    }
+    .btn-green {
+      background: #059669;
+      color: #ffffff;
+      border: none;
+      padding: 4px 8px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn-outline-sm {
+      background: #f8fafc;
+      color: #1e3a8a;
+      border: 1px solid #cbd5e1;
+      padding: 4px 8px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .modal {
+      position: absolute;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(0,0,0,0.6);
+      display: none;
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+      z-index: 50;
+    }
+    .modal.active { display: flex; }
+    .modal-box {
+      background: #ffffff;
+      border-radius: 12px;
+      padding: 16px;
+      width: 100%;
+    }
+    .form-group { margin-bottom: 10px; }
+    .form-group label { display: block; font-size: 11px; font-weight: 600; color: #475569; margin-bottom: 4px; }
+    .form-control { width: 100%; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 12px; }
+  </style>
+</head>
+<body>
+
+  <div class="phone-frame">
+    <div class="phone-notch">
+      <span>09:41</span>
+      <span>📶 🔋 100%</span>
+    </div>
+
+    <div class="app-screen">
+      <div class="admin-header">
+        <div>
+          <div class="admin-brand">Gully Bowser Management</div>
+          <div class="admin-name">DW Transport — Mobile Admin</div>
+          <div class="admin-role" id="admin-user-label">Manager: Suneth Bandara (Ja-Ela)</div>
+          <span class="mode-pill" id="admin-mode-pill">Checking mode...</span>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:4px; align-items:flex-end;">
+          <button class="btn-refresh" onclick="loadAll()">🔄 Refresh</button>
+          <button class="btn-refresh" id="btn-admin-auth" style="display:none;" onclick="handleAdminAuthBtn()">🔐 Sign In</button>
+        </div>
+      </div>
+
+      <div class="tab-bar">
+        <div class="tab-btn active" id="tab-btn-dash" onclick="setTab('dash')">📊 Overview</div>
+        <div class="tab-btn" id="tab-btn-ops" onclick="setTab('ops')">📋 Jobs</div>
+        <div class="tab-btn" id="tab-btn-drivers" onclick="setTab('drivers')">👷 Drivers</div>
+        <div class="tab-btn" id="tab-btn-cash" onclick="setTab('cash')">💰 Payments</div>
+      </div>
+
+      <div class="content-area" id="screen-content"></div>
+    </div>
+
+    <!-- Quick Dispatch / Reassign Modal -->
+    <div class="modal" id="dispatch-modal">
+      <div class="modal-box">
+        <h3 style="font-size: 15px; color: #1e3a8a; margin-bottom: 12px;" id="dispatch-modal-title">Quick Bowser Dispatch</h3>
+        <input type="hidden" id="modal-job-id" value="">
+        <div class="form-group" id="modal-cust-group">
+          <label>Select Customer:</label>
+          <select class="form-control" id="modal-cust-select"></select>
+        </div>
+        <div class="form-group">
+          <label>Select Vehicle:</label>
+          <select class="form-control" id="modal-veh-select"></select>
+        </div>
+        <div class="form-group">
+          <label>Select Driver:</label>
+          <select class="form-control" id="modal-driver-select"></select>
+        </div>
+        <div class="form-group">
+          <label>Notes (Optional):</label>
+          <input type="text" class="form-control" id="modal-job-notes" placeholder="Site instructions">
+        </div>
+        <div style="display: flex; gap: 8px; margin-top: 14px;">
+          <button style="flex:1; padding: 8px; background: #e2e8f0; border: none; border-radius: 6px; font-weight: bold; cursor: pointer;" onclick="closeModal()">Cancel</button>
+          <button style="flex:1; padding: 8px; background: #1e3a8a; color: #fff; border: none; border-radius: 6px; font-weight: bold; cursor: pointer;" onclick="submitDispatch()">Save</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Sign In Modal (Shown only when DW_STORAGE_MODE=supabase and unauthenticated) -->
+    <div class="modal" id="admin-auth-modal">
+      <div class="modal-box">
+        <h3 style="font-size: 15px; color: #1e3a8a; margin-bottom: 6px;">Admin Sign In (Supabase)</h3>
+        <p style="font-size: 11px; color: #64748b; margin-bottom: 10px;">Authenticate to manage DW Transport operations.</p>
+        <div id="admin-auth-err" style="display:none; background:#fee2e2; color:#991b1b; padding:6px 8px; border-radius:4px; font-size:11px; margin-bottom:8px;"></div>
+        <div class="form-group">
+          <label>Email:</label>
+          <input type="email" class="form-control" id="admin-login-email" placeholder="admin@dwtransport.lk">
+        </div>
+        <div class="form-group">
+          <label>Password:</label>
+          <input type="password" class="form-control" id="admin-login-password" placeholder="Password">
+        </div>
+        <button class="btn-primary" style="margin-bottom:0;" onclick="adminLogin()">Sign In</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API_BASE = 'http://localhost:3000/api';
+    let currentTab = 'dash';
+    let storageMode = 'memory';
+    let authRequired = false;
+    let accessToken = window.sessionStorage.getItem('dw_admin_mobile_token') || null;
+    let data = {
+      metrics: {},
+      jobs: [],
+      vehicles: [],
+      drivers: [],
+      customers: [],
+      tanks: [],
+      invoices: [],
+      payments: [],
+      handovers: [],
+      emergencyMessages: [],
+      cannotDoReports: [],
+      unloadings: [],
+      salaryTransactions: [],
+      driverCashSummaries: []
+    };
+
+    function apiHeaders() {
+      const h = { 'Content-Type': 'application/json' };
+      if (accessToken) h.Authorization = `Bearer ${accessToken}`;
+      return h;
+    }
+
+    function updateModeHeader() {
+      const pill = document.getElementById('admin-mode-pill');
+      const authBtn = document.getElementById('btn-admin-auth');
+      if (pill) {
+        pill.innerText = storageMode === 'supabase' ? 'Supabase PostgreSQL (Live)' : 'Standalone Demo (Memory)';
+      }
+      if (authBtn) {
+        authBtn.style.display = authRequired ? 'inline-block' : 'none';
+        authBtn.innerText = accessToken ? '🔓 Sign Out' : '🔐 Sign In';
+      }
+    }
+
+    function handleAdminAuthBtn() {
+      if (accessToken) {
+        accessToken = null;
+        window.sessionStorage.removeItem('dw_admin_mobile_token');
+        updateModeHeader();
+        document.getElementById('admin-auth-modal').classList.add('active');
+      } else {
+        document.getElementById('admin-auth-modal').classList.add('active');
+      }
+    }
+
+    async function checkHealth() {
+      try {
+        const res = await fetch(`${API_BASE}/health`);
+        const info = await res.json();
+        storageMode = info.storageMode || 'memory';
+        authRequired = Boolean(info.authRequired);
+        updateModeHeader();
+        if (authRequired && !accessToken) {
+          document.getElementById('admin-auth-modal').classList.add('active');
+          return false;
+        }
+        return true;
+      } catch (e) {
+        updateModeHeader();
+        return true;
+      }
+    }
+
+    async function adminLogin() {
+      const email = document.getElementById('admin-login-email').value;
+      const password = document.getElementById('admin-login-password').value;
+      const errEl = document.getElementById('admin-auth-err');
+      errEl.style.display = 'none';
+
+      const res = await fetch(`${API_BASE}/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password })
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        errEl.innerText = body.error || 'Sign in failed';
+        errEl.style.display = 'block';
+        return;
+      }
+      accessToken = body.accessToken;
+      window.sessionStorage.setItem('dw_admin_mobile_token', accessToken);
+      if (body.user && body.user.fullName) {
+        document.getElementById('admin-user-label').innerText = `${body.user.fullName} (${body.user.role || 'admin'})`;
+      }
+      updateModeHeader();
+      document.getElementById('admin-auth-modal').classList.remove('active');
+      await loadAll();
+    }
+
+    async function loadAll() {
+      if (authRequired && !accessToken) return;
+      try {
+        const opts = { headers: apiHeaders() };
+        const [mRes, j, v, d, c, t, inv, pay, h, emg, cdr, unl, sal] = await Promise.all([
+          fetch(`${API_BASE}/metrics`, opts),
+          fetch(`${API_BASE}/jobs`, opts).then(r => r.ok ? r.json() : []),
+          fetch(`${API_BASE}/vehicles`, opts).then(r => r.ok ? r.json() : []),
+          fetch(`${API_BASE}/drivers`, opts).then(r => r.ok ? r.json() : []),
+          fetch(`${API_BASE}/customers`, opts).then(r => r.ok ? r.json() : []),
+          fetch(`${API_BASE}/stock-tanks`, opts).then(r => r.ok ? r.json() : []),
+          fetch(`${API_BASE}/invoices`, opts).then(r => r.ok ? r.json() : []),
+          fetch(`${API_BASE}/payments`, opts).then(r => r.ok ? r.json() : []),
+          fetch(`${API_BASE}/handovers`, opts).then(r => r.ok ? r.json() : []),
+          fetch(`${API_BASE}/emergency-messages`, opts).then(r => r.ok ? r.json() : []).catch(() => []),
+          fetch(`${API_BASE}/jobs/cannot-do-reports`, opts).then(r => r.ok ? r.json() : []).catch(() => []),
+          fetch(`${API_BASE}/disposal-unloadings`, opts).then(r => r.ok ? r.json() : []).catch(() => []),
+          fetch(`${API_BASE}/salary-transactions`, opts).then(r => r.ok ? r.json() : []).catch(() => [])
+        ]);
+        if (mRes.status === 401 && authRequired) {
+          accessToken = null;
+          window.sessionStorage.removeItem('dw_admin_mobile_token');
+          updateModeHeader();
+          document.getElementById('admin-auth-modal').classList.add('active');
+          return;
+        }
+        const m = mRes.ok ? await mRes.json() : {};
+        const cashList = Array.isArray(d) ? await Promise.all(
+          d.map(drv => fetch(`${API_BASE}/driver-cash-summary?driverId=${encodeURIComponent(drv.id)}`, opts).then(r => r.ok ? r.json() : null).catch(() => null))
+        ) : [];
+        data = {
+          metrics: m || {},
+          jobs: j || [],
+          vehicles: v || [],
+          drivers: d || [],
+          customers: c || [],
+          tanks: t || [],
+          invoices: inv || [],
+          payments: pay || [],
+          handovers: h || [],
+          emergencyMessages: Array.isArray(emg) ? emg : [],
+          cannotDoReports: Array.isArray(cdr) ? cdr : [],
+          unloadings: Array.isArray(unl) ? unl : [],
+          salaryTransactions: Array.isArray(sal) ? sal : [],
+          driverCashSummaries: cashList.filter(Boolean)
+        };
+        render();
+      } catch (e) {
+        console.warn('API error:', e);
+      }
+    }
+
+    function setTab(tab) {
+      currentTab = tab;
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.getElementById(`tab-btn-${tab}`).classList.add('active');
+      render();
+    }
+
+    function getCust(id) {
+      return data.customers.find(c => c.id === id) || { name: 'Customer', serviceAddress: '' };
+    }
+    function getDriver(id) {
+      return data.drivers.find(d => d.id === id) || { callingName: 'Driver', fullName: 'Driver' };
+    }
+    function getVeh(id) {
+      return data.vehicles.find(v => v.id === id) || { registrationNumber: 'WP-XXX-0000' };
+    }
+
+    function render() {
+      const area = document.getElementById('screen-content');
+      const pendingInvs = data.invoices.filter(i => Number(i.outstandingBalanceLkr || 0) > 0);
+      const pendingTotal = pendingInvs.reduce((s, i) => s + Number(i.outstandingBalanceLkr || 0), 0);
+
+      if (currentTab === 'dash') {
+        const m = data.metrics;
+        area.innerHTML = `
+          <div class="kpi-grid">
+            <div class="kpi-box">
+              <div class="kpi-title">ACTIVE DISPATCHES</div>
+              <div class="kpi-num">${m.activeJobsCount || 0}</div>
+            </div>
+            <div class="kpi-box">
+              <div class="kpi-title">COMPLETED TODAY</div>
+              <div class="kpi-num">${m.completedJobsToday || 0}</div>
+            </div>
+            <div class="kpi-box">
+              <div class="kpi-title">TODAY REVENUE</div>
+              <div class="kpi-num" style="color: #059669; font-size: 14px;">LKR ${Number(m.totalRevenueTodayLkr||0).toLocaleString()}</div>
+            </div>
+            <div class="kpi-box">
+              <div class="kpi-title">PENDING PAYMENTS</div>
+              <div class="kpi-num" style="color: #dc2626; font-size: 14px;">LKR ${pendingTotal.toLocaleString()}</div>
+            </div>
+            <div class="kpi-box">
+              <div class="kpi-title">LITERS PUMPED</div>
+              <div class="kpi-num">${(m.totalLitersPumpedToday||0).toLocaleString()} L</div>
+            </div>
+            <div class="kpi-box">
+              <div class="kpi-title">ACTIVE DRIVERS</div>
+              <div class="kpi-num">${data.drivers.length}</div>
+            </div>
+          </div>
+
+          <button class="btn-primary" onclick="openModal()">+ Quick Bowser Dispatch</button>
+
+          ${data.emergencyMessages.length > 0 ? `
+            <div class="card" style="border-left:4px solid #dc2626; background:#fef2f2;">
+              <strong style="color:#dc2626; font-size:12px;">🚨 Emergency Alerts (${data.emergencyMessages.length})</strong>
+              ${data.emergencyMessages.slice(0, 2).map(em => `
+                <div style="font-size:11px; margin-top:4px; color:#7f1d1d;">
+                  <strong>${em.driverName}:</strong> ${em.message}
+                </div>
+              `).join('')}
+            </div>
+          ` : ''}
+
+          ${data.cannotDoReports.length > 0 ? `
+            <div class="card" style="border-left:4px solid #d97706; background:#fffbeb;">
+              <strong style="color:#b45309; font-size:12px;">⚠ Cannot Do Job Reports (${data.cannotDoReports.length})</strong>
+              ${data.cannotDoReports.slice(0, 2).map(r => `
+                <div style="font-size:11px; margin-top:4px; color:#92400e;">
+                  <strong>${r.jobNumber}:</strong> ${r.reason}
+                </div>
+              `).join('')}
+            </div>
+          ` : ''}
+
+          <div style="font-size: 13px; font-weight: bold; margin-bottom: 8px;">Recent Job Statuses</div>
+          ${data.jobs.slice(0, 3).map(j => {
+            const c = getCust(j.customerId);
+            const d = getDriver(j.driverId);
+            return `
+              <div class="card">
+                <div style="display:flex; justify-content:space-between;">
+                  <strong style="color:#1e3a8a;">${j.jobNumber}</strong>
+                  <span class="badge badge-${j.serviceStatus}">${j.serviceStatus.replace('_', ' ')}</span>
+                </div>
+                <div style="font-size:12px; font-weight:600; margin-top:2px;">${c.name}</div>
+                <div style="font-size:11px; color:#64748b;">Driver: ${d.callingName} | ${j.loadFractionLabel || 'Full Load'} (${Number(j.litersPumped||0).toLocaleString()}L)</div>
+              </div>
+            `;
+          }).join('')}
+
+          <div style="font-size: 13px; font-weight: bold; margin: 10px 0 8px;">Bowser Fleet & Tanks</div>
+          ${data.vehicles.map(v => {
+            const d = getDriver(v.assignedDriverId);
+            return `
+              <div class="card">
+                <div style="display:flex; justify-content:space-between;">
+                  <strong style="color: #1e3a8a;">${v.registrationNumber}</strong>
+                  <span style="color: #059669; font-weight: bold; font-size: 11px;">${v.tankCapacityLiters}L</span>
+                </div>
+                <div style="font-size: 11px; color: #475569; margin-top: 2px;">
+                  Driver: ${d.callingName} | Odo: ${v.currentOdometerKm} KM
+                </div>
+              </div>
+            `;
+          }).join('')}
+        `;
+      } else if (currentTab === 'ops') {
+        area.innerHTML = `
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 10px;">
+            <strong style="font-size: 14px;">Jobs & Live Statuses (${data.jobs.length})</strong>
+            <button class="btn-green" onclick="openModal()">+ Dispatch</button>
+          </div>
+          ${data.jobs.map(j => {
+            const c = getCust(j.customerId);
+            const v = getVeh(j.vehicleId);
+            const d = getDriver(j.driverId);
+            return `
+              <div class="card">
+                <div style="display:flex; justify-content:space-between; margin-bottom: 4px;">
+                  <strong style="color: #1e3a8a;">${j.jobNumber}</strong>
+                  <span class="badge badge-${j.serviceStatus}">${j.serviceStatus.replace('_', ' ')}</span>
+                </div>
+                <div style="font-weight: bold; font-size: 13px;">${c.name}</div>
+                <div style="font-size: 11px; color: #64748b;">📍 ${c.serviceAddress}</div>
+                <div style="display:flex; justify-content:space-between; font-size: 11px; margin-top: 6px; border-top: 1px solid #f1f5f9; padding-top: 4px;">
+                  <span>Bowser: ${v.registrationNumber}</span>
+                  <span>Driver: ${d.callingName}</span>
+                </div>
+                <div style="font-size:11px; color:#475569; margin-top:2px;">Load: ${j.loadFractionLabel || 'Full Load'} (${Number(j.litersPumped||0).toLocaleString()} L)</div>
+                ${j.hasCannotDoReport ? `<div style="font-size:10px; color:#d97706; font-weight:700; margin-top:2px;">⚠ Cannot Do Report Pending Admin Review</div>` : ''}
+                ${j.notes ? `<div style="font-size:11px; color:#475569; margin-top:4px;">📝 ${j.notes}</div>` : ''}
+                ${j.serviceStatus !== 'completed' ? `
+                  <div style="display:flex; justify-content:flex-end; margin-top:6px;">
+                    <button class="btn-outline-sm" onclick="openModal('${j.id}')">Reassign Driver / Bowser</button>
+                  </div>
+                ` : ''}
+              </div>
+            `;
+          }).join('')}
+        `;
+      } else if (currentTab === 'drivers') {
+        area.innerHTML = `
+          <strong style="font-size: 14px; display:block; margin-bottom: 8px;">DW Transport Drivers, Cash & Salary (${data.drivers.length})</strong>
+          ${data.drivers.map(d => {
+            const driverJobs = data.jobs.filter(j => j.driverId === d.id);
+            const activeCount = driverJobs.filter(j => j.serviceStatus !== 'completed').length;
+            const doneCount = driverJobs.filter(j => j.serviceStatus === 'completed').length;
+            const cash = data.driverCashSummaries.find(s => s.driverId === d.id) || { verifiedCompanyCashBalanceLkr: 0, pendingHandoversLkr: 0 };
+            const salEarned = data.salaryTransactions.filter(t => t.driverId === d.id && t.status !== 'cancelled').reduce((s, t) => s + Number(t.amountLkr || 0), 0);
+            const salPaid = data.salaryTransactions.filter(t => t.driverId === d.id && t.status === 'paid').reduce((s, t) => s + Number(t.amountLkr || 0), 0);
+            return `
+              <div class="card">
+                <div style="display:flex; justify-content:space-between;">
+                  <strong style="color:#1e3a8a;">${d.fullName || d.callingName}</strong>
+                  <span class="badge badge-completed">${d.employeeNumber || 'DRIVER'}</span>
+                </div>
+                <div style="font-size:11px; color:#475569; margin-top:2px;">
+                  Bowser: <strong>${d.assignedVehicleReg || 'Unassigned'}</strong> | 📞 <a href="tel:${d.phone || ''}">${d.phone || 'N/A'}</a>
+                </div>
+                <div style="font-size:11px; color:#64748b; margin-top:4px;">
+                  Active: <strong>${activeCount}</strong> | Completed: <strong>${doneCount}</strong>
+                </div>
+                <div style="font-size:11px; color:#1e3a8a; margin-top:4px;">
+                  Company Cash Held: <strong>LKR ${Number(cash.verifiedCompanyCashBalanceLkr || 0).toLocaleString()}</strong> (Pending Handover: LKR ${Number(cash.pendingHandoversLkr || 0).toLocaleString()})
+                </div>
+                <div style="font-size:11px; color:#059669; margin-top:2px;">
+                  Salary Earned: <strong>LKR ${salEarned.toLocaleString()}</strong> (Paid: LKR ${salPaid.toLocaleString()} / Pending: LKR ${(salEarned - salPaid).toLocaleString()})
+                </div>
+              </div>
+            `;
+          }).join('')}
+
+          <strong style="font-size: 14px; display:block; margin: 10px 0 8px;">Recent Unloadings (${data.unloadings.length})</strong>
+          ${data.unloadings.length === 0 ? '<div class="card" style="font-size:11px; color:#64748b;">No unloading records yet.</div>' : data.unloadings.slice(0, 5).map(u => `
+            <div class="card" style="font-size:11px;">
+              <strong>${u.destinationName}</strong> (${u.loadFractionLabel || 'Full Load'} — ${Number(u.volumeLiters).toLocaleString()}L)
+              <div style="color:#64748b;">Fee: LKR ${Number(u.disposalFeePaidLkr||0).toLocaleString()} (${u.plantPaymentPending ? 'PENDING' : u.plantPaymentMethod})</div>
+            </div>
+          `).join('')}
+
+          <strong style="font-size: 14px; display:block; margin: 10px 0 8px;">Yard Holding Tanks (Ja-Ela)</strong>
+          ${data.tanks.map(t => {
+            const pct = Math.round((t.currentVolumeLiters / t.maxCapacityLiters) * 100);
+            return `
+              <div class="card">
+                <div style="font-weight: bold; font-size: 13px;">${t.tankName} (${t.tankCode})</div>
+                <div style="font-size: 11px; color: #64748b; margin-top: 2px;">
+                  Volume: ${t.currentVolumeLiters.toLocaleString()}L / ${t.maxCapacityLiters.toLocaleString()}L (${pct}%)
+                </div>
+                <div style="height: 8px; background: #e2e8f0; border-radius: 4px; overflow: hidden; margin-top: 6px;">
+                  <div style="width: ${pct}%; height: 100%; background: ${pct > 80 ? '#dc2626' : '#059669'};"></div>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        `;
+      } else if (currentTab === 'cash') {
+        area.innerHTML = `
+          <strong style="font-size: 14px; display:block; margin-bottom: 8px;">Pending Invoice Payments (${pendingInvs.length})</strong>
+          ${pendingInvs.length === 0 ? '<div class="card" style="font-size:12px; color:#059669;">✅ No unpaid invoices pending.</div>' : pendingInvs.map(inv => {
+            const c = getCust(inv.customerId);
+            return `
+              <div class="card">
+                <div style="display:flex; justify-content:space-between;">
+                  <strong style="color:#1e3a8a;">${inv.invoiceNumber}</strong>
+                  <strong style="color:#dc2626;">LKR ${Number(inv.outstandingBalanceLkr).toLocaleString()} due</strong>
+                </div>
+                <div style="font-size:11px; color:#475569;">${c.name} | Due: ${inv.dueDate}</div>
+                <span class="badge badge-${inv.paymentStatus}">${inv.paymentStatus.replace('_', ' ')}</span>
+              </div>
+            `;
+          }).join('')}
+
+          <strong style="font-size: 14px; display:block; margin: 10px 0 8px;">Recent Payments (${data.payments.length})</strong>
+          ${data.payments.length === 0 ? '<div class="card" style="font-size:12px; color:#64748b;">No payments recorded yet.</div>' : data.payments.slice(0, 5).map(p => {
+            const c = getCust(p.customerId);
+            return `
+              <div class="card">
+                <div style="display:flex; justify-content:space-between;">
+                  <strong style="color:#1e3a8a;">${p.paymentNumber}</strong>
+                  <strong style="color:#059669;">LKR ${Number(p.amountLkr).toLocaleString()}</strong>
+                </div>
+                <div style="font-size:11px; color:#475569;">${c.name} | ${p.paymentMethod.replace('_', ' ')} | ${p.paymentDate}</div>
+              </div>
+            `;
+          }).join('')}
+
+          <strong style="font-size: 14px; display:block; margin: 10px 0 8px;">Driver Cash Handover Approval</strong>
+          ${data.handovers.map(h => {
+            const d = getDriver(h.driverId);
+            return `
+              <div class="card">
+                <div style="display:flex; justify-content:space-between;">
+                  <strong style="color: #1e3a8a;">${h.handoverNumber}</strong>
+                  <strong style="color: #059669;">LKR ${Number(h.netCashHandedOverLkr).toLocaleString()}</strong>
+                </div>
+                <div style="font-size: 11px; color: #475569; margin: 2px 0;">Driver: ${d.callingName} | ${h.shiftDate}</div>
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-top: 6px;">
+                  <span class="badge badge-${h.verificationStatus}">${h.verificationStatus}</span>
+                  ${h.verificationStatus === 'pending' ? `
+                    <button class="btn-green" onclick="verifyHandover('${h.id}')">Verify Cash</button>
+                  ` : '<span style="font-size: 10px; color: #059669;">✔ Accepted</span>'}
+                </div>
+              </div>
+            `;
+          }).join('')}
+        `;
+      }
+    }
+
+    function openModal(jobId = '') {
+      const custGroup = document.getElementById('modal-cust-group');
+      const custSelect = document.getElementById('modal-cust-select');
+      const vehSelect = document.getElementById('modal-veh-select');
+      const driverSelect = document.getElementById('modal-driver-select');
+      const notesInput = document.getElementById('modal-job-notes');
+      const titleEl = document.getElementById('dispatch-modal-title');
+      document.getElementById('modal-job-id').value = jobId || '';
+
+      custSelect.innerHTML = data.customers.map(c => `<option value="${c.id}">${c.name} (${c.city})</option>`).join('');
+      vehSelect.innerHTML = data.vehicles.map(v => `<option value="${v.id}">${v.registrationNumber}</option>`).join('');
+      driverSelect.innerHTML = data.drivers.map(d => `<option value="${d.id}">${d.callingName}</option>`).join('');
+
+      if (jobId) {
+        const job = data.jobs.find(j => j.id === jobId);
+        titleEl.innerText = `Assign Driver & Bowser — ${job ? job.jobNumber : ''}`;
+        custGroup.style.display = 'none';
+        if (job) {
+          vehSelect.value = job.vehicleId;
+          driverSelect.value = job.driverId;
+          notesInput.value = job.notes || '';
+        }
+      } else {
+        titleEl.innerText = 'Quick Bowser Dispatch';
+        custGroup.style.display = 'block';
+        notesInput.value = '';
+      }
+
+      document.getElementById('dispatch-modal').classList.add('active');
+    }
+
+    function closeModal() {
+      document.getElementById('dispatch-modal').classList.remove('active');
+    }
+
+    async function submitDispatch() {
+      const jobId = document.getElementById('modal-job-id').value;
+      const cust = document.getElementById('modal-cust-select').value;
+      const veh = document.getElementById('modal-veh-select').value;
+      const driver = document.getElementById('modal-driver-select').value;
+      const notes = document.getElementById('modal-job-notes').value;
+
+      const endpoint = jobId ? `${API_BASE}/jobs/assign` : `${API_BASE}/jobs`;
+      const payload = jobId
+        ? { jobId, vehicleId: veh, driverId: driver, notes }
+        : { customerId: cust, vehicleId: veh, driverId: driver, notes };
+
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: apiHeaders(),
+        body: JSON.stringify(payload)
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        alert(`Save failed: ${err.error || res.status}`);
+        return;
+      }
+      closeModal();
+      alert(jobId ? 'Assignment updated!' : 'Job dispatched successfully to driver mobile!');
+      await loadAll();
+    }
+
+    async function verifyHandover(handoverId) {
+      if (!confirm('Verify and accept driver cash into company ledger?')) return;
+      const res = await fetch(`${API_BASE}/handovers/verify`, {
+        method: 'POST',
+        headers: apiHeaders(),
+        body: JSON.stringify({ handoverId })
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        alert(`Handover verification failed: ${err.error || res.status}`);
+        return;
+      }
+      alert('Handover verified!');
+      await loadAll();
+    }
+
+    checkHealth().then(ok => {
+      if (ok) loadAll();
+    });
+    setInterval(loadAll, 4000);
+  </script>
+</body>
+</html>

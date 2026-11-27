@@ -1,0 +1,1751 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DW Transport — Driver Mobile (Android Preview)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background-color: #0f172a;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      padding: 16px;
+    }
+    .phone-frame {
+      width: 420px;
+      height: 860px;
+      background: #000000;
+      border-radius: 44px;
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.7), 0 0 0 10px #1e293b;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+    }
+    .phone-notch {
+      height: 26px;
+      background: #000000;
+      color: #94a3b8;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0 22px;
+      font-size: 11px;
+      font-weight: bold;
+    }
+    .app-screen {
+      flex: 1;
+      background: #f1f5f9;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .driver-header {
+      background: #0f766e;
+      color: #ffffff;
+      padding: 12px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .driver-brand { font-size: 10px; color: #99f6e4; font-weight: 700; text-transform: uppercase; }
+    .driver-name { font-size: 16px; font-weight: 700; }
+    .driver-bowser { font-size: 11px; color: #ccfbf1; }
+    .mode-pill {
+      display: inline-block;
+      margin-top: 3px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 9px;
+      font-weight: 700;
+      background: rgba(255, 255, 255, 0.18);
+      color: #ecfeff;
+    }
+    .btn-switch {
+      background: #115e59;
+      color: #ffffff;
+      border: 1px solid rgba(255,255,255,0.25);
+      padding: 5px 9px;
+      border-radius: 12px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab-bar {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      background: #ffffff;
+      border-bottom: 1px solid #cbd5e1;
+    }
+    .tab-btn {
+      padding: 9px 2px;
+      text-align: center;
+      font-size: 10px;
+      font-weight: 700;
+      color: #64748b;
+      cursor: pointer;
+      border-bottom: 3px solid transparent;
+      user-select: none;
+    }
+    .tab-btn.active {
+      color: #0f766e;
+      border-bottom-color: #0f766e;
+      background: #f0fdfa;
+    }
+    .content-area {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px;
+    }
+    .card {
+      background: #ffffff;
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 10px;
+      border: 1px solid #e2e8f0;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+    }
+    .job-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+      gap: 6px;
+    }
+    .badge {
+      font-size: 9px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 10px;
+      text-transform: uppercase;
+      display: inline-block;
+    }
+    .badge-scheduled { background: #e0e7ff; color: #3730a3; }
+    .badge-en_route { background: #fef3c7; color: #92400e; }
+    .badge-on_site { background: #e0f2fe; color: #075985; }
+    .badge-pumping { background: #fed7aa; color: #9a3412; }
+    .badge-dumping { background: #fbcfe8; color: #9d174d; }
+    .badge-completed, .badge-verified, .badge-paid { background: #d1fae5; color: #065f46; }
+    .badge-pending, .badge-partially_paid { background: #fef3c7; color: #92400e; }
+    .badge-unpaid, .badge-danger { background: #fee2e2; color: #991b1b; }
+    .badge-neutral { background: #f1f5f9; color: #475569; }
+    .shortcut-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .shortcut-btn {
+      padding: 14px 10px;
+      border-radius: 10px;
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      color: #0f172a;
+      font-size: 12px;
+      font-weight: 700;
+      text-align: center;
+      cursor: pointer;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+    }
+    .emergency-btn {
+      width: 100%;
+      padding: 14px;
+      border-radius: 10px;
+      border: none;
+      background: #dc2626;
+      color: #ffffff;
+      font-size: 14px;
+      font-weight: 800;
+      cursor: pointer;
+      margin-bottom: 10px;
+      box-shadow: 0 3px 8px rgba(220,38,38,0.28);
+    }
+    .kpi-pair {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .kpi-box {
+      border-radius: 10px;
+      padding: 10px;
+      border: 1px solid #e2e8f0;
+      background: #ffffff;
+      cursor: pointer;
+    }
+    .kpi-label { font-size: 10px; font-weight: 700; color: #64748b; text-transform: uppercase; }
+    .kpi-val { font-size: 17px; font-weight: 800; margin-top: 2px; }
+    .btn-action {
+      display: block;
+      width: 100%;
+      padding: 12px;
+      border-radius: 8px;
+      color: #ffffff;
+      font-weight: 700;
+      font-size: 13px;
+      text-align: center;
+      border: none;
+      cursor: pointer;
+      margin-top: 8px;
+      text-decoration: none;
+    }
+    .btn-row { display: flex; gap: 6px; margin-top: 8px; }
+    .btn-mini {
+      flex: 1;
+      padding: 9px 6px;
+      border-radius: 7px;
+      font-size: 11px;
+      font-weight: 700;
+      text-align: center;
+      text-decoration: none;
+      cursor: pointer;
+      border: 1px solid #cbd5e1;
+      background: #f8fafc;
+      color: #0f172a;
+    }
+    .btn-blue { background: #2563eb; }
+    .btn-sky { background: #0284c7; }
+    .btn-amber { background: #d97706; }
+    .btn-purple { background: #9333ea; }
+    .btn-green { background: #059669; }
+    .btn-red { background: #dc2626; }
+    .btn-slate { background: #475569; }
+    .input-row { margin-bottom: 8px; }
+    .input-row label {
+      font-size: 11px;
+      font-weight: 700;
+      color: #334155;
+      display: block;
+      margin-bottom: 3px;
+    }
+    .input-row input, .input-row textarea, .input-row select {
+      width: 100%;
+      padding: 9px;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      font-size: 13px;
+      font-family: inherit;
+      background: #ffffff;
+    }
+    .pill-row { display: flex; gap: 6px; margin: 6px 0 8px; flex-wrap: wrap; }
+    .pill {
+      flex: 1;
+      min-width: 72px;
+      padding: 8px 4px;
+      text-align: center;
+      font-size: 11px;
+      font-weight: 700;
+      border: 1px solid #cbd5e1;
+      border-radius: 7px;
+      cursor: pointer;
+      background: #f8fafc;
+      color: #334155;
+    }
+    .pill.active {
+      background: #0f766e;
+      color: #ffffff;
+      border-color: #0f766e;
+    }
+    .photo-upload-box {
+      border: 1px dashed #94a3b8;
+      border-radius: 6px;
+      padding: 8px;
+      background: #f8fafc;
+      margin-top: 6px;
+      font-size: 11px;
+    }
+    .photo-preview {
+      width: 100%;
+      max-height: 100px;
+      object-fit: cover;
+      border-radius: 4px;
+      margin-top: 6px;
+    }
+    .gov-balance-card {
+      background: #eff6ff;
+      border: 1px solid #93c5fd;
+      border-radius: 8px;
+      padding: 10px;
+      margin: 8px 0;
+      font-size: 12px;
+    }
+    .modal-overlay {
+      display: none;
+      position: absolute;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.8);
+      z-index: 120;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-overlay.active { display: flex; }
+    .modal-card {
+      background: #ffffff;
+      border-radius: 12px;
+      padding: 16px;
+      width: 100%;
+      max-height: 90%;
+      overflow-y: auto;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="phone-frame">
+    <div class="phone-notch">
+      <span>DW FIELD CREW</span>
+      <span>📶 🔋 100%</span>
+    </div>
+
+    <div class="app-screen">
+      <div class="driver-header">
+        <div>
+          <div class="driver-brand">DW Transport — Driver Mobile</div>
+          <div class="driver-name" id="driver-name-display">Kamal Perera</div>
+          <div class="driver-bowser" id="driver-bowser-display">Bowser: WP-DAF-7821</div>
+          <span class="mode-pill" id="driver-mode-pill">Checking mode...</span>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:4px; align-items:flex-end;">
+          <button class="btn-switch" id="btn-switch-driver" onclick="switchDriver()">🔄 Switch</button>
+          <button class="btn-switch" id="btn-driver-auth" style="display:none;" onclick="handleAuthBtn()">🔐 Sign In</button>
+        </div>
+      </div>
+
+      <div class="tab-bar">
+        <div class="tab-btn active" id="tab-btn-home" onclick="setTab('home')">🏠<br>Home</div>
+        <div class="tab-btn" id="tab-btn-queue" onclick="setTab('queue')">📋<br>Jobs (<span id="queue-count">0</span>)</div>
+        <div class="tab-btn" id="tab-btn-active" onclick="setTab('active')">🚛<br>Trip</div>
+        <div class="tab-btn" id="tab-btn-disposal" onclick="setTab('disposal')">🏭<br>Unload</div>
+        <div class="tab-btn" id="tab-btn-fuel" onclick="setTab('fuel')">⛽<br>Fuel</div>
+        <div class="tab-btn" id="tab-btn-cash" onclick="setTab('cash')">💰<br>Cash</div>
+      </div>
+
+      <div class="content-area" id="screen-content"></div>
+    </div>
+
+    <!-- Emergency Message Modal -->
+    <div class="modal-overlay" id="emergency-modal">
+      <div class="modal-card">
+        <h3 style="font-size:15px; color:#dc2626; margin-bottom:6px;">🚨 Emergency Message to Admin / Office</h3>
+        <p style="font-size:11px; color:#475569; margin-bottom:10px;">Immediately notifies Operations Desk with your driver profile and bowser details.</p>
+        <div class="input-row">
+          <label>Urgency Level:</label>
+          <select id="emg-severity">
+            <option value="critical">CRITICAL — Breakdown / Accident / Hazard</option>
+            <option value="urgent" selected>URGENT — Site Block / Assistance Needed</option>
+          </select>
+        </div>
+        <div class="input-row">
+          <label>Related Job (Optional):</label>
+          <select id="emg-job-id"></select>
+        </div>
+        <div class="input-row">
+          <label>Message to Office *</label>
+          <textarea id="emg-message" rows="3" placeholder="Describe breakdown, hazard, police/customer issue, or urgent support needed..."></textarea>
+        </div>
+        <div class="btn-row">
+          <button class="btn-mini" onclick="closeModal('emergency-modal')">Cancel</button>
+          <button class="btn-mini" style="background:#dc2626; color:#fff; border-color:#dc2626;" onclick="sendEmergencyMessage()">🚨 Send Urgent Alert</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Cannot Do Job Modal -->
+    <div class="modal-overlay" id="cannot-do-modal">
+      <div class="modal-card">
+        <h3 style="font-size:15px; color:#b45309; margin-bottom:6px;">⚠ Cannot Do Job Report</h3>
+        <p style="font-size:11px; color:#475569; margin-bottom:10px;">
+          Report the obstacle to Admin. The job remains assigned until Admin reviews and decides.
+        </p>
+        <input type="hidden" id="cdr-job-id">
+        <div class="input-row">
+          <label>Reason *</label>
+          <select id="cdr-reason">
+            <option value="Vehicle mechanical breakdown">Vehicle mechanical breakdown</option>
+            <option value="Road blocked / Bowser cannot access">Road blocked / Bowser cannot access</option>
+            <option value="Customer unavailable / Gate locked">Customer unavailable / Gate locked</option>
+            <option value="Customer cancelled on site">Customer cancelled on site</option>
+            <option value="Tank capacity mismatch / Hazardous waste">Tank capacity mismatch / Hazardous waste</option>
+            <option value="Other operational issue">Other operational issue</option>
+          </select>
+        </div>
+        <div class="input-row">
+          <label>Detailed Note *</label>
+          <textarea id="cdr-note" rows="3" placeholder="Explain clearly so Admin can reassign or reschedule..."></textarea>
+        </div>
+        <div class="photo-upload-box">
+          <label style="font-weight:700; display:block; margin-bottom:4px;">📷 Photo Evidence (Optional Camera/File):</label>
+          <input type="file" accept="image/*" capture="environment" onchange="handlePhotoFile('cdr', this)">
+          <div id="cdr-photo-preview-wrap"></div>
+        </div>
+        <div class="btn-row" style="margin-top:12px;">
+          <button class="btn-mini" onclick="closeModal('cannot-do-modal')">Cancel</button>
+          <button class="btn-mini" style="background:#d97706; color:#fff; border-color:#d97706;" onclick="submitCannotDoReport()">Submit Report to Admin</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Supabase Sign-In Overlay -->
+    <div class="modal-overlay" id="driver-auth-modal">
+      <div class="modal-card">
+        <h3 style="font-size:15px; color:#0f766e; margin-bottom:6px;">Driver Sign In (Supabase)</h3>
+        <p style="font-size:11px; color:#64748b; margin-bottom:10px;">Authenticate with your driver account to load assigned trips.</p>
+        <div id="driver-auth-err" style="display:none; background:#fee2e2; color:#991b1b; padding:6px 8px; border-radius:4px; font-size:11px; margin-bottom:8px;"></div>
+        <div class="input-row">
+          <label>Driver Email:</label>
+          <input type="email" id="driver-login-email" placeholder="driver@dwtransport.lk">
+        </div>
+        <div class="input-row">
+          <label>Password:</label>
+          <input type="password" id="driver-login-password" placeholder="Password">
+        </div>
+        <button class="btn-action btn-green" onclick="driverLogin()">Sign In</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API_BASE = 'http://localhost:3000/api';
+    let drivers = [];
+    let vehicles = [];
+    let disposalSites = [];
+    let stockTanks = [];
+    let activeDriverIdx = 0;
+    let currentTab = 'home';
+    let subCashView = 'cash'; // cash | salary
+    let jobs = [];
+    let customers = [];
+    let invoices = [];
+    let payments = [];
+    let fuelLogs = [];
+    let fuelChecks = [];
+    let unloadings = [];
+    let salarySummary = { earnedTotalLkr: 0, pendingSalaryLkr: 0, paidSalaryLkr: 0, transactions: [] };
+    let cashSummary = { cashCollectedFromJobsLkr: 0, additionalCashReceiptsLkr: 0, totalCashCollectedLkr: 0, verifiedHandoversLkr: 0, pendingHandoversLkr: 0, approvedExpensesLkr: 0, verifiedCompanyCashBalanceLkr: 0, handoverHistory: [] };
+    let activeJobId = null;
+
+    // Form state preserved across polling refreshes
+    let selectedLoadFraction = 1;
+    let selectedPaymentOption = 'cash';
+    let selectedDisposalCategory = 'government_plant';
+    let selectedGovSiteId = '';
+    let selectedStockTankId = '';
+    let selectedPrivateSiteId = '';
+    let selectedPlantPayMethod = 'cash';
+    let govBalanceState = null;
+    let fuelDidRefuel = true;
+
+    let photoCache = {
+      pre: null,
+      post: null,
+      cdr: null,
+      odoJob: null,
+      fuelOdo: null,
+      fuelPump: null,
+      disposalReceipt: null
+    };
+
+    let storageMode = 'memory';
+    let authRequired = false;
+    let accessToken = window.sessionStorage.getItem('dw_driver_token') || null;
+    let authenticatedUser = null;
+
+    function apiHeaders() {
+      const h = { 'Content-Type': 'application/json' };
+      if (accessToken) h.Authorization = `Bearer ${accessToken}`;
+      return h;
+    }
+
+    function activeDriver() {
+      return drivers[activeDriverIdx] || null;
+    }
+
+    function getVehicle(id) {
+      return vehicles.find(v => v.id === id) || null;
+    }
+
+    function getDriverVehicle() {
+      const d = activeDriver();
+      return vehicles.find(v => (d && (v.id === d.assignedVehicleId || v.assignedDriverId === d.id || v.registrationNumber === d.assignedVehicleReg))) || vehicles[0] || null;
+    }
+
+    function getCust(id) {
+      return customers.find(c => c.id === id) || { name: 'Customer', serviceAddress: 'Ja-Ela', city: 'Ja-Ela', primaryPhone: '', paymentTermsDays: 0 };
+    }
+
+    function updateHeaderMode() {
+      const modeEl = document.getElementById('driver-mode-pill');
+      const authBtn = document.getElementById('btn-driver-auth');
+      const switchBtn = document.getElementById('btn-switch-driver');
+      if (modeEl) modeEl.innerText = storageMode === 'supabase' ? 'Supabase Live (RLS)' : 'Standalone Demo (Memory)';
+      if (authBtn) {
+        authBtn.style.display = authRequired ? 'inline-block' : 'none';
+        authBtn.innerText = accessToken ? '🔓 Sign Out' : '🔐 Sign In';
+      }
+      if (switchBtn) switchBtn.style.display = authRequired ? 'none' : 'inline-block';
+    }
+
+    function openModal(id) { document.getElementById(id)?.classList.add('active'); }
+    function closeModal(id) { document.getElementById(id)?.classList.remove('active'); }
+
+    function handleAuthBtn() {
+      if (accessToken) {
+        accessToken = null;
+        authenticatedUser = null;
+        window.sessionStorage.removeItem('dw_driver_token');
+        updateHeaderMode();
+        openModal('driver-auth-modal');
+      } else {
+        openModal('driver-auth-modal');
+      }
+    }
+
+    async function checkHealth() {
+      try {
+        const res = await fetch(`${API_BASE}/health`);
+        const info = await res.json();
+        storageMode = info.storageMode || 'memory';
+        authRequired = Boolean(info.authRequired);
+        updateHeaderMode();
+        if (authRequired && !accessToken) {
+          openModal('driver-auth-modal');
+          return false;
+        }
+        return true;
+      } catch {
+        updateHeaderMode();
+        return true;
+      }
+    }
+
+    async function driverLogin() {
+      const email = document.getElementById('driver-login-email').value;
+      const password = document.getElementById('driver-login-password').value;
+      const errEl = document.getElementById('driver-auth-err');
+      errEl.style.display = 'none';
+
+      const res = await fetch(`${API_BASE}/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password })
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        errEl.innerText = body.error || 'Login failed';
+        errEl.style.display = 'block';
+        return;
+      }
+      accessToken = body.accessToken;
+      authenticatedUser = body.user;
+      window.sessionStorage.setItem('dw_driver_token', accessToken);
+      updateHeaderMode();
+      closeModal('driver-auth-modal');
+      await loadData();
+    }
+
+    async function loadData(forceRender = true) {
+      if (authRequired && !accessToken) return;
+      try {
+        const drvRes = await fetch(`${API_BASE}/drivers`, { headers: apiHeaders() });
+        if (drvRes.status === 401 && authRequired) {
+          accessToken = null;
+          window.sessionStorage.removeItem('dw_driver_token');
+          updateHeaderMode();
+          openModal('driver-auth-modal');
+          return;
+        }
+        const loadedDrivers = await drvRes.json();
+        if (Array.isArray(loadedDrivers) && loadedDrivers.length > 0) {
+          drivers = loadedDrivers;
+          if (authenticatedUser && authenticatedUser.employeeId) {
+            const selfIdx = drivers.findIndex(x => x.id === authenticatedUser.employeeId);
+            if (selfIdx !== -1) activeDriverIdx = selfIdx;
+          }
+          if (activeDriverIdx >= drivers.length) activeDriverIdx = 0;
+        }
+
+        const d = activeDriver();
+        if (d) {
+          document.getElementById('driver-name-display').innerText = d.callingName || d.fullName;
+          document.getElementById('driver-bowser-display').innerText = `Bowser: ${d.assignedVehicleReg || 'Unassigned'}`;
+        }
+
+        const driverParam = d ? `?driverId=${encodeURIComponent(d.id)}` : '';
+        const [rJobs, rCust, rVeh, rSites, rTanks, rInv, rPay, rFuel, rChecks, rUnl, rSal, rCash] = await Promise.all([
+          fetch(`${API_BASE}/jobs${driverParam}`, { headers: apiHeaders() }).then(r => r.ok ? r.json() : []),
+          fetch(`${API_BASE}/customers`, { headers: apiHeaders() }).then(r => r.ok ? r.json() : []),
+          fetch(`${API_BASE}/vehicles`, { headers: apiHeaders() }).then(r => r.ok ? r.json() : []),
+          fetch(`${API_BASE}/disposal-sites`, { headers: apiHeaders() }).then(r => r.ok ? r.json() : []),
+          fetch(`${API_BASE}/stock-tanks`, { headers: apiHeaders() }).then(r => r.ok ? r.json() : []),
+          fetch(`${API_BASE}/invoices`, { headers: apiHeaders() }).then(r => r.ok ? r.json() : []).catch(() => []),
+          fetch(`${API_BASE}/payments`, { headers: apiHeaders() }).then(r => r.ok ? r.json() : []),
+          fetch(`${API_BASE}/fuel-logs`, { headers: apiHeaders() }).then(r => r.ok ? r.json() : []),
+          fetch(`${API_BASE}/fuel-checks`, { headers: apiHeaders() }).then(r => r.ok ? r.json() : []).catch(() => []),
+          fetch(`${API_BASE}/disposal-unloadings${driverParam}`, { headers: apiHeaders() }).then(r => r.ok ? r.json() : []),
+          d ? fetch(`${API_BASE}/salary-summary?driverId=${encodeURIComponent(d.id)}`, { headers: apiHeaders() }).then(r => r.ok ? r.json() : null) : Promise.resolve(null),
+          d ? fetch(`${API_BASE}/driver-cash-summary?driverId=${encodeURIComponent(d.id)}`, { headers: apiHeaders() }).then(r => r.ok ? r.json() : null) : Promise.resolve(null)
+        ]);
+
+        jobs = Array.isArray(rJobs) ? rJobs : [];
+        customers = Array.isArray(rCust) ? rCust : [];
+        vehicles = Array.isArray(rVeh) ? rVeh : [];
+        disposalSites = Array.isArray(rSites) ? rSites : [];
+        stockTanks = Array.isArray(rTanks) ? rTanks : [];
+        invoices = Array.isArray(rInv) ? rInv : [];
+        payments = Array.isArray(rPay) ? rPay : [];
+        fuelLogs = Array.isArray(rFuel) ? rFuel : [];
+        fuelChecks = Array.isArray(rChecks) ? rChecks : [];
+        unloadings = Array.isArray(rUnl) ? rUnl : [];
+        if (rSal) salarySummary = rSal;
+        if (rCash) cashSummary = rCash;
+
+        const govSites = disposalSites.filter(s => s.siteType === 'municipal_plant');
+        const privSites = disposalSites.filter(s => s.siteType !== 'municipal_plant');
+        if (!selectedGovSiteId && govSites[0]) selectedGovSiteId = govSites[0].id;
+        if (!selectedStockTankId && stockTanks[0]) selectedStockTankId = stockTanks[0].id;
+        if (!selectedPrivateSiteId && privSites[0]) selectedPrivateSiteId = privSites[0].id;
+
+        document.getElementById('queue-count').innerText = jobs.length;
+
+        if (selectedDisposalCategory === 'government_plant' && selectedGovSiteId) {
+          await refreshGovBalancePreview();
+        } else {
+          govBalanceState = null;
+        }
+
+        // Only auto-rerender when user is not actively typing inside an input/textarea
+        const activeTag = document.activeElement ? document.activeElement.tagName : '';
+        if (forceRender || !['INPUT', 'TEXTAREA', 'SELECT'].includes(activeTag)) {
+          render();
+        }
+      } catch (e) {
+        console.warn('API error:', e);
+      }
+    }
+
+    async function refreshGovBalancePreview() {
+      if (selectedDisposalCategory !== 'government_plant' || !selectedGovSiteId) {
+        govBalanceState = null;
+        return;
+      }
+      const veh = getDriverVehicle();
+      const cap = veh ? Number(veh.tankCapacityLiters || 5000) : 5000;
+      const unloadQty = Math.round(cap * selectedLoadFraction);
+      const res = await fetch(
+        `${API_BASE}/disposal-sites/government-balance?siteId=${encodeURIComponent(selectedGovSiteId)}&currentUnloadLiters=${unloadQty}`,
+        { headers: apiHeaders() }
+      ).catch(() => null);
+      if (res && res.ok) {
+        govBalanceState = await res.json();
+      } else {
+        govBalanceState = null;
+      }
+    }
+
+    function switchDriver() {
+      if (authRequired || drivers.length === 0) return;
+      activeDriverIdx = (activeDriverIdx + 1) % drivers.length;
+      activeJobId = null;
+      Object.keys(photoCache).forEach(k => { photoCache[k] = null; });
+      loadData(true);
+    }
+
+    function setTab(tab) {
+      currentTab = tab;
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.getElementById(`tab-btn-${tab}`)?.classList.add('active');
+      if (tab === 'disposal' && selectedDisposalCategory === 'government_plant') {
+        refreshGovBalancePreview().then(() => render());
+      } else {
+        render();
+      }
+    }
+
+    function getJobPaymentInfo(job) {
+      const inv = invoices.find(i => i.jobId === job.id);
+      if (inv) {
+        if (inv.paymentStatus === 'paid') return { label: `Paid (${inv.invoiceNumber})`, cls: 'badge-paid' };
+        if (inv.paymentStatus === 'partially_paid') return { label: `Partial — LKR ${Number(inv.outstandingBalanceLkr).toLocaleString()} Due`, cls: 'badge-partially_paid' };
+        return { label: `Unpaid — LKR ${Number(inv.outstandingBalanceLkr).toLocaleString()} Due`, cls: 'badge-unpaid' };
+      }
+      const jobPays = payments.filter(p => p.currentJobId === job.id);
+      if (jobPays.length > 0) {
+        const sum = jobPays.reduce((s, p) => s + Number(p.amountLkr || 0), 0);
+        return { label: `Collected: LKR ${sum.toLocaleString()}`, cls: 'badge-paid' };
+      }
+      if (job.paymentPendingReport) {
+        return { label: `Pending (${job.paymentPendingReport.reason})`, cls: 'badge-pending' };
+      }
+      return { label: job.serviceStatus === 'completed' ? 'Awaiting Invoice' : 'COD / Pending Billing', cls: 'badge-neutral' };
+    }
+
+    function getMapsUrl(cust) {
+      const q = encodeURIComponent([cust.serviceAddress, cust.city, 'Sri Lanka'].filter(Boolean).join(', '));
+      return `https://www.google.com/maps/search/?api=1&query=${q}`;
+    }
+
+    function handlePhotoFile(slot, inputEl) {
+      const file = inputEl && inputEl.files && inputEl.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const maxW = 640;
+          const scale = Math.min(1, maxW / img.width);
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          photoCache[slot] = canvas.toDataURL('image/jpeg', 0.72);
+          if (slot === 'cdr') {
+            const wrap = document.getElementById('cdr-photo-preview-wrap');
+            if (wrap) wrap.innerHTML = `<img class="photo-preview" src="${photoCache.cdr}" alt="Cannot do photo">`;
+          } else {
+            render();
+          }
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function openEmergencyModal() {
+      const jobSel = document.getElementById('emg-job-id');
+      if (jobSel) {
+        jobSel.innerHTML = `<option value="">General / Road Emergency</option>` +
+          jobs.map(j => `<option value="${j.id}">${j.jobNumber} — ${getCust(j.customerId).name}</option>`).join('');
+      }
+      document.getElementById('emg-message').value = '';
+      openModal('emergency-modal');
+    }
+
+    async function sendEmergencyMessage() {
+      const d = activeDriver();
+      const message = document.getElementById('emg-message').value.trim();
+      const severity = document.getElementById('emg-severity').value;
+      const jobId = document.getElementById('emg-job-id').value || null;
+      if (!message) return alert('Enter an emergency message before sending.');
+      const res = await fetch(`${API_BASE}/emergency-messages`, {
+        method: 'POST',
+        headers: apiHeaders(),
+        body: JSON.stringify({ driverId: d ? d.id : null, jobId, severity, message, timestamp: new Date().toISOString() })
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        return alert(`Failed to send alert: ${err.error || res.status}`);
+      }
+      closeModal('emergency-modal');
+      alert('🚨 Urgent message sent to Admin / Office!');
+    }
+
+    function openCannotDoModal(jobId) {
+      document.getElementById('cdr-job-id').value = jobId;
+      document.getElementById('cdr-note').value = '';
+      photoCache.cdr = null;
+      document.getElementById('cdr-photo-preview-wrap').innerHTML = '';
+      openModal('cannot-do-modal');
+    }
+
+    async function submitCannotDoReport() {
+      const d = activeDriver();
+      const jobId = document.getElementById('cdr-job-id').value;
+      const reason = document.getElementById('cdr-reason').value;
+      const note = document.getElementById('cdr-note').value.trim();
+      if (!note) return alert('Please enter a note explaining why this job cannot be completed.');
+
+      const res = await fetch(`${API_BASE}/jobs/cannot-do`, {
+        method: 'POST',
+        headers: apiHeaders(),
+        body: JSON.stringify({
+          jobId,
+          driverId: d ? d.id : null,
+          reason,
+          note,
+          photoDataUrl: photoCache.cdr || null,
+          timestamp: new Date().toISOString()
+        })
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        return alert(`Report submission failed: ${err.error || res.status}`);
+      }
+      photoCache.cdr = null;
+      closeModal('cannot-do-modal');
+      alert('Cannot Do Job report sent to Admin for review. Job remains in queue until Admin decides.');
+      await loadData(true);
+    }
+
+    async function confirmCanDoJob(jobId) {
+      const res = await fetch(`${API_BASE}/jobs/confirm-feasibility`, {
+        method: 'POST',
+        headers: apiHeaders(),
+        body: JSON.stringify({ jobId, note: 'Driver confirmed job feasibility' })
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        return alert(`Feasibility check failed: ${err.error || res.status}`);
+      }
+      alert('👍 Job marked feasible (Can Do Job confirmed). You can Accept Job when departing.');
+      await loadData(true);
+    }
+
+    function renderLoadFractionPills() {
+      const opts = [
+        { v: 1, l: 'Full Load' },
+        { v: 0.75, l: '3/4 Load' },
+        { v: 0.5, l: '1/2 Load' },
+        { v: 0.25, l: '1/4 Load' }
+      ];
+      return `
+        <div class="pill-row">
+          ${opts.map(o => `
+            <div class="pill ${Math.abs(selectedLoadFraction - o.v) < 0.01 ? 'active' : ''}" onclick="setLoadFraction(${o.v})">${o.l}</div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    function setLoadFraction(v) {
+      selectedLoadFraction = v;
+      if (currentTab === 'disposal' && selectedDisposalCategory === 'government_plant') {
+        refreshGovBalancePreview().then(() => render());
+      } else {
+        render();
+      }
+    }
+
+    function renderGovBalanceSection(veh) {
+      // STRICT PART 1 RULE: ONLY render when Government Disposal Plant is selected!
+      if (selectedDisposalCategory !== 'government_plant') return '';
+      const site = disposalSites.find(s => s.id === selectedGovSiteId);
+      if (!site) return '<div class="gov-balance-card">No Government Disposal Plant selected.</div>';
+
+      const cap = veh ? Number(veh.tankCapacityLiters || 5000) : 5000;
+      const unloadQty = Math.round(cap * selectedLoadFraction);
+      const gb = govBalanceState || {
+        plantName: site.name,
+        capacityConfigured: false,
+        previouslyUnloadedLiters: unloadings.filter(u => u.destinationSiteId === site.id).reduce((s, u) => s + Number(u.volumeLiters || 0), 0),
+        currentUnloadingLiters: unloadQty,
+        previousAvailableCapacityLiters: null,
+        updatedRemainingCapacityLiters: null,
+        creditConfigured: false,
+        previousCreditBalanceLkr: null,
+        updatedCreditBalanceLkr: null,
+        standardFeeLkr: site.standardFeeLkr || 0,
+        missingDataFields: []
+      };
+
+      const prevCapText = gb.capacityConfigured
+        ? `${Number(gb.previousAvailableCapacityLiters).toLocaleString()} L (of ${Number(gb.configuredCapacityLiters).toLocaleString()} L)`
+        : (gb.creditConfigured ? `LKR ${Number(gb.previousCreditBalanceLkr).toLocaleString()} (${gb.tripsRemaining} trips)` : 'Not configured in database');
+
+      const updCapText = gb.capacityConfigured
+        ? `${Number(gb.updatedRemainingCapacityLiters).toLocaleString()} L`
+        : (gb.creditConfigured && gb.updatedCreditBalanceLkr !== null ? `LKR ${Number(gb.updatedCreditBalanceLkr).toLocaleString()}` : 'Not available (capacity/credit not configured in DB)');
+
+      return `
+        <div class="gov-balance-card" id="gov-plant-balance-panel">
+          <div style="font-weight:800; color:#1e3a8a; margin-bottom:6px;">🏛️ Government Plant Balance Status</div>
+          <div><strong>Plant Name:</strong> ${gb.plantName || site.name}</div>
+          <div><strong>Previous Available Capacity / Balance:</strong> ${prevCapText}</div>
+          <div><strong>Previously Unloaded Quantity:</strong> ${Number(gb.previouslyUnloadedLiters || 0).toLocaleString()} L (${gb.unloadingTransactionCount || 0} record(s))</div>
+          <div><strong>Current Unloading Quantity:</strong> ${Number(gb.currentUnloadingLiters || unloadQty).toLocaleString()} L</div>
+          <div><strong>Updated Remaining Capacity / Balance:</strong> <strong>${updCapText}</strong></div>
+          <div><strong>Applicable Plant Fee:</strong> LKR ${Number(gb.standardFeeLkr || site.standardFeeLkr || 0).toLocaleString()}</div>
+          ${Array.isArray(gb.missingDataFields) && gb.missingDataFields.length > 0 ? `
+            <div style="margin-top:6px; padding:6px; background:#fef3c7; border-radius:4px; color:#92400e; font-size:10px;">
+              ℹ Schema Notice: ${gb.missingDataFields.join('; ')}
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    function render() {
+      const area = document.getElementById('screen-content');
+      const d = activeDriver();
+      const veh = getDriverVehicle();
+      const activeJobs = jobs.filter(j => j.serviceStatus !== 'completed' && j.serviceStatus !== 'cancelled');
+      const currentJob = (activeJobId && jobs.find(x => x.id === activeJobId)) || activeJobs[0] || jobs[0];
+
+      if (currentTab === 'home') {
+        area.innerHTML = `
+          <button class="emergency-btn" onclick="openEmergencyModal()">🚨 EMERGENCY MESSAGE TO OFFICE</button>
+
+          <div class="kpi-pair">
+            <div class="kpi-box" onclick="setTab('cash'); subCashView='salary'; render();" style="border-left:4px solid #059669;">
+              <div class="kpi-label">Driver Salary (Earned)</div>
+              <div class="kpi-val" style="color:#059669;">LKR ${Number(salarySummary.earnedTotalLkr || 0).toLocaleString()}</div>
+              <div style="font-size:10px; color:#64748b; margin-top:2px;">Pending: LKR ${Number(salarySummary.pendingSalaryLkr || 0).toLocaleString()} | Paid: LKR ${Number(salarySummary.paidSalaryLkr || 0).toLocaleString()}</div>
+            </div>
+            <div class="kpi-box" onclick="setTab('cash'); subCashView='cash'; render();" style="border-left:4px solid #2563eb;">
+              <div class="kpi-label">Company Cash Held</div>
+              <div class="kpi-val" style="color:#1e3a8a;">LKR ${Number(cashSummary.verifiedCompanyCashBalanceLkr || 0).toLocaleString()}</div>
+              <div style="font-size:10px; color:#64748b; margin-top:2px;">Pending Handover: LKR ${Number(cashSummary.pendingHandoversLkr || 0).toLocaleString()}</div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="job-header">
+              <strong style="font-size:13px;">📋 Assigned Jobs Overview</strong>
+              <span class="badge badge-scheduled">${activeJobs.length} Active / ${jobs.length} Total</span>
+            </div>
+            ${currentJob ? `
+              <div style="font-size:13px; font-weight:700; color:#0f766e;">${currentJob.jobNumber} — ${getCust(currentJob.customerId).name}</div>
+              <div style="font-size:11px; color:#475569; margin:2px 0 8px;">Status: <span class="badge badge-${currentJob.serviceStatus}">${currentJob.serviceStatus.replace('_', ' ')}</span></div>
+              <button class="btn-action btn-green" onclick="selectJob('${currentJob.id}')">🚛 Open Current Trip</button>
+            ` : '<div style="font-size:12px; color:#64748b;">No assigned jobs right now.</div>'}
+          </div>
+
+          <div class="shortcut-grid">
+            <button class="shortcut-btn" onclick="setTab('queue')">📋 Assigned Jobs (${jobs.length})</button>
+            <button class="shortcut-btn" onclick="setTab('disposal')">🏭 Disposal / Unloading</button>
+            <button class="shortcut-btn" onclick="setTab('fuel')">⛽ Fuel & Odometer</button>
+            <button class="shortcut-btn" onclick="setTab('cash'); subCashView='cash'; render();">💰 Cash Handover</button>
+            <button class="shortcut-btn" onclick="setTab('cash'); subCashView='salary'; render();">💵 Driver Salary</button>
+            <button class="shortcut-btn" onclick="setTab('cash'); subCashView='receipt'; render();">🧾 Additional Cash Receipt</button>
+          </div>
+        `;
+      } else if (currentTab === 'queue') {
+        if (jobs.length === 0) {
+          area.innerHTML = '<div class="card" style="text-align:center; padding: 30px; color:#64748b;">No trips assigned yet.</div>';
+          return;
+        }
+        area.innerHTML = jobs.map(j => {
+          const c = getCust(j.customerId);
+          const v = getVehicle(j.vehicleId);
+          const payInfo = getJobPaymentInfo(j);
+          return `
+            <div class="card">
+              <div class="job-header">
+                <strong style="color: #0f766e;">${j.jobNumber}</strong>
+                <span class="badge badge-${j.serviceStatus}">${j.serviceStatus.replace('_', ' ')}</span>
+              </div>
+              <div style="font-size: 14px; font-weight: 700;">${c.name}</div>
+              <div style="font-size: 11px; color: #475569;">📍 ${c.serviceAddress}${c.city ? ', ' + c.city : ''}</div>
+              <div style="font-size: 11px; color: #0284c7; margin-top: 2px;">
+                ${c.contactPerson ? `👤 ${c.contactPerson} | ` : ''}${c.primaryPhone ? `📞 <a href="tel:${c.primaryPhone}">${c.primaryPhone}</a>` : ''}
+              </div>
+              <div style="font-size: 11px; color: #475569; margin-top: 4px;">
+                🚛 ${v ? v.registrationNumber : 'Assigned Vehicle'} | <span class="badge ${payInfo.cls}">${payInfo.label}</span>
+              </div>
+              ${j.canDoConfirmed ? `<div style="font-size:10px; color:#059669; font-weight:700; margin-top:3px;">👍 Driver confirmed Can Do Job</div>` : ''}
+              ${j.hasCannotDoReport ? `<div style="font-size:10px; color:#d97706; font-weight:700; margin-top:3px;">⚠ Cannot Do Report submitted — awaiting Admin</div>` : ''}
+              ${j.notes ? `<div style="font-size: 11px; background:#fffbeb; padding:4px 6px; border-radius:4px; margin-top:5px;">📝 ${j.notes}</div>` : ''}
+              <div class="btn-row">
+                ${c.primaryPhone ? `<a class="btn-mini" href="tel:${c.primaryPhone}">📞 Call</a>` : ''}
+                <a class="btn-mini" href="${getMapsUrl(c)}" target="_blank" rel="noopener noreferrer">🗺️ Maps</a>
+                <button class="btn-mini" style="background:#0f766e; color:#fff; border-color:#0f766e;" onclick="selectJob('${j.id}')">Open Trip ➔</button>
+              </div>
+              ${j.serviceStatus === 'scheduled' ? `
+                <div class="btn-row">
+                  <button class="btn-mini" style="background:#e0f2fe; color:#0369a1; border-color:#7dd3fc;" onclick="confirmCanDoJob('${j.id}')">👍 Can Do</button>
+                  <button class="btn-mini" style="background:#059669; color:#fff; border-color:#059669;" onclick="acceptJob('${j.id}')">✔ Accept Job</button>
+                  <button class="btn-mini" style="background:#fef3c7; color:#b45309; border-color:#fcd34d;" onclick="openCannotDoModal('${j.id}')">⚠ Cannot Do</button>
+                </div>
+              ` : ''}
+            </div>
+          `;
+        }).join('');
+      } else if (currentTab === 'active') {
+        const j = currentJob;
+        if (!j) {
+          area.innerHTML = '<div class="card" style="text-align:center; padding: 30px; color:#64748b;">No active trip selected.</div>';
+          return;
+        }
+        const c = getCust(j.customerId);
+        const v = getVehicle(j.vehicleId) || veh;
+        const defaultOdo = j.odometerEndKm || j.odometerStartKm || (v ? v.currentOdometerKm : '');
+        const payInfo = getJobPaymentInfo(j);
+        const tankCap = v ? Number(v.tankCapacityLiters || 5000) : 5000;
+        const calcLiters = Math.round(tankCap * selectedLoadFraction);
+
+        area.innerHTML = `
+          <div class="card">
+            <div class="job-header">
+              <strong style="color: #0f766e;">${j.jobNumber}</strong>
+              <span class="badge badge-${j.serviceStatus}">${j.serviceStatus.replace('_', ' ')}</span>
+            </div>
+            <div style="font-size: 16px; font-weight: bold;">${c.name}</div>
+            <div style="font-size: 12px; color: #475569; margin: 2px 0;">📍 ${c.serviceAddress}${c.city ? ', ' + c.city : ''}</div>
+            <div style="font-size: 12px; color: #0284c7; margin-bottom: 6px;">
+              ${c.contactPerson ? `👤 ${c.contactPerson} | ` : ''}${c.primaryPhone ? `📞 <a href="tel:${c.primaryPhone}">${c.primaryPhone}</a>` : ''}
+            </div>
+            <div style="font-size: 11px; margin-bottom: 6px;">
+              🚛 Vehicle: <strong>${v ? v.registrationNumber : 'Assigned'}</strong> (${tankCap.toLocaleString()}L) | Payment: <span class="badge ${payInfo.cls}">${payInfo.label}</span>
+            </div>
+
+            <div class="btn-row" style="margin-bottom: 10px;">
+              ${c.primaryPhone ? `<a class="btn-mini" href="tel:${c.primaryPhone}">📞 Call Customer</a>` : ''}
+              <a class="btn-mini" href="${getMapsUrl(c)}" target="_blank" rel="noopener noreferrer">🗺️ Google Maps Navigation</a>
+            </div>
+
+            <div class="input-row">
+              <label>Load Quantity Fraction (${calcLiters.toLocaleString()} L estimated):</label>
+              ${renderLoadFractionPills()}
+            </div>
+
+            <div class="input-row">
+              <label>Job / Field Notes:</label>
+              <textarea id="driver-job-notes" rows="2" placeholder="Gate access, tank notes, or completion details...">${j.notes || ''}</textarea>
+            </div>
+
+            ${j.serviceStatus === 'scheduled' ? `
+              <div class="input-row">
+                <label>Start Odometer (KM):</label>
+                <input type="number" id="driver-start-odo" value="${defaultOdo}">
+              </div>
+              <div class="btn-row">
+                <button class="btn-mini" style="background:#e0f2fe; color:#0369a1; border-color:#7dd3fc;" onclick="confirmCanDoJob('${j.id}')">👍 Can Do Job</button>
+                <button class="btn-mini" style="background:#fef3c7; color:#b45309; border-color:#fcd34d;" onclick="openCannotDoModal('${j.id}')">⚠ Cannot Do Job</button>
+              </div>
+              <button class="btn-action btn-blue" onclick="acceptJob('${j.id}', true)">✔ ACCEPT JOB & START JOURNEY</button>
+            ` : ''}
+
+            ${j.serviceStatus === 'en_route' ? `
+              <div class="photo-upload-box">
+                <label style="font-weight:700; display:block; margin-bottom:4px;">📷 Pre-Suction Photo (Camera / File Upload):</label>
+                <input type="file" accept="image/*" capture="environment" onchange="handlePhotoFile('pre', this)">
+                ${photoCache.pre ? `<img class="photo-preview" src="${photoCache.pre}" alt="Pre-suction preview">` : '<div style="color:#64748b; margin-top:4px;">Optional local photo capture. No fake photo URLs generated.</div>'}
+              </div>
+              <button class="btn-action btn-sky" onclick="moveStatus('${j.id}', 'on_site')">📍 ARRIVED ON SITE</button>
+            ` : ''}
+
+            ${j.serviceStatus === 'on_site' ? `
+              <button class="btn-action btn-amber" onclick="moveStatus('${j.id}', 'pumping')">⚡ START SLUDGE SUCTION</button>
+            ` : ''}
+
+            ${j.serviceStatus === 'pumping' ? `
+              <button class="btn-action btn-purple" onclick="moveStatus('${j.id}', 'dumping')">🚛 PROCEED TO DISPOSAL / UNLOAD</button>
+            ` : ''}
+
+            ${j.serviceStatus === 'dumping' ? `
+              <div class="input-row">
+                <label>Liters Discharged (Default from ${selectedLoadFraction} load):</label>
+                <input type="number" id="driver-liters" value="${calcLiters}">
+              </div>
+              <div class="input-row">
+                <label>Odometer Photo Evidence (Primary):</label>
+                <input type="file" accept="image/*" capture="environment" onchange="handlePhotoFile('odoJob', this)">
+                ${photoCache.odoJob ? `<img class="photo-preview" src="${photoCache.odoJob}" alt="Odo evidence">` : ''}
+              </div>
+              <div class="input-row">
+                <label>Completion Odometer Reading (KM):</label>
+                <input type="number" id="driver-odo" value="${defaultOdo ? Number(defaultOdo) + 12 : ''}" placeholder="Odometer KM">
+              </div>
+              <div class="photo-upload-box">
+                <label style="font-weight:700; display:block; margin-bottom:4px;">📷 Post-Suction / Completion Photo:</label>
+                <input type="file" accept="image/*" capture="environment" onchange="handlePhotoFile('post', this)">
+                ${photoCache.post ? `<img class="photo-preview" src="${photoCache.post}" alt="Post-suction preview">` : '<div style="color:#64748b; margin-top:4px;">Attach completion photo if supported on device.</div>'}
+              </div>
+              <button class="btn-action btn-green" onclick="completeJob('${j.id}')">✔ COMPLETE JOB & RECORD SALARY</button>
+            ` : ''}
+
+            ${j.serviceStatus === 'completed' ? `
+              <div style="background: #d1fae5; color: #065f46; padding: 10px; border-radius: 6px; font-weight: bold; text-align: center; margin-top: 8px;">
+                ✔ JOB COMPLETE — ${j.loadFractionLabel || 'Full Load'} (${Number(j.litersPumped || 0).toLocaleString()} L)
+              </div>
+              <button class="btn-action btn-sky" onclick="setTab('disposal')">🏭 Record Unloading / Disposal Details</button>
+            ` : ''}
+
+            <!-- On-Site Customer Payment Collection (Cash, Bank Transfer, Cheque, Pending) -->
+            <div style="border-top: 1px solid #e2e8f0; margin-top: 14px; padding-top: 10px;">
+              <strong style="font-size: 13px;">💵 On-Site Customer Payment</strong>
+              <div class="pill-row">
+                <div class="pill ${selectedPaymentOption === 'cash' ? 'active' : ''}" onclick="selectedPaymentOption='cash'; render();">Cash</div>
+                <div class="pill ${selectedPaymentOption === 'bank_transfer' ? 'active' : ''}" onclick="selectedPaymentOption='bank_transfer'; render();">Bank Transfer</div>
+                <div class="pill ${selectedPaymentOption === 'cheque' ? 'active' : ''}" onclick="selectedPaymentOption='cheque'; render();">Cheque</div>
+                <div class="pill ${selectedPaymentOption === 'pending' ? 'active' : ''}" onclick="selectedPaymentOption='pending'; render();">Pending</div>
+              </div>
+
+              ${selectedPaymentOption === 'pending' ? `
+                <div class="input-row">
+                  <label>Pending Payment Reason *</label>
+                  <select id="pay-pending-reason">
+                    <option value="Credit terms approved">Credit terms approved (Invoice later)</option>
+                    <option value="Accounts manager unavailable">Accounts manager / signatory unavailable</option>
+                    <option value="Customer requested bank transfer tomorrow">Customer will bank transfer later</option>
+                    <option value="Dispute / Verification requested">Dispute / Billing verification requested</option>
+                  </select>
+                </div>
+                <div class="input-row">
+                  <label>Pending Note:</label>
+                  <input type="text" id="pay-pending-note" placeholder="Who promised payment & expected date...">
+                </div>
+                <button class="btn-action btn-amber" onclick="submitPendingPaymentReport('${j.customerId}', '${j.id}')">Mark Payment Pending (No Forced Collection)</button>
+              ` : `
+                <div class="input-row">
+                  <label>Collected Amount (LKR) *</label>
+                  <input type="number" id="driver-pay-amount" value="19000">
+                </div>
+                <div class="input-row">
+                  <label>Payment Reference / Slip #:</label>
+                  <input type="text" id="driver-pay-ref" placeholder="${selectedPaymentOption === 'bank_transfer' ? 'Bank transfer ref / slip no.' : 'Receipt or transaction ref'}">
+                </div>
+                ${selectedPaymentOption === 'cheque' ? `
+                  <div class="input-row">
+                    <label>Cheque Number *</label>
+                    <input type="text" id="driver-cheque-no" placeholder="e.g. CHQ-445512">
+                  </div>
+                  <div class="input-row">
+                    <label>Cheque Bank *</label>
+                    <input type="text" id="driver-cheque-bank" placeholder="e.g. Commercial Bank">
+                  </div>
+                ` : ''}
+                <div class="input-row">
+                  <label>Payment Note (Optional):</label>
+                  <input type="text" id="driver-pay-note" placeholder="Optional remarks">
+                </div>
+                <button class="btn-action btn-green" onclick="collectPayment('${j.customerId}', '${j.id}', false)">Record ${selectedPaymentOption.replace('_', ' ').toUpperCase()} Payment</button>
+              `}
+            </div>
+          </div>
+        `;
+      } else if (currentTab === 'disposal') {
+        const govSites = disposalSites.filter(s => s.siteType === 'municipal_plant');
+        const privSites = disposalSites.filter(s => s.siteType !== 'municipal_plant');
+        const cap = veh ? Number(veh.tankCapacityLiters || 5000) : 5000;
+        const defaultVol = Math.round(cap * selectedLoadFraction);
+        const activeGov = govSites.find(s => s.id === selectedGovSiteId);
+        const activePriv = privSites.find(s => s.id === selectedPrivateSiteId);
+        const defaultFee = selectedDisposalCategory === 'government_plant'
+          ? (activeGov ? activeGov.standardFeeLkr : 0)
+          : (selectedDisposalCategory === 'private_plant' ? (activePriv ? activePriv.standardFeeLkr : 0) : 0);
+
+        area.innerHTML = `
+          <div class="card">
+            <h3 style="font-size:15px; color:#0f766e; margin-bottom:4px;">🏭 Record Disposal / Unloading</h3>
+            <p style="font-size:11px; color:#64748b; margin-bottom:8px;">Select destination type. Government Plant capacity/balance only shows for Government Plants.</p>
+
+            <label style="font-size:11px; font-weight:700; color:#334155;">Destination Type:</label>
+            <div class="pill-row">
+              <div class="pill ${selectedDisposalCategory === 'government_plant' ? 'active' : ''}" onclick="setDisposalCategory('government_plant')">🏛️ Gov Plant</div>
+              <div class="pill ${selectedDisposalCategory === 'internal_stock_tank' ? 'active' : ''}" onclick="setDisposalCategory('internal_stock_tank')">🛢️ DW Stock Tank</div>
+              <div class="pill ${selectedDisposalCategory === 'private_plant' ? 'active' : ''}" onclick="setDisposalCategory('private_plant')">🏭 Private Plant</div>
+              <div class="pill ${selectedDisposalCategory === 'other' ? 'active' : ''}" onclick="setDisposalCategory('other')">📍 Other</div>
+            </div>
+
+            ${selectedDisposalCategory === 'government_plant' ? `
+              <div class="input-row">
+                <label>Government Disposal Plant:</label>
+                <select id="unl-gov-site" onchange="selectedGovSiteId=this.value; refreshGovBalancePreview().then(()=>render());">
+                  ${govSites.map(s => `<option value="${s.id}" ${s.id === selectedGovSiteId ? 'selected' : ''}>${s.name}</option>`).join('')}
+                </select>
+              </div>
+              ${renderGovBalanceSection(veh)}
+            ` : ''}
+
+            ${selectedDisposalCategory === 'internal_stock_tank' ? `
+              <div class="input-row">
+                <label>DW Transport Internal Stock Tank:</label>
+                <select id="unl-tank-id" onchange="selectedStockTankId=this.value;">
+                  ${stockTanks.map(t => `<option value="${t.id}" ${t.id === selectedStockTankId ? 'selected' : ''}>${t.tankName} (${Number(t.currentVolumeLiters).toLocaleString()}L / ${Number(t.maxCapacityLiters).toLocaleString()}L)</option>`).join('')}
+                </select>
+              </div>
+            ` : ''}
+
+            ${selectedDisposalCategory === 'private_plant' ? `
+              <div class="input-row">
+                <label>Private / External Disposal Site:</label>
+                <select id="unl-priv-site" onchange="selectedPrivateSiteId=this.value; render();">
+                  ${privSites.map(s => `<option value="${s.id}" ${s.id === selectedPrivateSiteId ? 'selected' : ''}>${s.name}</option>`).join('')}
+                </select>
+              </div>
+            ` : ''}
+
+            ${selectedDisposalCategory === 'other' ? `
+              <div class="input-row">
+                <label>Other Unloading Location Name *</label>
+                <input type="text" id="unl-other-name" placeholder="Enter exact location / site name">
+              </div>
+            ` : ''}
+
+            <div class="input-row">
+              <label>Related Job (Optional):</label>
+              <select id="unl-job-id">
+                <option value="">Standalone / Yard Movement</option>
+                ${jobs.map(j => `<option value="${j.id}" ${currentJob && j.id === currentJob.id ? 'selected' : ''}>${j.jobNumber} — ${getCust(j.customerId).name}</option>`).join('')}
+              </select>
+            </div>
+
+            <div class="input-row">
+              <label>Unloading Load Quantity (${defaultVol.toLocaleString()} L):</label>
+              ${renderLoadFractionPills()}
+              <input type="number" id="unl-volume" value="${defaultVol}" min="100">
+            </div>
+
+            <div class="input-row">
+              <label>Date & Time:</label>
+              <input type="text" id="unl-datetime" value="${new Date().toISOString()}" readonly style="background:#f8fafc;">
+            </div>
+
+            <div class="input-row">
+              <label>Plant Charge / Fee (LKR):</label>
+              <input type="number" id="unl-fee" value="${defaultFee}" min="0">
+            </div>
+
+            <div class="input-row">
+              <label>Plant Payment Method:</label>
+              <select id="unl-pay-method" onchange="selectedPlantPayMethod=this.value; render();">
+                <option value="cash" ${selectedPlantPayMethod==='cash'?'selected':''}>Cash</option>
+                <option value="bank_transfer" ${selectedPlantPayMethod==='bank_transfer'?'selected':''}>Bank Transfer</option>
+                <option value="prepaid_credit" ${selectedPlantPayMethod==='prepaid_credit'?'selected':''}>Prepaid Account Credit</option>
+                <option value="pending" ${selectedPlantPayMethod==='pending'?'selected':''}>Pending Plant Payment</option>
+                <option value="free" ${selectedPlantPayMethod==='free'?'selected':''}>No Charge / Free</option>
+              </select>
+            </div>
+
+            ${selectedPlantPayMethod === 'pending' ? `
+              <div class="input-row">
+                <label>Pending Plant Payment Note:</label>
+                <input type="text" id="unl-pending-reason" placeholder="Reason why plant fee is pending">
+              </div>
+            ` : ''}
+
+            <div class="input-row">
+              <label>Receipt / Voucher Number (Optional):</label>
+              <input type="text" id="unl-voucher" placeholder="Plant slip / voucher number">
+            </div>
+
+            <div class="photo-upload-box">
+              <label style="font-weight:700; display:block; margin-bottom:4px;">📷 Receipt / Unloading Photo Evidence:</label>
+              <input type="file" accept="image/*" capture="environment" onchange="handlePhotoFile('disposalReceipt', this)">
+              ${photoCache.disposalReceipt ? `<img class="photo-preview" src="${photoCache.disposalReceipt}" alt="Receipt preview">` : ''}
+            </div>
+
+            <div class="input-row" style="margin-top:8px;">
+              <label>Notes:</label>
+              <textarea id="unl-notes" rows="2" placeholder="Optional unloading observations"></textarea>
+            </div>
+
+            <button class="btn-action btn-green" onclick="submitDisposalUnloading()">✔ Save Unloading Transaction</button>
+          </div>
+
+          <div style="font-size:12px; font-weight:700; color:#475569; margin-bottom:6px;">Recent Unloading Transactions (${unloadings.length})</div>
+          ${unloadings.length === 0 ? '<div class="card" style="font-size:12px; color:#64748b;">No unloading transactions recorded yet.</div>' : unloadings.slice(0, 5).map(u => `
+            <div class="card" style="font-size:11px;">
+              <div style="display:flex; justify-content:space-between;">
+                <strong>${u.destinationName}</strong>
+                <span class="badge badge-completed">${u.loadFractionLabel || 'Full'} (${Number(u.volumeLiters).toLocaleString()} L)</span>
+              </div>
+              <div style="color:#64748b; margin-top:2px;">Fee: LKR ${Number(u.disposalFeePaidLkr || 0).toLocaleString()} (${u.plantPaymentPending ? 'PENDING' : u.plantPaymentMethod}) | ${new Date(u.movementDate).toLocaleString()}</div>
+            </div>
+          `).join('')}
+        `;
+      } else if (currentTab === 'fuel') {
+        const myLogs = fuelLogs.filter(f => !d || f.driverId === d.id);
+        area.innerHTML = `
+          <div class="card">
+            <h3 style="font-size: 15px; margin-bottom: 4px; color: #0f766e;">⛽ Fuel & Odometer Verification</h3>
+            <p style="font-size: 11px; color: #64748b; margin-bottom: 10px;">Select vehicle, confirm whether you refueled, and capture odometer & pump display photos.</p>
+
+            <div class="input-row">
+              <label>Vehicle *</label>
+              <select id="drv-fuel-veh">
+                ${vehicles.map(v => `<option value="${v.id}" ${veh && v.id === veh.id ? 'selected' : ''}>${v.registrationNumber} (${v.make})</option>`).join('')}
+              </select>
+            </div>
+
+            <label style="font-size:11px; font-weight:700; color:#334155;">Did you refuel?</label>
+            <div class="pill-row">
+              <div class="pill ${fuelDidRefuel ? 'active' : ''}" onclick="fuelDidRefuel=true; render();">Yes — Refueled</div>
+              <div class="pill ${!fuelDidRefuel ? 'active' : ''}" onclick="fuelDidRefuel=false; render();">No — Odo Check Only</div>
+            </div>
+
+            ${fuelDidRefuel ? `
+              <div class="input-row">
+                <label>Litres Filled *</label>
+                <input type="number" id="drv-fuel-liters" value="40" step="0.5" min="1">
+              </div>
+              <div class="input-row">
+                <label>Total Amount Paid (LKR) *</label>
+                <input type="number" id="drv-fuel-total" value="12800" step="10" min="1">
+              </div>
+              <div class="photo-upload-box">
+                <label style="font-weight:700; display:block; margin-bottom:4px;">📷 Fuel Pump Display Photo:</label>
+                <input type="file" accept="image/*" capture="environment" onchange="handlePhotoFile('fuelPump', this)">
+                ${photoCache.fuelPump ? `<img class="photo-preview" src="${photoCache.fuelPump}" alt="Pump photo">` : ''}
+              </div>
+            ` : ''}
+
+            <div class="photo-upload-box" style="margin-top:8px;">
+              <label style="font-weight:700; display:block; margin-bottom:4px;">📷 Odometer Photo Evidence (Primary):</label>
+              <input type="file" accept="image/*" capture="environment" onchange="handlePhotoFile('fuelOdo', this)">
+              ${photoCache.fuelOdo ? `<img class="photo-preview" src="${photoCache.fuelOdo}" alt="Odometer photo">` : '<div style="color:#64748b; margin-top:4px;">Capture dashboard odometer meter photo.</div>'}
+            </div>
+
+            <div class="input-row" style="margin-top:8px;">
+              <label>Odometer Reading (Secondary / Optional if Photo Captured):</label>
+              <input type="number" id="drv-fuel-odo" value="${veh ? Number(veh.currentOdometerKm) + 25 : ''}" placeholder="Optional KM reading">
+            </div>
+
+            <div class="input-row">
+              <label>Timestamp:</label>
+              <input type="text" id="drv-fuel-ts" value="${new Date().toISOString()}" readonly style="background:#f8fafc;">
+            </div>
+
+            <button class="btn-action btn-blue" onclick="submitDriverFuel()">${fuelDidRefuel ? 'Save Fuel Log & Photos' : 'Submit Odometer Check (No Refuel)'}</button>
+          </div>
+
+          <div style="font-size: 12px; font-weight: 700; margin-bottom: 6px; color: #475569;">Fuel Logs (${myLogs.length}) | Checks (${fuelChecks.length})</div>
+          ${myLogs.length === 0 ? '<div class="card" style="font-size:12px; color:#64748b;">No fuel logs recorded yet.</div>' : myLogs.slice(0, 5).map(f => `
+            <div class="card" style="font-size: 11px;">
+              <div style="display:flex; justify-content:space-between;">
+                <strong>${f.litersFilled} L</strong>
+                <strong style="color:#059669;">Total Paid: LKR ${Number(f.totalCostLkr).toLocaleString()}</strong>
+              </div>
+              <div style="color:#64748b;">${f.currentOdometerKm ? `Odo: ${f.currentOdometerKm} KM | ` : ''}${new Date(f.refuelDate).toLocaleString()}</div>
+              <div style="margin-top:4px;">
+                ${f.odometerPhotoUrl ? '📷 Odo Photo ' : ''}${f.meterPhotoAfterUrl ? '📷 Pump Photo' : ''}
+              </div>
+            </div>
+          `).join('')}
+        `;
+      } else if (currentTab === 'cash') {
+        const unpaidInvs = invoices.filter(i => Number(i.outstandingBalanceLkr || 0) > 0);
+        const completedJobsList = jobs.filter(j => j.serviceStatus === 'completed');
+
+        area.innerHTML = `
+          <div class="pill-row" style="margin-top:0;">
+            <div class="pill ${subCashView==='cash'?'active':''}" onclick="subCashView='cash'; render();">💵 Cash & Handover</div>
+            <div class="pill ${subCashView==='receipt'?'active':''}" onclick="subCashView='receipt'; render();">🧾 Extra Receipt</div>
+            <div class="pill ${subCashView==='salary'?'active':''}" onclick="subCashView='salary'; render();">💼 My Salary</div>
+          </div>
+
+          ${subCashView === 'cash' ? `
+            <div class="card" style="border-left:4px solid #2563eb;">
+              <div style="font-size:11px; font-weight:700; color:#1e3a8a; text-transform:uppercase;">Driver Company Cash Balance (Verified)</div>
+              <div style="font-size:24px; font-weight:800; color:#1e3a8a; margin:4px 0;">LKR ${Number(cashSummary.verifiedCompanyCashBalanceLkr || 0).toLocaleString()}</div>
+              <div style="font-size:11px; color:#475569; line-height:1.6;">
+                + Job Cash Collected: <strong>LKR ${Number(cashSummary.cashCollectedFromJobsLkr || 0).toLocaleString()}</strong><br>
+                + Additional Cash Receipts: <strong>LKR ${Number(cashSummary.additionalCashReceiptsLkr || 0).toLocaleString()}</strong><br>
+                - Verified Cash Handovers: <strong>LKR ${Number(cashSummary.verifiedHandoversLkr || 0).toLocaleString()}</strong><br>
+                - Approved Expenses: <strong>LKR ${Number(cashSummary.approvedExpensesLkr || 0).toLocaleString()}</strong>
+              </div>
+              <div style="margin-top:6px; padding:6px; background:#fef3c7; border-radius:6px; font-size:11px; color:#92400e;">
+                ⏳ Pending Verification Handovers: <strong>LKR ${Number(cashSummary.pendingHandoversLkr || 0).toLocaleString()}</strong> (does not reduce balance until Admin verifies)
+              </div>
+            </div>
+
+            <div class="card">
+              <h3 style="font-size:14px; margin-bottom:8px;">Submit Cash Handover to Office</h3>
+              <div class="input-row">
+                <label>Handover Amount (LKR) *</label>
+                <input type="number" id="driver-handover-amount" value="${Number(cashSummary.verifiedCompanyCashBalanceLkr || 0) > 0 ? cashSummary.verifiedCompanyCashBalanceLkr : ''}" placeholder="Enter cash amount handed over">
+              </div>
+              <div class="input-row">
+                <label>Handover Notes (Optional):</label>
+                <input type="text" id="driver-handover-notes" placeholder="Shift envelope ref or notes">
+              </div>
+              <button class="btn-action btn-sky" onclick="submitHandover()">Submit Handover (Pending Verification)</button>
+            </div>
+
+            <div style="font-size:12px; font-weight:700; color:#475569; margin-bottom:6px;">Handover History (${(cashSummary.handoverHistory || []).length})</div>
+            ${(cashSummary.handoverHistory || []).length === 0 ? '<div class="card" style="font-size:12px; color:#64748b;">No cash handovers submitted yet.</div>' : (cashSummary.handoverHistory || []).map(h => `
+              <div class="card" style="font-size:11px;">
+                <div style="display:flex; justify-content:space-between;">
+                  <strong>${h.handoverNumber} (${h.shiftDate})</strong>
+                  <span class="badge badge-${h.verificationStatus}">${h.verificationStatus}</span>
+                </div>
+                <div style="font-weight:700; color:#0f172a; margin-top:2px;">LKR ${Number(h.netCashHandedOverLkr).toLocaleString()}</div>
+              </div>
+            `).join('')}
+          ` : ''}
+
+          ${subCashView === 'receipt' ? `
+            <div class="card">
+              <h3 style="font-size:14px; color:#0f766e; margin-bottom:4px;">🧾 Additional Customer Cash Receipt</h3>
+              <p style="font-size:11px; color:#64748b; margin-bottom:10px;">Collect cash for a previously completed job or pending customer balance. Adds to Company Cash Held separately from salary.</p>
+              <div class="input-row">
+                <label>Customer *</label>
+                <select id="rec-cust-id">
+                  ${customers.map(c => `<option value="${c.id}">${c.name} (${c.customerCode})</option>`).join('')}
+                </select>
+              </div>
+              <div class="input-row">
+                <label>Completed Job (Optional link):</label>
+                <select id="rec-job-id">
+                  <option value="">Previous / General Customer Balance</option>
+                  ${completedJobsList.map(j => `<option value="${j.id}">${j.jobNumber} (${j.jobDate})</option>`).join('')}
+                </select>
+              </div>
+              ${unpaidInvs.length > 0 ? `
+                <div class="input-row">
+                  <label>Unpaid Invoice (Optional link):</label>
+                  <select id="rec-inv-id">
+                    <option value="">Auto / Customer Balance</option>
+                    ${unpaidInvs.map(i => `<option value="${i.id}">${i.invoiceNumber} — LKR ${Number(i.outstandingBalanceLkr).toLocaleString()}</option>`).join('')}
+                  </select>
+                </div>
+              ` : ''}
+              <div class="input-row">
+                <label>Cash Amount Collected (LKR) *</label>
+                <input type="number" id="rec-amount" placeholder="e.g. 19000">
+              </div>
+              <div class="input-row">
+                <label>Receipt Reference *</label>
+                <input type="text" id="rec-ref" placeholder="Unique manual receipt #">
+              </div>
+              <button class="btn-action btn-green" onclick="submitAdditionalReceipt()">Record Additional Cash Receipt</button>
+            </div>
+          ` : ''}
+
+          ${subCashView === 'salary' ? `
+            <div class="card" style="border-left:4px solid #059669;">
+              <div style="font-size:11px; font-weight:700; color:#065f46; text-transform:uppercase;">Driver Salary Summary (Separate from Cash Held)</div>
+              <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:6px; margin-top:8px; text-align:center;">
+                <div style="background:#f0fdf4; padding:8px; border-radius:6px;">
+                  <div style="font-size:10px; color:#166534;">EARNED</div>
+                  <div style="font-size:13px; font-weight:800; color:#059669;">LKR ${Number(salarySummary.earnedTotalLkr || 0).toLocaleString()}</div>
+                </div>
+                <div style="background:#fffbeb; padding:8px; border-radius:6px;">
+                  <div style="font-size:10px; color:#92400e;">PENDING</div>
+                  <div style="font-size:13px; font-weight:800; color:#d97706;">LKR ${Number(salarySummary.pendingSalaryLkr || 0).toLocaleString()}</div>
+                </div>
+                <div style="background:#ecfdf5; padding:8px; border-radius:6px;">
+                  <div style="font-size:10px; color:#065f46;">PAID</div>
+                  <div style="font-size:13px; font-weight:800; color:#047857;">LKR ${Number(salarySummary.paidSalaryLkr || 0).toLocaleString()}</div>
+                </div>
+              </div>
+            </div>
+
+            <div style="font-size:12px; font-weight:700; color:#475569; margin-bottom:6px;">Salary Transactions (${(salarySummary.transactions || []).length})</div>
+            ${(salarySummary.transactions || []).length === 0 ? '<div class="card" style="font-size:12px; color:#64748b;">No salary transactions yet. Complete a job to earn turn salary.</div>' : (salarySummary.transactions || []).map(t => `
+              <div class="card" style="font-size:11px;">
+                <div style="display:flex; justify-content:space-between;">
+                  <strong>${t.jobNumber || t.jobId}</strong>
+                  <span class="badge badge-${t.status}">${t.status}</span>
+                </div>
+                <div style="display:flex; justify-content:space-between; margin-top:3px;">
+                  <span>${t.loadsCount || 1} turn(s) @ LKR ${Number(t.ratePerTurnLkr || 0).toLocaleString()}</span>
+                  <strong style="color:#059669;">LKR ${Number(t.amountLkr || 0).toLocaleString()}</strong>
+                </div>
+              </div>
+            `).join('')}
+          ` : ''}
+        `;
+      }
+    }
+
+    function selectJob(id) {
+      activeJobId = id;
+      setTab('active');
+    }
+
+    function setDisposalCategory(cat) {
+      selectedDisposalCategory = cat;
+      if (cat === 'government_plant') {
+        refreshGovBalancePreview().then(() => render());
+      } else {
+        govBalanceState = null;
+        render();
+      }
+    }
+
+    async function acceptJob(jobId, fromActiveTab = false) {
+      activeJobId = jobId;
+      const job = jobs.find(j => j.id === jobId);
+      const veh = job ? getVehicle(job.vehicleId) : getDriverVehicle();
+      const odoInput = fromActiveTab ? document.getElementById('driver-start-odo')?.value : null;
+      const odometerKm = parseInt(odoInput || (veh && veh.currentOdometerKm) || '0', 10) || undefined;
+      const userNotes = fromActiveTab ? document.getElementById('driver-job-notes')?.value : (job && job.notes);
+      const notes = (userNotes && userNotes.trim()) ? userNotes.trim() : 'Job accepted by driver';
+
+      const res = await fetch(`${API_BASE}/jobs/transition`, {
+        method: 'POST',
+        headers: apiHeaders(),
+        body: JSON.stringify({ jobId, newStatus: 'en_route', odometerKm, loadFraction: selectedLoadFraction, notes })
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        return alert(`Failed to accept job: ${err.error || res.status}`);
+      }
+      await loadData(true);
+      setTab('active');
+    }
+
+    async function moveStatus(jobId, newStatus) {
+      const notesVal = document.getElementById('driver-job-notes')?.value?.trim();
+      const extra = { loadFraction: selectedLoadFraction };
+      if (notesVal) extra.notes = notesVal;
+      if (newStatus === 'on_site' && photoCache.pre) {
+        extra.preSuctionPhotoUrl = photoCache.pre;
+      }
+      const res = await fetch(`${API_BASE}/jobs/transition`, {
+        method: 'POST',
+        headers: apiHeaders(),
+        body: JSON.stringify({ jobId, newStatus, ...extra })
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        return alert(`Failed to update job status: ${err.error || res.status}`);
+      }
+      if (newStatus === 'on_site') photoCache.pre = null;
+      await loadData(true);
+    }
+
+    async function completeJob(jobId) {
+      const liters = parseInt(document.getElementById('driver-liters')?.value || '0', 10) || undefined;
+      const odoRaw = document.getElementById('driver-odo')?.value;
+      const odometerKm = odoRaw ? parseInt(odoRaw, 10) : undefined;
+      const notesVal = document.getElementById('driver-job-notes')?.value?.trim() || 'Completed service trip';
+      const res = await fetch(`${API_BASE}/jobs/transition`, {
+        method: 'POST',
+        headers: apiHeaders(),
+        body: JSON.stringify({
+          jobId,
+          newStatus: 'completed',
+          loadFraction: selectedLoadFraction,
+          litersPumped: liters,
+          odometerKm,
+          notes: notesVal,
+          postSuctionPhotoUrl: photoCache.post || undefined
+        })
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        return alert(`Failed to complete job: ${err.error || res.status}`);
+      }
+      photoCache.post = null;
+      photoCache.odoJob = null;
+      alert('Job completed and salary transaction recorded!');
+      await loadData(true);
+    }
+
+    async function collectPayment(customerId, currentJobId) {
+      const amount = parseFloat(document.getElementById('driver-pay-amount')?.value || '0');
+      const d = activeDriver();
+      if (!d) return alert('No driver profile loaded');
+      if (!amount || amount <= 0) return alert('Enter a positive payment amount.');
+
+      const payload = {
+        customerId,
+        currentJobId,
+        amountLkr: amount,
+        paymentMethod: selectedPaymentOption,
+        bankReference: document.getElementById('driver-pay-ref')?.value?.trim() || null,
+        chequeNumber: document.getElementById('driver-cheque-no')?.value?.trim() || null,
+        chequeBank: document.getElementById('driver-cheque-bank')?.value?.trim() || null,
+        notes: document.getElementById('driver-pay-note')?.value?.trim() || null,
+        timestamp: new Date().toISOString(),
+        collectedByDriverId: d.id
+      };
+
+      const res = await fetch(`${API_BASE}/payments`, {
+        method: 'POST',
+        headers: apiHeaders(),
+        body: JSON.stringify(payload)
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        return alert(`Payment recording failed: ${err.error || res.status}`);
+      }
+      alert(`Payment of LKR ${amount.toLocaleString()} recorded!`);
+      await loadData(true);
+    }
+
+    async function submitPendingPaymentReport(customerId, jobId) {
+      const d = activeDriver();
+      const reason = document.getElementById('pay-pending-reason')?.value;
+      const note = document.getElementById('pay-pending-note')?.value?.trim() || null;
+      const res = await fetch(`${API_BASE}/payments/pending-report`, {
+        method: 'POST',
+        headers: apiHeaders(),
+        body: JSON.stringify({
+          customerId,
+          jobId,
+          driverId: d ? d.id : null,
+          reason,
+          note,
+          timestamp: new Date().toISOString()
+        })
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        return alert(`Failed to mark pending: ${err.error || res.status}`);
+      }
+      alert('Payment marked Pending for Office review.');
+      await loadData(true);
+    }
+
+    async function submitAdditionalReceipt() {
+      const d = activeDriver();
+      if (!d) return alert('No driver profile loaded');
+      const customerId = document.getElementById('rec-cust-id')?.value;
+      const currentJobId = document.getElementById('rec-job-id')?.value || null;
+      const invoiceId = document.getElementById('rec-inv-id')?.value || null;
+      const amountLkr = parseFloat(document.getElementById('rec-amount')?.value || '0');
+      const bankReference = document.getElementById('rec-ref')?.value?.trim() || '';
+      if (!customerId || !amountLkr || amountLkr <= 0 || !bankReference) {
+        return alert('Customer, positive amount, and receipt reference are required.');
+      }
+
+      const res = await fetch(`${API_BASE}/payments`, {
+        method: 'POST',
+        headers: apiHeaders(),
+        body: JSON.stringify({
+          customerId,
+          currentJobId,
+          invoiceId,
+          amountLkr,
+          paymentMethod: 'cash',
+          bankReference,
+          isPreviousPendingCollection: true,
+          collectedByDriverId: d.id,
+          timestamp: new Date().toISOString()
+        })
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        return alert(`Receipt rejected: ${err.error || res.status}`);
+      }
+      alert(`Additional Cash Receipt of LKR ${amountLkr.toLocaleString()} added to Company Cash Held!`);
+      subCashView = 'cash';
+      await loadData(true);
+    }
+
+    async function submitDisposalUnloading() {
+      const d = activeDriver();
+      const vehicleId = getDriverVehicle()?.id;
+      if (!d || !vehicleId) return alert('Driver or vehicle missing.');
+
+      const payload = {
+        destinationCategory: selectedDisposalCategory,
+        destinationSiteId: selectedDisposalCategory === 'government_plant' ? selectedGovSiteId : (selectedDisposalCategory === 'private_plant' ? selectedPrivateSiteId : null),
+        destinationTankId: selectedDisposalCategory === 'internal_stock_tank' ? selectedStockTankId : null,
+        destinationName: selectedDisposalCategory === 'other' ? document.getElementById('unl-other-name')?.value?.trim() : null,
+        sourceJobId: document.getElementById('unl-job-id')?.value || null,
+        vehicleId,
+        driverId: d.id,
+        loadFraction: selectedLoadFraction,
+        volumeLiters: parseInt(document.getElementById('unl-volume')?.value || '0', 10),
+        movementDate: document.getElementById('unl-datetime')?.value || new Date().toISOString(),
+        disposalFeePaidLkr: parseFloat(document.getElementById('unl-fee')?.value || '0'),
+        plantPaymentMethod: selectedPlantPayMethod,
+        plantPaymentPending: selectedPlantPayMethod === 'pending',
+        pendingReason: document.getElementById('unl-pending-reason')?.value?.trim() || null,
+        receiptVoucherNumber: document.getElementById('unl-voucher')?.value?.trim() || null,
+        receiptPhotoUrl: photoCache.disposalReceipt || null,
+        notes: document.getElementById('unl-notes')?.value?.trim() || null
+      };
+
+      const res = await fetch(`${API_BASE}/disposal-unloadings`, {
+        method: 'POST',
+        headers: apiHeaders(),
+        body: JSON.stringify(payload)
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        return alert(`Failed to save unloading: ${err.error || res.status}`);
+      }
+      photoCache.disposalReceipt = null;
+      alert('Unloading transaction recorded!');
+      await loadData(true);
+    }
+
+    async function submitDriverFuel() {
+      const d = activeDriver();
+      if (!d) return alert('No driver profile loaded');
+      const vehicleId = document.getElementById('drv-fuel-veh')?.value;
+      const odoRaw = document.getElementById('drv-fuel-odo')?.value;
+      const currentOdometerKm = odoRaw ? parseInt(odoRaw, 10) : 0;
+      const refuelDate = document.getElementById('drv-fuel-ts')?.value || new Date().toISOString();
+
+      if (!fuelDidRefuel) {
+        if (!photoCache.fuelOdo && !currentOdometerKm) {
+          return alert('Capture odometer photo evidence or enter odometer reading.');
+        }
+        const res = await fetch(`${API_BASE}/fuel-logs`, {
+          method: 'POST',
+          headers: apiHeaders(),
+          body: JSON.stringify({
+            didRefuel: false,
+            vehicleId,
+            driverId: d.id,
+            currentOdometerKm: currentOdometerKm || undefined,
+            odometerPhotoUrl: photoCache.fuelOdo || null,
+            refuelDate
+          })
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          return alert(`Odometer check failed: ${err.error || res.status}`);
+        }
+        photoCache.fuelOdo = null;
+        alert('No-refuel odometer check logged!');
+        return loadData(true);
+      }
+
+      const litersFilled = parseFloat(document.getElementById('drv-fuel-liters')?.value || '0');
+      const totalCostLkr = parseFloat(document.getElementById('drv-fuel-total')?.value || '0');
+      if (!litersFilled || litersFilled <= 0 || !totalCostLkr || totalCostLkr <= 0) {
+        return alert('Enter positive Litres and Total Amount Paid.');
+      }
+
+      const res = await fetch(`${API_BASE}/fuel-logs`, {
+        method: 'POST',
+        headers: apiHeaders(),
+        body: JSON.stringify({
+          didRefuel: true,
+          vehicleId,
+          driverId: d.id,
+          litersFilled,
+          totalCostLkr,
+          currentOdometerKm,
+          odometerPhotoUrl: photoCache.fuelOdo || null,
+          meterPhotoAfterUrl: photoCache.fuelPump || null,
+          refuelDate
+        })
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        return alert(`Fuel log failed: ${err.error || res.status}`);
+      }
+      photoCache.fuelOdo = null;
+      photoCache.fuelPump = null;
+      alert('Fuel record & photo evidence saved!');
+      await loadData(true);
+    }
+
+    async function submitHandover() {
+      const d = activeDriver();
+      if (!d) return alert('No driver profile loaded');
+      const amount = parseFloat(document.getElementById('driver-handover-amount')?.value || '0');
+      if (!amount || amount <= 0) return alert('Enter a positive handover amount.');
+      const notes = document.getElementById('driver-handover-notes')?.value?.trim() || null;
+
+      const res = await fetch(`${API_BASE}/handovers`, {
+        method: 'POST',
+        headers: apiHeaders(),
+        body: JSON.stringify({
+          driverId: d.id,
+          amountLkr: amount,
+          shiftDate: new Date().toISOString().split('T')[0],
+          notes,
+          clientRequestId: `hnd-${d.id}-${amount}-${Date.now()}`
+        })
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        return alert(`Handover rejected: ${err.error || res.status}`);
+      }
+      alert('Shift handover submitted (Pending Admin Verification).');
+      await loadData(true);
+    }
+
+    checkHealth().then(ok => {
+      if (ok) loadData(true);
+    });
+    setInterval(() => loadData(false), 5000);
+  </script>
+</body>
+</html>

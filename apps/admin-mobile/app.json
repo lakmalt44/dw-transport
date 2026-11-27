@@ -1,0 +1,28 @@
+{
+  "expo": {
+    "name": "Gully Bowser Management",
+    "slug": "gully-bowser-admin",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "scheme": "gullybowseradmin",
+    "splash": {
+      "resizeMode": "contain",
+      "backgroundColor": "#1E3A8A"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.gullybowser.admin"
+    },
+    "android": {
+      "package": "com.gullybowser.admin",
+      "adaptiveIcon": {
+        "backgroundColor": "#1E3A8A"
+      }
+    },
+    "notification": {
+      "icon": "./assets/notification-icon.png",
+      "color": "#1E3A8A"
+    }
+  }
+}

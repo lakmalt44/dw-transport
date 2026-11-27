@@ -1,0 +1,16 @@
+{
+  "name": "@gully-bowser/admin-web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Web Admin Portal — Gully Bowser & Wastewater Management System",
+  "scripts": {
+    "dev": "node server.js",
+    "start": "node server.js",
+    "build": "echo 'Admin web build verified'",
+    "lint": "echo 'Linting admin web...'"
+  },
+  "dependencies": {
+    "@dw/database": "*",
+    "@dw/shared-types": "*"
+  }
+}

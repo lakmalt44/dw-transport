@@ -1,8 +1,8 @@
 {
-  "name": "dw-transport-management-system",
+  "name": "gully-bowser-management-system",
   "version": "0.1.0",
   "private": true,
-  "description": "Cloud-based Gully Bowser & Transport Service Management System for DW Transport (Sri Lanka)",
+  "description": "Commercial Multi-Tenant Cloud Platform for Gully Bowser & Wastewater Management Companies",
   "workspaces": [
     "apps/*",
     "packages/*"
@@ -12,8 +12,9 @@
     "build": "echo \"Building workspace...\""
   },
   "keywords": [
-    "dw-transport",
     "gully-bowser",
+    "gully-bowser-saas",
+    "wastewater-management",
     "sludge-management",
     "sri-lanka",
     "nextjs",
@@ -21,6 +22,6 @@
     "expo",
     "supabase"
   ],
-  "author": "DW Transport",
+  "author": "Gully Bowser & Wastewater Management System",
   "license": "UNLICENSED"
 }

@@ -1,5 +1,5 @@
 /**
- * Automated Test Suite for DW Transport Business Document & Letter Management Module
+ * Automated Test Suite for Gully Bowser & Wastewater Management System — Document Engine
  * Tests:
  * 1. Quotation calculation (loads, liters, unit pricing, tiered discounts, VAT inclusive/exclusive, grand total).
  * 2. Quotation to invoice conversion & duplicate prevention.
@@ -259,9 +259,9 @@ runTest('Unicode engine: preserves Sinhala text, bandi akuru (ZWJ ligatures), an
   assert.strictEqual(sanitized, sinhalaSample);
 
   // Detect languages
-  assert.strictEqual(detectLanguage('ඩී.ඩබ්ලිව්. ට්‍රාන්ස්පෝර්ට්'), 'si');
-  assert.strictEqual(detectLanguage('DW Transport Gully Bowser'), 'en');
-  assert.strictEqual(detectLanguage('DW Transport - ගලි සේවාව'), 'mixed');
+  assert.strictEqual(detectLanguage('ගලි බවුසර් සේවාව'), 'si');
+  assert.strictEqual(detectLanguage('Gully Bowser Management System'), 'en');
+  assert.strictEqual(detectLanguage('Gully Bowser - ගලි සේවාව'), 'mixed');
 
   // Strip control characters while keeping Sinhala & ZWJ
   const dirty = 'ට්‍රාන්ස්\x07පෝර්ට්\x1F';

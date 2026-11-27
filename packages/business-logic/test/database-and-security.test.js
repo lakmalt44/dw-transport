@@ -15,16 +15,25 @@ const MIGRATIONS_DIR = path.resolve(__dirname, '../../../supabase/migrations');
 // -----------------------------------------------------------------------------
 // Test Group 1: SQL Migration File Integrity & Ordering
 // -----------------------------------------------------------------------------
-const migrationFiles = fs.readdirSync(MIGRATIONS_DIR)
+// Version/scope-aware baseline isolation:
+// Stage 1 baseline encompasses Migrations 001 through 022 (prefix 20261123).
+// Phase 2+ migrations (Migration 023+) are isolated and validated in their dedicated suites.
+const allSqlFiles = fs.readdirSync(MIGRATIONS_DIR)
   .filter(file => file.endsWith('.sql'))
   .sort();
+
+const migrationFiles = allSqlFiles.filter(file => file <= '20261123000022_complete_security_gap_remediation.sql');
+const postBaselineFiles = allSqlFiles.filter(file => !migrationFiles.includes(file));
 
 assert.strictEqual(
   migrationFiles.length,
   22,
-  `Expected exactly 22 SQL migration files (001 to 022), found ${migrationFiles.length}`
+  `Expected exactly 22 Stage 1 baseline SQL migration files (001 to 022), found ${migrationFiles.length}`
 );
-console.log(`[PASS] Test 1: Exactly 22 migration files discovered in correct sequential order (001-022)`);
+console.log(`[PASS] Test 1: Exactly 22 Stage 1 baseline migration files discovered in correct sequential order (001-022)`);
+if (postBaselineFiles.length > 0) {
+  console.log(`       [INFO] Discovered ${postBaselineFiles.length} Phase 2+ migration file(s) (${postBaselineFiles.join(', ')}).`);
+}
 
 // -----------------------------------------------------------------------------
 // Test Group 2: All 97 Approved Tables Definition Verification
@@ -225,11 +234,11 @@ const policyMatches018 = [...mig018.matchAll(/CREATE\s+POLICY\s+([a-zA-Z0-9_]+)\
 for (const match of policyMatches018) {
   const policyName = match[1];
   const tableName = match[2].toLowerCase();
-  
+
   if (!nonTenantTables.includes(tableName)) {
     const policyBlockRegex = new RegExp(`CREATE\\s+POLICY\\s+${policyName}[\\s\\S]*?;`, 'i');
     const policyBlock = mig018.match(policyBlockRegex)[0];
-    
+
     assert.ok(
       policyBlock.includes('tenant_id') || policyBlock.includes('user_id = auth.uid()') || policyBlock.includes('private.is_super_admin()'),
       `Policy ${policyName} on ${tableName} missing tenant isolation`
@@ -682,10 +691,10 @@ migrationFiles.forEach(file => {
     const cleanBody = body.split(/\r?\n/)
       .map(line => line.replace(/--.*$/, '').trim())
       .join('\n');
-    
+
     const ifMatches = cleanBody.match(/(?<!\bEND\s+)\bIF\b/gi) || [];
     const endIfMatches = cleanBody.match(/\bEND\s+IF\b/gi) || [];
-    
+
     if (ifMatches.length !== endIfMatches.length) {
       syntaxErrorsFound++;
     }

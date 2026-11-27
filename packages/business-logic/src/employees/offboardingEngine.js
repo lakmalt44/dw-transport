@@ -1,6 +1,6 @@
 /**
  * Employee Offboarding Engine & Three-Account Balance Verification
- * DW Transport Multi-Tenant SaaS Platform
+ * Gully Bowser & Wastewater Management System
  */
 
 function prepareOffboardingChecklist(employee, financialLedgers = {}, operationalTasks = {}, assets = {}) {

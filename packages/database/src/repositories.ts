@@ -73,3 +73,18 @@ export class EmployeeRepository {
     return data;
   }
 }
+
+// Re-export modular persistent repositories implemented in ./repositories/
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const persistentRepos = require('./repositories/index.js');
+export const {
+  RepositoryError,
+  CustomersRepository,
+  BookingsRepository,
+  JobsRepository,
+  FleetRepository,
+  InvoicesRepository,
+  PaymentsRepository,
+  CashHandoversRepository,
+  FuelLogsRepository
+} = persistentRepos;

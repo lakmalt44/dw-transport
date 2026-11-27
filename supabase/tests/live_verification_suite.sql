@@ -1,5 +1,5 @@
 -- ==============================================================================
--- DW Transport SaaS — Live PostgreSQL Runtime Security Verification Suite
+-- Gully Bowser & Wastewater Management System — Live Runtime Security Verification
 -- Target: Supabase Cloud PostgreSQL 17 (dw-transport-dev-test / vvmnoeqldhtpogozyfnn)
 -- ==============================================================================
 
@@ -13,7 +13,7 @@ DECLARE
     v_auth_custom_func_count INT;
 BEGIN
     RAISE NOTICE '===============================================================';
-    RAISE NOTICE '>>> DW Transport SaaS: Live Database Structural Verification';
+    RAISE NOTICE '>>> Gully Bowser & Wastewater Management System: Live Database Verification';
     RAISE NOTICE '===============================================================';
 
     -- 1. Verify Applied Migrations
@@ -104,7 +104,7 @@ DECLARE
     v_caught_exception BOOLEAN := FALSE;
 BEGIN
     RAISE NOTICE '===============================================================';
-    RAISE NOTICE '>>> DW Transport SaaS: Live Database Security Invariant Tests';
+    RAISE NOTICE '>>> Gully Bowser & Wastewater Management System: Security Invariant Tests';
     RAISE NOTICE '===============================================================';
 
     -- Setup: Create Test Tenants

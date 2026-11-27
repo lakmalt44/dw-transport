@@ -1,5 +1,5 @@
 -- ==============================================================================
--- DW Transport SaaS — Gate 12 Live Runtime Security Scenarios
+-- Gully Bowser & Wastewater Management System — Live Runtime Security Scenarios
 -- ==============================================================================
 
 DO $$
