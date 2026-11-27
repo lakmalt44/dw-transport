@@ -139,24 +139,25 @@ assert(metrics.completedJobsToday >= 2, 'Completed jobs count must reflect newly
 assert(metrics.totalRevenueTodayLkr >= 57000.0, 'Revenue today must reflect recorded payments');
 console.log('[PASS] Dashboard Metrics: Calculated correctly across fleet and finance');
 
-// 10. Government Plant Balance Rule vs Other Unloading Locations
+// 10. Load-Based Vehicle-Specific Government Plant Balance Rule vs Other Unloading Locations
 const sites = service.getDisposalSites();
 const govSite = sites.find(s => s.siteType === 'municipal_plant');
 const privSite = sites.find(s => s.siteType !== 'municipal_plant');
 assert(govSite && privSite, 'Must have both Government Plant and non-Government disposal sites');
 
-// Unconfigured plant capacity reports missing schema cleanly without inventing numbers
-const unconfGov = service.getGovernmentPlantBalance(govSite.id, 3750);
+// Unconfigured vehicle+plant allocation reports missing config honestly without inventing loads
+const unconfGov = service.getGovernmentPlantBalance(govSite.id, { vehicleId: vehicles[0].id, currentLoadFraction: 0.75 });
 assert.strictEqual(unconfGov.isGovernmentPlant, true);
-assert.strictEqual(unconfGov.capacityConfigured, false);
-assert.strictEqual(unconfGov.previousAvailableCapacityLiters, null);
-assert.strictEqual(unconfGov.updatedRemainingCapacityLiters, null);
+assert.strictEqual(unconfGov.balanceModel, 'load_based');
+assert.strictEqual(unconfGov.allocationConfigured, false);
+assert.strictEqual(unconfGov.previousRemainingLoads, null);
+assert.strictEqual(unconfGov.updatedRemainingLoads, null);
 
 // Non-Government site NEVER exposes Government Plant balance
-const nonGovCheck = service.getGovernmentPlantBalance(privSite.id, 5000);
+const nonGovCheck = service.getGovernmentPlantBalance(privSite.id, { vehicleId: vehicles[0].id, currentLoadFraction: 1 });
 assert.strictEqual(nonGovCheck.isGovernmentPlant, false);
 
-// Record actual unloading at Gov Plant (3/4 Load) & verify actual unloaded transaction sum
+// Record actual unloading at Gov Plant (3/4 Load) without inventing liters
 const unl1 = service.recordDisposalUnloading({
   destinationCategory: 'government_plant',
   destinationSiteId: govSite.id,
@@ -168,16 +169,25 @@ const unl1 = service.recordDisposalUnloading({
 });
 assert.strictEqual(unl1.loadFraction, 0.75);
 assert.strictEqual(unl1.loadFractionLabel, '3/4 Load');
-assert.strictEqual(unl1.volumeLiters, 3750);
-assert.strictEqual(service.getGovernmentPlantBalance(govSite.id, 2500).previouslyUnloadedLiters, 3750);
+assert.strictEqual(unl1.volumeLiters, null, 'Must never invent liters from tank capacity * loadFraction');
+assert.strictEqual(service.getGovernmentPlantBalance(govSite.id, { vehicleId: vehicles[0].id, currentLoadFraction: 0.5 }).previouslyUnloadedLoads, 0.75);
 
-// Configure real capacity on site fixture & verify exact arithmetic: previous - current
-govSite.configuredCapacityLiters = 50000;
-const confGov = service.getGovernmentPlantBalance(govSite.id, 2500);
-assert.strictEqual(confGov.previousAvailableCapacityLiters, 46250);
-assert.strictEqual(confGov.updatedRemainingCapacityLkr || confGov.updatedRemainingCapacityLiters, 43750);
+// Configure Admin Vehicle x Plant Load Allocation & verify strict per-vehicle isolation
+service.setVehiclePlantAllocation({ vehicleId: vehicles[0].id, disposalSiteId: govSite.id, allocatedLoads: 10 }, { role: 'admin' });
+if (vehicles[1]) {
+  service.setVehiclePlantAllocation({ vehicleId: vehicles[1].id, disposalSiteId: govSite.id, allocatedLoads: 5 }, { role: 'admin' });
+}
+const confGovV1 = service.getGovernmentPlantBalance(govSite.id, { vehicleId: vehicles[0].id, currentLoadFraction: 0.5 });
+assert.strictEqual(confGovV1.allocationConfigured, true);
+assert.strictEqual(confGovV1.allocatedLoads, 10);
+assert.strictEqual(confGovV1.previousRemainingLoads, 9.25);
+assert.strictEqual(confGovV1.updatedRemainingLoads, 8.75);
+if (vehicles[1]) {
+  const confGovV2 = service.getGovernmentPlantBalance(govSite.id, { vehicleId: vehicles[1].id, currentLoadFraction: 1 });
+  assert.strictEqual(confGovV2.previousRemainingLoads, 5, 'Vehicle 2 balance must remain isolated from Vehicle 1 unloadings');
+}
 
-// Internal Stock Tank unloading must NOT expose Gov balance and updates tank volume cleanly
+// Internal Stock Tank unloading must NOT expose Gov balance and updates tank volume when liters provided
 const tank = service.getStockTanks()[0];
 const prevTankVol = tank.currentVolumeLiters;
 const unlTank = service.recordDisposalUnloading({
@@ -186,12 +196,13 @@ const unlTank = service.recordDisposalUnloading({
   vehicleId: vehicles[0].id,
   driverId: drivers[0].id,
   loadFraction: 0.5,
+  volumeLiters: 2500,
   plantPaymentMethod: 'free'
 });
 assert.strictEqual(unlTank.governmentPlantBalanceSnapshot, null);
 assert.strictEqual(unlTank.volumeLiters, 2500);
 assert.strictEqual(service.getStockTanks()[0].currentVolumeLiters, prevTankVol + 2500);
-console.log('[PASS] Government Plant Balance Rule & 4-destination Unloading transactions verified');
+console.log('[PASS] Load-Based Vehicle-Specific Government Plant Balance Rule & Unloading verified');
 
 // 11. Driver Salary Transaction Deduplication & Separate Company Cash Balance
 const salBefore = service.getDriverSalarySummary(drivers[0].id);
@@ -294,6 +305,58 @@ const fNo = service.recordFuelLog({
 assert.strictEqual(fNo.didRefuel, false);
 console.log('[PASS] Emergency message, Can Do / Cannot Do Job, Pending payment, and Fuel Yes/No verified');
 
+// 13. Vehicle Switching, Accept Job, Admin-Set Job Price, Repair & Service Requests, Notifications, Daily Salary Breakdown
+const originalJobVehicleId = service.getJobById(job.id).vehicleId;
+if (vehicles[1]) {
+  const sw = service.switchActiveVehicle(drivers[0].id, vehicles[1].id);
+  assert.strictEqual(sw.activeVehicle.id, vehicles[1].id);
+  assert.strictEqual(service.getJobById(job.id).vehicleId, originalJobVehicleId, 'Vehicle switching must NEVER alter existing completed job vehicle');
+}
+
+const pricedJob = service.createJob({
+  customerId: newCust.id,
+  vehicleId: vehicles[0].id,
+  driverId: drivers[0].id,
+  jobPriceLkr: 24500.0
+}, { role: 'admin' });
+assert.strictEqual(pricedJob.jobPriceLkr, 24500.0);
+assert.throws(() => service.createJob({ customerId: newCust.id, vehicleId: vehicles[0].id, driverId: drivers[0].id, jobPriceLkr: 100 }, { role: 'driver' }), /Only administrators/i);
+service.acceptJob(pricedJob.id, { driverId: drivers[0].id });
+assert(service.getJobById(pricedJob.id).acceptedAt, 'acceptJob must record acceptedAt timestamp while keeping scheduled status until en_route');
+assert.strictEqual(service.getJobById(pricedJob.id).serviceStatus, 'scheduled');
+const pricedInv = service.createInvoiceFromJob(pricedJob.id);
+assert.strictEqual(pricedInv.totalAmountLkr, 24500.0, 'Invoice generation must honor Admin-set jobPriceLkr');
+
+const rep = service.submitRepairRequest({
+  vehicleId: vehicles[0].id,
+  driverId: drivers[0].id,
+  issueCategory: 'Vacuum Pump / Suction',
+  urgency: 'high',
+  description: 'Seal leak on suction manifold'
+});
+assert.strictEqual(rep.status, 'pending');
+assert.throws(() => service.updateRepairRequestStatus(rep.id, { status: 'completed' }, { role: 'driver' }), /Only administrators/i);
+const repUpd = service.updateRepairRequestStatus(rep.id, { status: 'in_progress', adminNotes: 'Workshop bay 2' }, { role: 'admin' });
+assert.strictEqual(repUpd.status, 'in_progress');
+
+const srv = service.submitServiceRequest({
+  vehicleId: vehicles[0].id,
+  driverId: drivers[0].id,
+  serviceType: 'Full Service & Oil Change',
+  odometerKm: 48400,
+  notes: '10,000 km service interval reached'
+});
+assert.strictEqual(srv.status, 'pending');
+
+const notifs = service.listNotifications(drivers[0].id);
+assert(Array.isArray(notifs) && notifs.length > 0);
+service.markNotificationRead(notifs[0].id);
+assert.strictEqual(service.listNotifications(drivers[0].id).find(n => n.id === notifs[0].id).isRead, true);
+
+const salDetails = service.getDriverSalarySummary(drivers[0].id, {});
+assert(Array.isArray(salDetails.dailyBreakdown) && salDetails.dailyBreakdown.length > 0, 'Daily salary breakdown must populate');
+console.log('[PASS] Vehicle Switch, Accept Job, Admin Price, Repair/Service, Notifications & Daily Salary verified');
+
 console.log('================================================================');
-console.log('ALL OPERATIONS SERVICE LIFECYCLE TESTS PASSED (12/12)');
+console.log('ALL OPERATIONS SERVICE LIFECYCLE TESTS PASSED (13/13)');
 console.log('================================================================');

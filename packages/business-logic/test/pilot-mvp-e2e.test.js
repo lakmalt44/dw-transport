@@ -10,7 +10,7 @@ console.log('===============================================================');
 console.log('DW Transport Pilot MVP — End-to-End Operational Verification');
 console.log('===============================================================\n');
 
-function makeRequest(method, path, body = null) {
+function makeRequest(method, path, body = null, extraHeaders = {}) {
   return new Promise((resolve, reject) => {
     const options = {
       hostname: 'localhost',
@@ -18,7 +18,8 @@ function makeRequest(method, path, body = null) {
       path: path,
       method: method,
       headers: {
-        'Content-Type': 'application/json'
+        'Content-Type': 'application/json',
+        ...extraHeaders
       }
     };
 
@@ -173,7 +174,7 @@ async function runE2ETests() {
       loadsCompleted: 1,
       odometerKm: 48285,
       notes: 'Tank emptied cleanly',
-      postSuctionPhotoUrl: 'https://images.unsplash.com/photo-1581092335397-9583fe92d232?auto=format&fit=crop&w=400&q=80'
+      postSuctionPhotoUrl: 'data:image/jpeg;base64,e2epostphoto'
     });
     assert.strictEqual(completeRes.status, 200);
     const finishedJob = completeRes.data;
@@ -256,10 +257,17 @@ async function runE2ETests() {
     const govSitesRes = await makeRequest('GET', '/api/disposal-sites');
     const govSite = govSitesRes.data.find(s => s.siteType === 'municipal_plant');
     const privSite = govSitesRes.data.find(s => s.siteType !== 'municipal_plant');
-    const govBal = await makeRequest('GET', `/api/disposal-sites/government-balance?siteId=${govSite.id}&currentUnloadLiters=3750`);
+    const allocRes = await makeRequest('POST', '/api/disposal-sites/allocations', {
+      vehicleId: bowser1.id,
+      disposalSiteId: govSite.id,
+      allocatedLoads: 12
+    });
+    assert.strictEqual(allocRes.status, 201);
+    const govBal = await makeRequest('GET', `/api/disposal-sites/government-balance?siteId=${govSite.id}&vehicleId=${bowser1.id}&currentLoadFraction=0.75`);
     assert.strictEqual(govBal.status, 200);
     assert.strictEqual(govBal.data.isGovernmentPlant, true);
-    const nonGovBal = await makeRequest('GET', `/api/disposal-sites/government-balance?siteId=${privSite.id}&currentUnloadLiters=3750`);
+    assert.strictEqual(govBal.data.allocatedLoads, 12);
+    const nonGovBal = await makeRequest('GET', `/api/disposal-sites/government-balance?siteId=${privSite.id}&vehicleId=${bowser1.id}&currentLoadFraction=0.75`);
     assert.strictEqual(nonGovBal.data.isGovernmentPlant, false);
 
     const unlRes = await makeRequest('POST', '/api/disposal-unloadings', {
@@ -273,7 +281,42 @@ async function runE2ETests() {
       pendingReason: 'Monthly Water Board billing'
     });
     assert.strictEqual(unlRes.status, 201);
-    assert.strictEqual(unlRes.data.volumeLiters, 3750);
+    assert.strictEqual(unlRes.data.loadFraction, 0.75);
+    assert.strictEqual(unlRes.data.volumeLiters, null);
+
+    // Server-Enforced Customer Phone Masking for Driver Mobile vs Full Phone for Admin Web
+    const drvCustRes = await makeRequest('GET', '/api/customers', null, { 'X-App-Client': 'driver-mobile' });
+    assert.strictEqual(drvCustRes.status, 200);
+    assert(drvCustRes.data.some(c => String(c.primaryPhone).includes('***')), 'Driver Mobile customers API must server-mask phone numbers');
+    assert(drvCustRes.data.every(c => c.email === null), 'Driver Mobile customers API must strip customer email');
+    const admCustRes = await makeRequest('GET', '/api/customers');
+    assert(admCustRes.data.some(c => !String(c.primaryPhone).includes('***')), 'Admin Web must receive full unmasked customer phone numbers');
+
+    // Driver 403 guards for Admin Job Creation & Repair status updates
+    const drvCreateJobRes = await makeRequest(
+      'POST',
+      '/api/jobs',
+      { customerId: customer.id, vehicleId: bowser1.id, driverId: kamal.id, jobPriceLkr: 500 },
+      { 'X-App-Client': 'driver-mobile' }
+    );
+    assert.strictEqual(drvCreateJobRes.status, 403, 'Driver Mobile must receive 403 when attempting to create/price a job');
+
+    // Repair Request, Service Request, Notifications & Auth Forgot-Password Demo Guard
+    const repPost = await makeRequest('POST', '/api/repair-requests', {
+      vehicleId: bowser1.id, driverId: kamal.id, issueCategory: 'Brakes / Suspension', urgency: 'high', description: 'Air brake leak'
+    });
+    assert.strictEqual(repPost.status, 201);
+    const repUpd = await makeRequest('POST', '/api/repair-requests/status', { requestId: repPost.data.id, status: 'in_progress' });
+    assert.strictEqual(repUpd.status, 200);
+    assert.strictEqual(repUpd.data.status, 'in_progress');
+
+    const srvPost = await makeRequest('POST', '/api/service-requests', {
+      vehicleId: bowser1.id, driverId: kamal.id, serviceType: 'Oil Change', notes: 'Due at 49,000 km'
+    });
+    assert.strictEqual(srvPost.status, 201);
+
+    const forgotRes = await makeRequest('POST', '/api/auth/forgot-password', { email: 'kamal@dwtransport.lk' });
+    assert.strictEqual(forgotRes.status, 400, 'Demo mode forgot-password must reject honestly without fake OTP');
 
     const emgRes = await makeRequest('POST', '/api/emergency-messages', {
       driverId: kamal.id,

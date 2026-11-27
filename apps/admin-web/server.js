@@ -20,6 +20,7 @@ const { loadEnvFiles, getDatabaseConfig, validateSupabaseConfig, ConfigurationEr
 const { createBrowserClient, createUserClient } = require('../../packages/database/src/client');
 const { DWOperationsService } = require('../../packages/database/src/operations-service');
 const { isValidUuid } = require('../../packages/database/src/repositories');
+const { redactCustomerForDriver } = require('../../packages/database/src/pilot-ledger-helpers');
 
 // Load .env / .env.local from workspace root if present
 loadEnvFiles(path.resolve(__dirname, '../..'));
@@ -71,9 +72,15 @@ function sendJson(res, statusCode, data) {
     'Content-Type': 'application/json; charset=UTF-8',
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Tenant-Id'
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Tenant-Id, X-App-Client'
   });
   res.end(JSON.stringify(data));
+}
+
+function isDriverClientRequest(req, reqContext = {}) {
+  const role = String(reqContext.role || '').toLowerCase();
+  const appClient = String(req.headers['x-app-client'] || '').toLowerCase();
+  return ['driver', 'helper'].includes(role) || appClient === 'driver-mobile';
 }
 
 function sendFile(res, filePath) {
@@ -213,7 +220,7 @@ function createRequestHandler(overrideService = null) {
       res.writeHead(204, {
         'Access-Control-Allow-Origin': '*',
         'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
-        'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Tenant-Id'
+        'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Tenant-Id, X-App-Client'
       });
       res.end();
       return;
@@ -247,27 +254,52 @@ function createRequestHandler(overrideService = null) {
       }
 
       if (pathname === '/api/auth/login' && method === 'POST') {
+        const body = await parseJsonBody(req);
         if (currentMode === 'memory') {
+          const ident = String(body.identifier || body.email || body.employeeCode || '').trim().toLowerCase();
+          if (ident && activeService) {
+            const drivers = await activeService.getDrivers({});
+            const matchedDriver = drivers.find(d =>
+              String(d.employeeCode || '').toLowerCase() === ident ||
+              String(d.callingName || '').toLowerCase() === ident ||
+              `${String(d.callingName || '').toLowerCase()}@dwtransport.lk` === ident
+            );
+            if (matchedDriver) {
+              return sendJson(res, 200, {
+                storageMode: 'memory',
+                authRequired: false,
+                user: {
+                  id: matchedDriver.id,
+                  employeeId: matchedDriver.id,
+                  employeeCode: matchedDriver.employeeCode,
+                  fullName: matchedDriver.fullName,
+                  role: 'driver',
+                  assignedVehicleId: matchedDriver.assignedVehicleId,
+                  assignedVehicleReg: matchedDriver.assignedVehicleReg
+                }
+              });
+            }
+          }
           return sendJson(res, 200, {
             storageMode: 'memory',
             authRequired: false,
             user: {
               fullName: 'Suneth Bandara (Demo)',
-              role: 'admin'
+              role: isDriverClientRequest(req, {}) ? 'driver' : 'admin'
             }
           });
         }
         if (!activeService && startupError) {
           return sendJson(res, 503, { error: startupError.message, code: 'CONFIGURATION_ERROR' });
         }
-        const body = await parseJsonBody(req);
-        if (!body.email || !body.password) {
+        const loginEmail = body.email || body.identifier;
+        if (!loginEmail || !body.password) {
           return sendJson(res, 400, { error: 'Email and password are required.' });
         }
 
         const anonClient = createBrowserClient(dbConfig.supabaseUrl, dbConfig.supabaseAnonKey);
         const { data, error } = await anonClient.auth.signInWithPassword({
-          email: body.email,
+          email: loginEmail,
           password: body.password
         });
 
@@ -291,6 +323,52 @@ function createRequestHandler(overrideService = null) {
             employeeId: ctx.employeeId
           }
         });
+      }
+
+      if (pathname === '/api/auth/forgot-password' && method === 'POST') {
+        const body = await parseJsonBody(req);
+        if (!body.email || !String(body.email).includes('@')) {
+          return sendJson(res, 400, { error: 'Valid registered email address is required for password recovery.' });
+        }
+        if (currentMode === 'memory') {
+          return sendJson(res, 400, {
+            error: 'Email password recovery is active in persistent Supabase Auth mode only. Demo mode does not send real emails or generate fake OTP codes.',
+            code: 'DEMO_MODE_AUTH_DISABLED'
+          });
+        }
+        const anonClient = createBrowserClient(dbConfig.supabaseUrl, dbConfig.supabaseAnonKey);
+        const { error } = await anonClient.auth.resetPasswordForEmail(String(body.email).trim());
+        if (error) {
+          return sendJson(res, 400, { error: error.message });
+        }
+        return sendJson(res, 200, {
+          ok: true,
+          message: 'Password reset link requested via Supabase Auth. Check your registered email inbox.'
+        });
+      }
+
+      if (pathname === '/api/auth/change-password' && method === 'POST') {
+        const body = await parseJsonBody(req);
+        const newPassword = String(body.newPassword || '');
+        if (newPassword.length < 8) {
+          return sendJson(res, 400, { error: 'New password must be at least 8 characters long.' });
+        }
+        if (currentMode === 'memory') {
+          return sendJson(res, 400, {
+            error: 'Password updates require an authenticated Supabase Auth session. Demo mode uses passwordless pilot sign-in.',
+            code: 'DEMO_MODE_AUTH_DISABLED'
+          });
+        }
+        const token = getBearerToken(req);
+        if (!token) {
+          return sendJson(res, 401, { error: 'Authentication Bearer token is required to change password.' });
+        }
+        const userClient = createUserClient(dbConfig.supabaseUrl, dbConfig.supabaseAnonKey, token);
+        const { error } = await userClient.auth.updateUser({ password: newPassword });
+        if (error) {
+          return sendJson(res, 400, { error: error.message });
+        }
+        return sendJson(res, 200, { ok: true, message: 'Password updated successfully.' });
       }
 
       if (pathname === '/api/auth/session' && method === 'GET') {
@@ -372,50 +450,72 @@ function createRequestHandler(overrideService = null) {
         }
       };
 
+      const isDriverReq = isDriverClientRequest(req, reqContext);
+      const effectiveCtx = {
+        ...reqContext,
+        role: reqContext.role || (isDriverReq ? 'driver' : 'admin')
+      };
+
       // --- Operational REST API Endpoints ---
       if (pathname === '/api/metrics' && method === 'GET') {
-        return sendJson(res, 200, await activeService.getDashboardMetrics(reqContext));
+        return sendJson(res, 200, await activeService.getDashboardMetrics(effectiveCtx));
       }
 
       if (pathname === '/api/drivers' && method === 'GET') {
-        return sendJson(res, 200, await activeService.getDrivers(reqContext));
+        return sendJson(res, 200, await activeService.getDrivers(effectiveCtx));
+      }
+
+      if (pathname === '/api/driver-active-vehicle' && method === 'POST') {
+        const body = await parseJsonBody(req);
+        const driverId = body.driverId || reqContext.employeeId;
+        if (!driverId || !body.vehicleId) {
+          return sendJson(res, 400, { error: 'driverId and vehicleId are required.' });
+        }
+        return sendJson(res, 200, await activeService.switchActiveVehicle(driverId, body.vehicleId, effectiveCtx));
       }
 
       if (pathname === '/api/vehicles' && method === 'GET') {
-        return sendJson(res, 200, await activeService.getVehicles(reqContext));
+        return sendJson(res, 200, await activeService.getVehicles(effectiveCtx));
       }
 
       if (pathname === '/api/disposal-sites' && method === 'GET') {
-        return sendJson(res, 200, await activeService.getDisposalSites(reqContext));
+        return sendJson(res, 200, await activeService.getDisposalSites(effectiveCtx));
       }
 
       if (pathname === '/api/stock-tanks' && method === 'GET') {
-        return sendJson(res, 200, await activeService.getStockTanks(reqContext));
+        return sendJson(res, 200, await activeService.getStockTanks(effectiveCtx));
       }
 
-      // Customers
+      // Customers (Server-enforced customer phone masking for Driver Mobile / driver role)
       if (pathname === '/api/customers' && method === 'GET') {
         const filters = {
           search: parsedUrl.searchParams.get('search') || undefined,
           customerType: parsedUrl.searchParams.get('customerType') || undefined
         };
-        return sendJson(res, 200, await activeService.getCustomers(filters, reqContext));
+        const customers = await activeService.getCustomers(filters, effectiveCtx);
+        if (isDriverReq) {
+          return sendJson(res, 200, customers.map(redactCustomerForDriver));
+        }
+        return sendJson(res, 200, customers);
       }
       if (pathname === '/api/customers' && method === 'POST') {
+        if (isDriverReq) {
+          return sendJson(res, 403, { error: 'Drivers cannot create or edit customer billing accounts.', code: 'FORBIDDEN' });
+        }
         const body = await parseJsonBody(req);
         assertBodyTenantMatches(body);
-        const customer = await activeService.createCustomer(body, reqContext);
+        const customer = await activeService.createCustomer(body, effectiveCtx);
         return sendJson(res, 201, customer);
       }
 
       // Bookings
       if (pathname === '/api/bookings' && method === 'GET') {
-        return sendJson(res, 200, await activeService.getBookings({}, reqContext));
+        return sendJson(res, 200, await activeService.getBookings({}, effectiveCtx));
       }
       if (pathname === '/api/bookings' && method === 'POST') {
         const body = await parseJsonBody(req);
         assertBodyTenantMatches(body);
-        const booking = await activeService.createBooking(body, reqContext);
+        const booking = await activeService.createBooking(body, effectiveCtx);
         return sendJson(res, 201, booking);
       }
 
@@ -423,39 +523,49 @@ function createRequestHandler(overrideService = null) {
       if (pathname === '/api/jobs' && method === 'GET') {
         const driverId = parsedUrl.searchParams.get('driverId');
         if (driverId) {
-          // If driver role in supabase mode, enforce self-only query
-          if (currentMode === 'supabase' && ['driver', 'helper'].includes(reqContext.role) && reqContext.employeeId && driverId !== reqContext.employeeId) {
+          if (currentMode === 'supabase' && ['driver', 'helper'].includes(effectiveCtx.role) && effectiveCtx.employeeId && driverId !== effectiveCtx.employeeId) {
             return sendJson(res, 403, { error: 'Drivers may only query their own assigned jobs.', code: 'FORBIDDEN' });
           }
-          return sendJson(res, 200, await activeService.getJobsByDriver(driverId, reqContext));
+          return sendJson(res, 200, await activeService.getJobsByDriver(driverId, effectiveCtx));
         }
-        return sendJson(res, 200, await activeService.getJobs({}, reqContext));
+        return sendJson(res, 200, await activeService.getJobs({}, effectiveCtx));
       }
       if (pathname === '/api/jobs' && method === 'POST') {
+        if (isDriverReq) {
+          return sendJson(res, 403, { error: 'Only administrators or dispatchers may create jobs or set job pricing.', code: 'FORBIDDEN' });
+        }
         const body = await parseJsonBody(req);
         assertBodyTenantMatches(body);
-        const job = await activeService.createJob(body, reqContext);
+        const job = await activeService.createJob(body, effectiveCtx);
         return sendJson(res, 201, job);
       }
       if (pathname === '/api/jobs/assign' && method === 'POST') {
         const body = await parseJsonBody(req);
         assertBodyTenantMatches(body);
-        if (currentMode === 'supabase' && ['driver', 'helper'].includes(reqContext.role)) {
-          return sendJson(res, 403, { error: 'Drivers may not reassign jobs.', code: 'FORBIDDEN' });
+        if (isDriverReq) {
+          return sendJson(res, 403, { error: 'Drivers may not reassign jobs or modify Admin-set job prices.', code: 'FORBIDDEN' });
         }
-        const job = await activeService.assignJob(body.jobId, body, reqContext);
+        const job = await activeService.assignJob(body.jobId, body, effectiveCtx);
         return sendJson(res, 200, job);
+      }
+      if (pathname === '/api/jobs/accept' && method === 'POST') {
+        const body = await parseJsonBody(req);
+        assertBodyTenantMatches(body);
+        return sendJson(res, 200, await activeService.acceptJob(body.jobId, body, effectiveCtx));
       }
       if (pathname === '/api/jobs/transition' && method === 'POST') {
         const body = await parseJsonBody(req);
         assertBodyTenantMatches(body);
-        const job = await activeService.transitionJobStage(body, reqContext);
+        if (body.jobPriceLkr !== undefined && isDriverReq) {
+          return sendJson(res, 403, { error: 'Drivers cannot alter Admin-set job price.', code: 'FORBIDDEN' });
+        }
+        const job = await activeService.transitionJobStage(body, effectiveCtx);
         return sendJson(res, 200, job);
       }
       if (pathname === '/api/jobs/stages' && method === 'GET') {
         const jobId = parsedUrl.searchParams.get('jobId');
         if (!jobId) return sendJson(res, 400, { error: 'jobId query param required' });
-        return sendJson(res, 200, await activeService.getJobStages(jobId, reqContext));
+        return sendJson(res, 200, await activeService.getJobStages(jobId, effectiveCtx));
       }
 
       // Invoices
@@ -503,80 +613,169 @@ function createRequestHandler(overrideService = null) {
       }
       if (pathname === '/api/handovers/verify' && method === 'POST') {
         const body = await parseJsonBody(req);
-        if (currentMode === 'supabase' && ['driver', 'helper'].includes(reqContext.role)) {
+        if (isDriverReq) {
           return sendJson(res, 403, { error: 'Drivers cannot verify cash handovers.', code: 'FORBIDDEN' });
         }
-        const verified = await activeService.verifyCashHandover(body.handoverId, reqContext);
+        const verified = await activeService.verifyCashHandover(body.handoverId, effectiveCtx);
         return sendJson(res, 200, verified);
       }
 
       // Driver Company Cash Balance & Salary Ledgers
       if (pathname === '/api/driver-cash-summary' && method === 'GET') {
-        const driverId = parsedUrl.searchParams.get('driverId') || reqContext.employeeId;
+        const driverId = parsedUrl.searchParams.get('driverId') || effectiveCtx.employeeId;
         if (!driverId) return sendJson(res, 400, { error: 'driverId required' });
-        return sendJson(res, 200, await activeService.getDriverCashSummary(driverId, reqContext));
+        return sendJson(res, 200, await activeService.getDriverCashSummary(driverId, effectiveCtx));
       }
       if (pathname === '/api/salary-summary' && method === 'GET') {
-        const driverId = parsedUrl.searchParams.get('driverId') || reqContext.employeeId;
+        const driverId = parsedUrl.searchParams.get('driverId') || effectiveCtx.employeeId;
         if (!driverId) return sendJson(res, 400, { error: 'driverId required' });
-        return sendJson(res, 200, await activeService.getDriverSalarySummary(driverId, reqContext));
+        const filters = {
+          fromDate: parsedUrl.searchParams.get('fromDate') || undefined,
+          toDate: parsedUrl.searchParams.get('toDate') || undefined
+        };
+        return sendJson(res, 200, await activeService.getDriverSalarySummary(driverId, filters, effectiveCtx));
       }
       if (pathname === '/api/salary-transactions' && method === 'GET') {
-        const driverId = parsedUrl.searchParams.get('driverId') || undefined;
-        return sendJson(res, 200, await activeService.listSalaryTransactions({ driverId }, reqContext));
+        const filters = {
+          driverId: parsedUrl.searchParams.get('driverId') || undefined,
+          status: parsedUrl.searchParams.get('status') || undefined,
+          fromDate: parsedUrl.searchParams.get('fromDate') || undefined,
+          toDate: parsedUrl.searchParams.get('toDate') || undefined
+        };
+        return sendJson(res, 200, await activeService.listSalaryTransactions(filters, effectiveCtx));
       }
       if (pathname === '/api/salary-transactions/pay' && method === 'POST') {
         const body = await parseJsonBody(req);
-        if (currentMode === 'supabase' && ['driver', 'helper'].includes(reqContext.role)) {
+        if (isDriverReq) {
           return sendJson(res, 403, { error: 'Drivers cannot mark salary transactions paid.', code: 'FORBIDDEN' });
         }
-        return sendJson(res, 200, await activeService.markSalaryTransactionPaid(body.transactionId, reqContext));
+        return sendJson(res, 200, await activeService.markSalaryTransactionPaid(body.transactionId, effectiveCtx));
       }
 
       // Pending Payment Reports & Job Feasibility / Cannot Do / Emergency Messages
       if (pathname === '/api/payments/pending-report' && method === 'POST') {
         const body = await parseJsonBody(req);
         assertBodyTenantMatches(body);
-        return sendJson(res, 201, await activeService.reportPendingPayment(body, reqContext));
+        return sendJson(res, 201, await activeService.reportPendingPayment(body, effectiveCtx));
       }
       if (pathname === '/api/payments/pending-reports' && method === 'GET') {
-        return sendJson(res, 200, await activeService.getPendingPaymentReports(reqContext));
+        return sendJson(res, 200, await activeService.getPendingPaymentReports(effectiveCtx));
       }
       if (pathname === '/api/jobs/confirm-feasibility' && method === 'POST') {
         const body = await parseJsonBody(req);
-        return sendJson(res, 200, await activeService.confirmJobFeasibility(body.jobId, body, reqContext));
+        return sendJson(res, 200, await activeService.confirmJobFeasibility(body.jobId, body, effectiveCtx));
       }
       if (pathname === '/api/jobs/cannot-do' && method === 'POST') {
         const body = await parseJsonBody(req);
-        return sendJson(res, 201, await activeService.submitCannotDoReport(body, reqContext));
+        return sendJson(res, 201, await activeService.submitCannotDoReport(body, effectiveCtx));
       }
       if (pathname === '/api/jobs/cannot-do-reports' && method === 'GET') {
-        return sendJson(res, 200, await activeService.getCannotDoReports(reqContext));
+        return sendJson(res, 200, await activeService.getCannotDoReports(effectiveCtx));
       }
       if (pathname === '/api/emergency-messages' && method === 'POST') {
         const body = await parseJsonBody(req);
-        return sendJson(res, 201, await activeService.submitEmergencyMessage(body, reqContext));
+        return sendJson(res, 201, await activeService.submitEmergencyMessage(body, effectiveCtx));
       }
       if (pathname === '/api/emergency-messages' && method === 'GET') {
-        return sendJson(res, 200, await activeService.getEmergencyMessages(reqContext));
+        return sendJson(res, 200, await activeService.getEmergencyMessages(effectiveCtx));
       }
 
-      // Disposal / Unloading & Government Plant Balance
+      // Disposal / Unloading & Load-Based Vehicle-Specific Government Plant Balance
       if (pathname === '/api/disposal-unloadings' && method === 'GET') {
-        const driverId = parsedUrl.searchParams.get('driverId') || undefined;
-        const destinationSiteId = parsedUrl.searchParams.get('destinationSiteId') || undefined;
-        return sendJson(res, 200, await activeService.listDisposalUnloadings({ driverId, destinationSiteId }, reqContext));
+        const filters = {
+          driverId: parsedUrl.searchParams.get('driverId') || undefined,
+          vehicleId: parsedUrl.searchParams.get('vehicleId') || undefined,
+          destinationSiteId: parsedUrl.searchParams.get('destinationSiteId') || undefined,
+          destinationCategory: parsedUrl.searchParams.get('destinationCategory') || undefined
+        };
+        return sendJson(res, 200, await activeService.listDisposalUnloadings(filters, effectiveCtx));
       }
       if (pathname === '/api/disposal-unloadings' && method === 'POST') {
         const body = await parseJsonBody(req);
         assertBodyTenantMatches(body);
-        return sendJson(res, 201, await activeService.recordDisposalUnloading(body, reqContext));
+        return sendJson(res, 201, await activeService.recordDisposalUnloading(body, effectiveCtx));
+      }
+      if (pathname === '/api/disposal-sites/allocations' && method === 'GET') {
+        const filters = {
+          vehicleId: parsedUrl.searchParams.get('vehicleId') || undefined,
+          disposalSiteId: parsedUrl.searchParams.get('disposalSiteId') || undefined
+        };
+        return sendJson(res, 200, await activeService.listVehiclePlantAllocations(filters, effectiveCtx));
+      }
+      if (pathname === '/api/disposal-sites/allocations' && method === 'POST') {
+        if (isDriverReq) {
+          return sendJson(res, 403, { error: 'Drivers cannot alter Government Plant load allocations.', code: 'FORBIDDEN' });
+        }
+        const body = await parseJsonBody(req);
+        assertBodyTenantMatches(body);
+        return sendJson(res, 201, await activeService.setVehiclePlantAllocation(body, effectiveCtx));
+      }
+      if (pathname === '/api/disposal-sites/vehicle-balances' && method === 'GET') {
+        const vehicleId = parsedUrl.searchParams.get('vehicleId');
+        if (!vehicleId) return sendJson(res, 400, { error: 'vehicleId required' });
+        return sendJson(res, 200, await activeService.getDriverVehiclePlantBalances(vehicleId, effectiveCtx));
       }
       if (pathname === '/api/disposal-sites/government-balance' && method === 'GET') {
         const siteId = parsedUrl.searchParams.get('siteId');
+        const vehicleId = parsedUrl.searchParams.get('vehicleId') || undefined;
+        const currentLoadFraction = parsedUrl.searchParams.get('currentLoadFraction') !== null
+          ? Number(parsedUrl.searchParams.get('currentLoadFraction'))
+          : undefined;
         const currentUnloadLiters = Number(parsedUrl.searchParams.get('currentUnloadLiters') || '0');
         if (!siteId) return sendJson(res, 400, { error: 'siteId required' });
-        return sendJson(res, 200, await activeService.getGovernmentPlantBalance(siteId, currentUnloadLiters, reqContext));
+        return sendJson(res, 200, await activeService.getGovernmentPlantBalance(
+          siteId,
+          { vehicleId, currentLoadFraction, currentUnloadLiters },
+          effectiveCtx
+        ));
+      }
+
+      // Repairing & Service Workflows
+      if (pathname === '/api/repair-requests' && method === 'GET') {
+        const filters = {
+          driverId: parsedUrl.searchParams.get('driverId') || undefined,
+          vehicleId: parsedUrl.searchParams.get('vehicleId') || undefined,
+          status: parsedUrl.searchParams.get('status') || undefined
+        };
+        return sendJson(res, 200, await activeService.listRepairRequests(filters, effectiveCtx));
+      }
+      if (pathname === '/api/repair-requests' && method === 'POST') {
+        const body = await parseJsonBody(req);
+        assertBodyTenantMatches(body);
+        return sendJson(res, 201, await activeService.submitRepairRequest(body, effectiveCtx));
+      }
+      if (pathname === '/api/repair-requests/status' && method === 'POST') {
+        if (isDriverReq) {
+          return sendJson(res, 403, { error: 'Only administrators may update repair request status.', code: 'FORBIDDEN' });
+        }
+        const body = await parseJsonBody(req);
+        return sendJson(res, 200, await activeService.updateRepairRequestStatus(body.requestId, body, effectiveCtx));
+      }
+      if (pathname === '/api/service-requests' && method === 'GET') {
+        const filters = {
+          driverId: parsedUrl.searchParams.get('driverId') || undefined,
+          vehicleId: parsedUrl.searchParams.get('vehicleId') || undefined
+        };
+        return sendJson(res, 200, await activeService.listServiceRequests(filters, effectiveCtx));
+      }
+      if (pathname === '/api/service-requests' && method === 'POST') {
+        const body = await parseJsonBody(req);
+        assertBodyTenantMatches(body);
+        return sendJson(res, 201, await activeService.submitServiceRequest(body, effectiveCtx));
+      }
+      if (pathname === '/api/service-records' && method === 'GET') {
+        const vehicleId = parsedUrl.searchParams.get('vehicleId') || undefined;
+        return sendJson(res, 200, await activeService.listServiceRecords({ vehicleId }, effectiveCtx));
+      }
+
+      // Notifications
+      if (pathname === '/api/notifications' && method === 'GET') {
+        const driverId = parsedUrl.searchParams.get('driverId') || effectiveCtx.employeeId || null;
+        return sendJson(res, 200, await activeService.listNotifications(driverId, effectiveCtx));
+      }
+      if (pathname === '/api/notifications/read' && method === 'POST') {
+        const body = await parseJsonBody(req);
+        return sendJson(res, 200, await activeService.markNotificationRead(body.notificationId, effectiveCtx));
       }
 
       // Fuel Logs, Fuel Checks & Audit Logs

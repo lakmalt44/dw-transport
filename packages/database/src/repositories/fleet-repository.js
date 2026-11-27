@@ -30,9 +30,10 @@ function mapVehicleFromDb(row) {
 
 function mapDriverFromDb(row, vehicles = []) {
   if (!row) return null;
-  const assignedVehicle = vehicles.find(
+  const authorizedVehicles = vehicles.filter(
     v => v.id === row.assigned_vehicle_id || v.assignedDriverId === row.id
   );
+  const assignedVehicle = authorizedVehicles[0] || vehicles.find(v => v.id === row.assigned_vehicle_id);
   return {
     id: row.id,
     tenantId: row.tenant_id,
@@ -44,8 +45,11 @@ function mapDriverFromDb(row, vehicles = []) {
     phone: row.phone_primary,
     nicNumber: row.nic_number,
     drivingLicenseNumber: row.driving_license_number ?? null,
+    drivingLicenseExpiry: row.driving_license_expiry ?? null,
+    branchName: row.department || 'Operations',
     assignedVehicleId: row.assigned_vehicle_id ?? (assignedVehicle ? assignedVehicle.id : null),
     assignedVehicleReg: assignedVehicle ? assignedVehicle.registrationNumber : null,
+    authorizedVehicleIds: authorizedVehicles.map(v => v.id),
     status: row.employment_status
   };
 }

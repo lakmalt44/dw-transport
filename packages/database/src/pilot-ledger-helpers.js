@@ -1,6 +1,6 @@
 /**
- * Shared Pure Financial, Load Fraction & Disposal Balance Helpers
- * Reused across MemoryStorageAdapter and SupabaseStorageAdapter to guarantee zero calculation drift.
+ * Shared Pure Financial, Privacy, Load Fraction, Salary & Gov Disposal Balance Helpers
+ * Reused across MemoryStorageAdapter, SupabaseStorageAdapter, and Server API handlers.
  */
 
 const LOAD_FRACTION_OPTIONS = [
@@ -10,15 +10,34 @@ const LOAD_FRACTION_OPTIONS = [
   { value: 0.25, label: '1/4 Load' }
 ];
 
+function maskPhoneNumber(phone) {
+  if (!phone || typeof phone !== 'string') return '';
+  const trimmed = phone.trim();
+  if (trimmed.length <= 4) return '****';
+  const last2 = trimmed.slice(-2);
+  const firstVisible = trimmed.startsWith('+') ? trimmed.slice(0, 5) : trimmed.slice(0, 3);
+  return `${firstVisible} *** **${last2}`;
+}
+
+function redactCustomerForDriver(customer) {
+  if (!customer) return customer;
+  return {
+    ...customer,
+    primaryPhone: maskPhoneNumber(customer.primaryPhone),
+    secondaryPhone: customer.secondaryPhone ? maskPhoneNumber(customer.secondaryPhone) : null,
+    email: null
+  };
+}
+
 function normalizeLoadFraction(rawFraction, vehicleTankCapacityLiters = null, explicitLiters = null) {
   const num = Number(rawFraction);
   const valid = LOAD_FRACTION_OPTIONS.find(o => Math.abs(o.value - num) < 0.001);
-  const fraction = valid ? valid.value : (explicitLiters && vehicleTankCapacityLiters ? Number((explicitLiters / vehicleTankCapacityLiters).toFixed(2)) : 1);
-  const label = valid ? valid.label : (fraction >= 0.99 ? 'Full Load' : `${Math.round(fraction * 100)}% Load`);
-  const computedLiters = (explicitLiters !== null && explicitLiters !== undefined && Number(explicitLiters) > 0)
+  const fraction = valid ? valid.value : 1;
+  const label = valid ? valid.label : 'Full Load';
+  const volumeLiters = (explicitLiters !== null && explicitLiters !== undefined && Number(explicitLiters) > 0)
     ? Math.round(Number(explicitLiters))
-    : (vehicleTankCapacityLiters ? Math.round(Number(vehicleTankCapacityLiters) * fraction) : 0);
-  return { fraction, label, volumeLiters: computedLiters };
+    : null;
+  return { fraction, label, volumeLiters };
 }
 
 function resolveConfiguredTurnRate({ salaryProfile = null, job = null, vehicle = null, isStockTankTurn = false }) {
@@ -34,7 +53,21 @@ function resolveConfiguredTurnRate({ salaryProfile = null, job = null, vehicle =
   return rate !== null && rate !== undefined && Number(rate) >= 0 ? Number(rate) : null;
 }
 
-function computeGovernmentPlantBalance(site, unloadingRecords = [], siteCredits = [], currentUnloadingLiters = 0, creditAccessDenied = false) {
+/**
+ * Load-Based Vehicle x Government Disposal Plant Balance Calculator (Part 13).
+ * Strict rules:
+ * - Only applicable when site.siteType === 'municipal_plant' (Government Disposal Plant).
+ * - Filters strictly by vehicleId + siteId (never mixes balances across vehicles).
+ * - Uses ONLY actual stored allocations & actual stored unloading transactions.
+ * - Never invents allocated loads or balances; reports missing schema/allocation honestly.
+ */
+function computeGovernmentPlantBalance(
+  site,
+  unloadingRecords = [],
+  siteCredits = [],
+  optionsOrLiters = 0,
+  creditAccessDenied = false
+) {
   if (!site || site.siteType !== 'municipal_plant') {
     return {
       applicable: false,
@@ -42,69 +75,93 @@ function computeGovernmentPlantBalance(site, unloadingRecords = [], siteCredits 
     };
   }
 
-  const relevantUnloads = unloadingRecords.filter(u =>
-    u.destinationSiteId === site.id || u.destination_site_id === site.id
+  const opts = typeof optionsOrLiters === 'object' && optionsOrLiters !== null
+    ? optionsOrLiters
+    : { currentUnloadLiters: Number(optionsOrLiters || 0) };
+
+  const vehicleId = opts.vehicleId || null;
+  const vehicleReg = opts.vehicleReg || null;
+  const currentUnloadLoad = opts.currentLoadFraction !== undefined && opts.currentLoadFraction !== null
+    ? Number(opts.currentLoadFraction)
+    : 0;
+  const unloadLiters = Math.max(0, Number(opts.currentUnloadLiters || 0));
+  const vehicleAllocations = Array.isArray(opts.vehicleAllocations) ? opts.vehicleAllocations : [];
+
+  const relevantUnloads = unloadingRecords.filter(u => {
+    const matchesSite = (u.destinationSiteId === site.id || u.destination_site_id === site.id);
+    if (!matchesSite) return false;
+    if (vehicleId) return (u.vehicleId === vehicleId || u.vehicle_id === vehicleId);
+    return true;
+  });
+
+  const previouslyUnloadedLoads = Number(
+    relevantUnloads.reduce((sum, u) => sum + Number(u.loadFraction ?? 1), 0).toFixed(2)
   );
   const previouslyUnloadedLiters = relevantUnloads.reduce(
     (sum, u) => sum + Number(u.volumeLiters ?? u.volume_liters ?? 0),
     0
   );
-  const unloadQty = Math.max(0, Number(currentUnloadingLiters || 0));
 
-  const configuredCapacityLiters =
-    site.configuredCapacityLiters !== undefined && site.configuredCapacityLiters !== null
-      ? Number(site.configuredCapacityLiters)
-      : null;
-
-  const hasCapacity = configuredCapacityLiters !== null && !Number.isNaN(configuredCapacityLiters);
-  const previousAvailableCapacityLiters = hasCapacity
-    ? Math.max(0, configuredCapacityLiters - previouslyUnloadedLiters)
-    : null;
-  const updatedRemainingCapacityLiters = hasCapacity
-    ? Math.max(0, previousAvailableCapacityLiters - unloadQty)
+  // Check vehicle-specific configured load allocation first
+  const matchingAlloc = vehicleId
+    ? vehicleAllocations.find(a => a.vehicleId === vehicleId && a.disposalSiteId === site.id)
     : null;
 
+  const allocatedLoads = matchingAlloc && matchingAlloc.allocatedLoads !== null && matchingAlloc.allocatedLoads !== undefined
+    ? Number(matchingAlloc.allocatedLoads)
+    : null;
+
+  const allocationConfigured = allocatedLoads !== null && !Number.isNaN(allocatedLoads);
+  const previousRemainingLoads = allocationConfigured
+    ? Number(Math.max(0, allocatedLoads - previouslyUnloadedLoads).toFixed(2))
+    : null;
+  const updatedRemainingLoads = allocationConfigured
+    ? Number(Math.max(0, previousRemainingLoads - currentUnloadLoad).toFixed(2))
+    : null;
+
+  // Legacy site-wide credit ledger check (no vehicle_id in Migrations 001-022)
   const relevantCredits = Array.isArray(siteCredits)
     ? siteCredits.filter(c => c.disposalSiteId === site.id)
     : [];
   const latestCredit = relevantCredits[0] || null;
   const plantFeeLkr = Number(site.standardFeeLkr || 0);
 
-  let previousCreditBalanceLkr = latestCredit ? Number(latestCredit.runningBalanceLkr) : null;
-  let updatedCreditBalanceLkr = null;
-  if (previousCreditBalanceLkr !== null && site.chargeBasis === 'per_trip') {
-    updatedCreditBalanceLkr = Math.max(0, previousCreditBalanceLkr - plantFeeLkr);
-  }
-
   const missingDataFields = [];
-  if (!hasCapacity) {
-    missingDataFields.push('disposal_sites has no configured volumetric capacity column (max_capacity_liters) in schema');
+  if (!allocationConfigured) {
+    missingDataFields.push(
+      'public.disposal_site_credits has no vehicle_id load allocation column in Migrations 001-022 and no Admin load allocation is configured for this vehicle + plant'
+    );
   }
   if (creditAccessDenied) {
-    missingDataFields.push('disposal_site_credits requires Admin/Dispatcher RLS role (drivers cannot query credit ledger directly)');
-  } else if (!latestCredit) {
-    missingDataFields.push('no disposal_site_credits balance transaction recorded for this plant');
+    missingDataFields.push('disposal_site_credits RLS restricts SELECT to Admin/Dispatcher/Accountant');
   }
+
+  const lastUnloadRecord = relevantUnloads[0] || null;
 
   return {
     applicable: true,
     isGovernmentPlant: true,
+    balanceModel: 'load_based',
+    vehicleId,
+    vehicleReg,
     plantId: site.id,
     plantName: site.name,
     siteCode: site.siteCode,
     chargeBasis: site.chargeBasis,
     standardFeeLkr: plantFeeLkr,
-    capacityConfigured: hasCapacity,
-    configuredCapacityLiters,
+    allocationConfigured,
+    allocatedLoads,
+    previouslyUnloadedLoads,
+    previousRemainingLoads,
+    currentUnloadingLoad: currentUnloadLoad,
+    updatedRemainingLoads,
     previouslyUnloadedLiters,
+    currentUnloadingLiters: unloadLiters,
     unloadingTransactionCount: relevantUnloads.length,
-    currentUnloadingLiters: unloadQty,
-    previousAvailableCapacityLiters,
-    updatedRemainingCapacityLiters,
+    lastUnloadRecord,
+    unloadingHistory: relevantUnloads,
     creditConfigured: latestCredit !== null,
-    previousCreditBalanceLkr,
-    updatedCreditBalanceLkr,
-    tripsRemaining: latestCredit ? Number(latestCredit.tripsRemaining || 0) : null,
+    tripsRemainingSiteWide: latestCredit ? Number(latestCredit.tripsRemaining || 0) : null,
     missingDataFields
   };
 }
@@ -133,7 +190,6 @@ function computeDriverCompanyCashSummary(driverId, payments = [], handovers = []
     .filter(e => e.driverId === driverId && e.paymentMethod === 'driver_on_road_cash' && e.approvalStatus === 'approved')
     .reduce((sum, e) => sum + Number(e.amountLkr || 0), 0);
 
-  // Only verified handovers & approved road-cash expenses reduce verified company cash held
   const verifiedCompanyCashBalanceLkr = Math.max(
     0,
     totalCashCollectedLkr - verifiedHandoversLkr - approvedExpensesLkr
@@ -148,17 +204,67 @@ function computeDriverCompanyCashSummary(driverId, payments = [], handovers = []
     pendingHandoversLkr,
     approvedExpensesLkr,
     verifiedCompanyCashBalanceLkr,
+    cashPayableToCompanyLkr: verifiedCompanyCashBalanceLkr,
     handoverHistory: driverHandovers
   };
 }
 
-function computeDriverSalarySummary(driverId, salaryTransactions = []) {
-  const driverTxns = salaryTransactions.filter(t => t.driverId === driverId && t.status !== 'cancelled');
+function computeDriverSalarySummary(driverId, salaryTransactions = [], filters = {}) {
+  const fromDate = filters.fromDate ? String(filters.fromDate).slice(0, 10) : null;
+  const toDate = filters.toDate ? String(filters.toDate).slice(0, 10) : null;
+
+  let driverTxns = salaryTransactions.filter(t => t.driverId === driverId && t.status !== 'cancelled');
+  if (fromDate || toDate) {
+    driverTxns = driverTxns.filter(t => {
+      const d = String(t.jobDate || t.earnedAt || '').slice(0, 10);
+      if (!d) return true;
+      if (fromDate && d < fromDate) return false;
+      if (toDate && d > toDate) return false;
+      return true;
+    });
+  }
+
   const earnedTotalLkr = driverTxns.reduce((sum, t) => sum + Number(t.amountLkr || 0), 0);
   const paidSalaryLkr = driverTxns
     .filter(t => t.status === 'paid')
     .reduce((sum, t) => sum + Number(t.amountLkr || 0), 0);
   const pendingSalaryLkr = Math.max(0, earnedTotalLkr - paidSalaryLkr);
+
+  // Build Daily Salary Breakdown
+  const byDate = new Map();
+  for (const t of driverTxns) {
+    const day = String(t.jobDate || t.earnedAt || '').slice(0, 10) || 'Unknown';
+    if (!byDate.has(day)) {
+      byDate.set(day, {
+        date: day,
+        jobsCompletedCount: 0,
+        totalLoads: 0,
+        calculationMethod: t.calculationMethod || 'per_turn',
+        rateAppliedLkr: Number(t.ratePerTurnLkr || 0),
+        dailyTotalLkr: 0,
+        paidTotalLkr: 0,
+        pendingTotalLkr: 0,
+        paymentStatus: 'paid',
+        paidAt: null,
+        items: []
+      });
+    }
+    const grp = byDate.get(day);
+    grp.jobsCompletedCount += 1;
+    grp.totalLoads += Number(t.loadsCount || 1);
+    const amt = Number(t.amountLkr || 0);
+    grp.dailyTotalLkr += amt;
+    if (t.status === 'paid') {
+      grp.paidTotalLkr += amt;
+      if (t.paidAt) grp.paidAt = t.paidAt;
+    } else {
+      grp.pendingTotalLkr += amt;
+      grp.paymentStatus = grp.paidTotalLkr > 0 ? 'partially_paid' : 'pending';
+    }
+    grp.items.push(t);
+  }
+
+  const dailyBreakdown = Array.from(byDate.values()).sort((a, b) => (a.date < b.date ? 1 : -1));
 
   return {
     driverId,
@@ -166,12 +272,15 @@ function computeDriverSalarySummary(driverId, salaryTransactions = []) {
     pendingSalaryLkr,
     paidSalaryLkr,
     transactionCount: driverTxns.length,
+    dailyBreakdown,
     transactions: driverTxns
   };
 }
 
 module.exports = {
   LOAD_FRACTION_OPTIONS,
+  maskPhoneNumber,
+  redactCustomerForDriver,
   normalizeLoadFraction,
   resolveConfiguredTurnRate,
   computeGovernmentPlantBalance,

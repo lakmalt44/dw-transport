@@ -237,7 +237,8 @@ class AdminApp {
     const [
       metrics, customers, jobs, vehicles, drivers, disposal, tanks,
       invoices, payments, handovers, fuel, fuelChecks,
-      emergencyMessages, cannotDoReports, pendingPaymentReports, unloadings, salaryTransactions
+      emergencyMessages, cannotDoReports, pendingPaymentReports, unloadings, salaryTransactions,
+      repairRequests, serviceRequests, vehicleAllocations
     ] = await Promise.all([
       this.fetchApi('/api/metrics'),
       this.fetchApi('/api/customers'),
@@ -255,7 +256,10 @@ class AdminApp {
       this.fetchApi('/api/jobs/cannot-do-reports'),
       this.fetchApi('/api/payments/pending-reports'),
       this.fetchApi('/api/disposal-unloadings'),
-      this.fetchApi('/api/salary-transactions')
+      this.fetchApi('/api/salary-transactions'),
+      this.fetchApi('/api/repair-requests'),
+      this.fetchApi('/api/service-requests'),
+      this.fetchApi('/api/disposal-sites/allocations')
     ]);
 
     if (metrics) this.data.metrics = metrics;
@@ -275,6 +279,9 @@ class AdminApp {
     if (pendingPaymentReports) this.data.pendingPaymentReports = pendingPaymentReports;
     if (unloadings) this.data.unloadings = unloadings;
     if (salaryTransactions) this.data.salaryTransactions = salaryTransactions;
+    if (repairRequests) this.data.repairRequests = repairRequests;
+    if (serviceRequests) this.data.serviceRequests = serviceRequests;
+    if (vehicleAllocations) this.data.vehicleAllocations = vehicleAllocations;
 
     if (Array.isArray(this.data.drivers) && this.data.drivers.length > 0) {
       const cashList = await Promise.all(
@@ -459,7 +466,7 @@ class AdminApp {
           </td>
           <td>${veh ? veh.registrationNumber : 'N/A'}</td>
           <td>${driver ? driver.callingName : 'N/A'}</td>
-          <td>${job.loadsCompleted} loads (${job.loadFractionLabel || 'Full Load'} — ${job.litersPumped.toLocaleString()} L)</td>
+          <td>${job.loadsCompleted} loads (${job.loadFractionLabel || 'Full Load'}${job.litersPumped ? ' — ' + job.litersPumped.toLocaleString() + ' L' : ''})<br><span style="font-size:11px; color:var(--primary); font-weight:700;">Price: ${job.jobPriceLkr !== null && job.jobPriceLkr !== undefined ? this.formatLkr(job.jobPriceLkr) : 'Unset'}</span></td>
           <td><span class="badge badge-${job.serviceStatus}">${job.serviceStatus.replace('_', ' ')}</span></td>
           <td>
             <div style="display: flex; gap: 4px; flex-wrap: wrap;">
@@ -797,15 +804,15 @@ class AdminApp {
           const isGov = u.destinationCategory === 'government_plant' || (gb && gb.isGovernmentPlant);
           const govText = !isGov
             ? '<span style="color:var(--text-muted); font-size:11px;">Not a Government Plant</span>'
-            : (gb && gb.capacityConfigured
-                ? `Prev: ${Number(gb.previousAvailableCapacityLiters).toLocaleString()}L -> Rem: ${Number(gb.updatedRemainingCapacityLkr || gb.updatedRemainingCapacityLiters).toLocaleString()}L`
-                : `Unloaded total prior: ${gb ? Number(gb.previouslyUnloadedLiters).toLocaleString() : 0}L (Capacity not configured in DB)`);
+            : (gb && gb.allocationConfigured
+                ? `Vehicle ${gb.vehicleReg || u.vehicleReg || ''}: Alloc ${gb.allocatedLoads}Lds • Prev Rem: ${gb.previousRemainingLoads} -> Updated Rem: ${gb.updatedRemainingLoads} Loads`
+                : `Unloaded: ${gb ? gb.previouslyUnloadedLoads : 0} Load(s) (${gb ? (gb.vehicleReg || u.vehicleReg || 'Vehicle') : 'Vehicle'} — Allocation not set)`);
           return `
             <tr>
               <td>${new Date(u.movementDate).toLocaleString()}</td>
-              <td>${driver ? driver.callingName : 'Driver'}</td>
+              <td>${driver ? driver.callingName : 'Driver'} (${u.vehicleReg || ''})</td>
               <td><strong>${u.destinationName}</strong><br><span class="badge badge-scheduled">${(u.destinationCategory || '').replace(/_/g, ' ')}</span></td>
-              <td>${u.loadFractionLabel || 'Full Load'} (${Number(u.volumeLiters).toLocaleString()} L)</td>
+              <td>${u.loadFractionLabel || 'Full Load'}${u.volumeLiters ? ' (' + Number(u.volumeLiters).toLocaleString() + ' L)' : ''}</td>
               <td style="font-size:11px;">${govText}</td>
               <td>${this.formatLkr(u.disposalFeePaidLkr)}<br><span class="badge ${u.plantPaymentPending ? 'badge-pending' : 'badge-completed'}">${u.plantPaymentPending ? 'PENDING' : (u.plantPaymentMethod || 'cash')}</span></td>
               <td style="font-size:11px;">
@@ -853,6 +860,55 @@ class AdminApp {
           }).join('');
     }
 
+    const allocEl = document.getElementById('admin-gov-allocations-list');
+    if (allocEl) {
+      const allocs = this.data.vehicleAllocations || [];
+      allocEl.innerHTML = allocs.length === 0
+        ? '<span style="color:var(--text-muted);">No Vehicle × Government Plant load allocations configured yet.</span>'
+        : allocs.map(a => `
+            <span class="badge badge-completed" style="margin:2px 6px 2px 0; padding:5px 9px;">
+              ${a.vehicleReg || a.vehicleId} @ ${a.plantName || a.disposalSiteId}: <strong>${a.allocatedLoads} Loads</strong>
+            </span>
+          `).join('');
+    }
+
+    const repEl = document.getElementById('admin-repair-requests');
+    if (repEl) {
+      const reps = this.data.repairRequests || [];
+      repEl.innerHTML = reps.length === 0
+        ? '<div style="color:var(--text-muted); font-size:12px;">No repair requests reported by drivers.</div>'
+        : reps.map(r => `
+            <div style="border:1px solid var(--border); padding:8px 10px; border-radius:6px; margin-bottom:8px; font-size:12px;">
+              <div style="display:flex; justify-content:space-between; align-items:center;">
+                <strong>${r.vehicleReg || r.vehicleId} — ${r.issueCategory} (${(r.urgency || 'medium').toUpperCase()})</strong>
+                <span class="badge badge-${r.status === 'completed' ? 'completed' : 'pending'}">${r.status}</span>
+              </div>
+              <div style="margin:4px 0;">${r.description}</div>
+              <div style="display:flex; gap:6px; margin-top:6px;">
+                ${['pending', 'in_progress', 'completed'].map(st => `
+                  <button class="btn btn-sm ${r.status === st ? 'btn-primary' : 'btn-outline'}" onclick="app.updateRepairStatus('${r.id}', '${st}')">${st.replace('_', ' ')}</button>
+                `).join('')}
+              </div>
+            </div>
+          `).join('');
+    }
+
+    const srvEl = document.getElementById('admin-service-requests');
+    if (srvEl) {
+      const srvs = this.data.serviceRequests || [];
+      srvEl.innerHTML = srvs.length === 0
+        ? '<div style="color:var(--text-muted); font-size:12px;">No vehicle service requests submitted.</div>'
+        : srvs.map(s => `
+            <div style="border:1px solid var(--border); padding:8px 10px; border-radius:6px; margin-bottom:8px; font-size:12px;">
+              <div style="display:flex; justify-content:space-between;">
+                <strong>${s.vehicleReg || s.vehicleId} — ${s.serviceType}</strong>
+                <span class="badge badge-pending">${s.status}</span>
+              </div>
+              <div style="color:var(--text-muted); margin-top:2px;">${s.notes}</div>
+            </div>
+          `).join('');
+    }
+
     const salEl = document.getElementById('admin-salary-transactions-table');
     if (salEl) {
       salEl.innerHTML = this.data.salaryTransactions.length === 0
@@ -880,6 +936,33 @@ class AdminApp {
     const res = await this.fetchApi('/api/salary-transactions/pay', {
       method: 'POST',
       body: JSON.stringify({ transactionId })
+    });
+    if (res) {
+      await this.fetchAllData();
+      this.renderAll();
+    }
+  }
+
+  async handleSetGovAllocation(e) {
+    e.preventDefault();
+    const payload = Object.fromEntries(new FormData(e.target).entries());
+    payload.allocatedLoads = Number(payload.allocatedLoads);
+    const res = await this.fetchApi('/api/disposal-sites/allocations', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+    if (res) {
+      e.target.reset();
+      await this.fetchAllData();
+      this.renderAll();
+      alert(`Saved load allocation (${res.allocatedLoads} loads) for ${res.vehicleReg} @ ${res.plantName}.`);
+    }
+  }
+
+  async updateRepairStatus(requestId, status) {
+    const res = await this.fetchApi('/api/repair-requests/status', {
+      method: 'POST',
+      body: JSON.stringify({ requestId, status })
     });
     if (res) {
       await this.fetchAllData();
@@ -971,6 +1054,19 @@ class AdminApp {
         <option value="${d.id}">${d.callingName}</option>
       `).join('');
     }
+
+    // Gov Plant Load Allocation selects
+    const allocVehSelect = document.getElementById('alloc-vehicle-select');
+    if (allocVehSelect) {
+      allocVehSelect.innerHTML = this.data.vehicles.map(v => `<option value="${v.id}">${v.registrationNumber}</option>`).join('');
+    }
+    const allocSiteSelect = document.getElementById('alloc-site-select');
+    if (allocSiteSelect) {
+      allocSiteSelect.innerHTML = this.data.disposalSites
+        .filter(s => s.siteType === 'municipal_plant')
+        .map(s => `<option value="${s.id}">${s.name}</option>`)
+        .join('');
+    }
   }
 
   // --- Modals Management ---
@@ -1046,11 +1142,13 @@ class AdminApp {
     const titleEl = document.getElementById('assign-job-title');
     const vehEl = document.getElementById('assign-vehicle-select');
     const drvEl = document.getElementById('assign-driver-select');
+    const priceEl = document.getElementById('assign-job-price');
     const notesEl = document.getElementById('assign-job-notes');
     if (idEl) idEl.value = job.id;
     if (titleEl) titleEl.innerText = `Assign Driver & Vehicle — ${job.jobNumber}`;
     if (vehEl) vehEl.value = job.vehicleId;
     if (drvEl) drvEl.value = job.driverId;
+    if (priceEl) priceEl.value = job.jobPriceLkr !== null && job.jobPriceLkr !== undefined ? job.jobPriceLkr : '';
     if (notesEl) notesEl.value = job.notes || '';
     this.openModal('modal-assign-job');
   }
@@ -1104,6 +1202,11 @@ class AdminApp {
     const formData = new FormData(e.target);
     const payload = Object.fromEntries(formData.entries());
     payload.customerTurnSalaryRateLkr = parseFloat(payload.customerTurnSalaryRateLkr || '1000');
+    if (payload.jobPriceLkr !== undefined && payload.jobPriceLkr !== '') {
+      payload.jobPriceLkr = parseFloat(payload.jobPriceLkr);
+    } else {
+      delete payload.jobPriceLkr;
+    }
 
     const res = await this.fetchApi('/api/jobs', {
       method: 'POST',
@@ -1131,11 +1234,14 @@ class AdminApp {
     }
   }
 
-  async generateInvoiceFromJob(jobId, customRate = 19000.0) {
-    const ratePerLoadLkr = parseFloat(customRate || '19000');
+  async generateInvoiceFromJob(jobId, customRate = null) {
+    const payload = { jobId };
+    if (customRate !== null && customRate !== undefined && customRate !== '') {
+      payload.ratePerLoadLkr = parseFloat(customRate);
+    }
     const res = await this.fetchApi('/api/invoices/generate', {
       method: 'POST',
-      body: JSON.stringify({ jobId, ratePerLoadLkr })
+      body: JSON.stringify(payload)
     });
     if (res) {
       await this.fetchAllData();

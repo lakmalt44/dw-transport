@@ -143,16 +143,80 @@ class SupabaseStorageAdapter {
   }
 
   // --- Drivers ---
+  async _hydrateDriversWithAuditOverrides(tenantId, repos, drivers) {
+    const logs = await repos.jobs.listAuditLogs(tenantId, 'employees').catch(() => []);
+    const latestSwitchByDriver = new Map();
+    for (const l of logs) {
+      if (l.action === 'DRIVER_VEHICLE_SWITCHED' && l.entityId && !latestSwitchByDriver.has(l.entityId)) {
+        latestSwitchByDriver.set(l.entityId, l.changes || {});
+      }
+    }
+    return drivers.map(d => {
+      const sw = latestSwitchByDriver.get(d.id);
+      if (!sw) return d;
+      return {
+        ...d,
+        assignedVehicleId: sw.newVehicleId || d.assignedVehicleId,
+        assignedVehicleReg: sw.newVehicleReg || d.assignedVehicleReg
+      };
+    });
+  }
+
   async getDrivers(context = {}) {
     const client = this._getClient(context);
     const tenantId = await this._resolveTenantId(context, client);
-    return this._repos(client).fleet.listDrivers(tenantId);
+    const repos = this._repos(client);
+    const drivers = await repos.fleet.listDrivers(tenantId);
+    return this._hydrateDriversWithAuditOverrides(tenantId, repos, drivers);
   }
 
   async getDriverById(id, context = {}) {
     const client = this._getClient(context);
     const tenantId = await this._resolveTenantId(context, client);
-    return this._repos(client).fleet.getDriverById(tenantId, id);
+    const repos = this._repos(client);
+    const driver = await repos.fleet.getDriverById(tenantId, id);
+    if (!driver) return null;
+    const hydrated = await this._hydrateDriversWithAuditOverrides(tenantId, repos, [driver]);
+    return hydrated[0];
+  }
+
+  async switchActiveVehicle(driverId, vehicleId, context = {}) {
+    const client = this._getClient(context);
+    const tenantId = await this._resolveTenantId(context, client);
+    const repos = this._repos(client);
+    const driver = await this.getDriverById(driverId, context);
+    if (!driver) throw new RepositoryError(`Driver not found: ${driverId}`, 'NOT_FOUND', 404);
+    const vehicle = await repos.fleet.getVehicleById(tenantId, vehicleId);
+    if (!vehicle || vehicle.isActive === false) {
+      throw new RepositoryError(`Vehicle not found or inactive: ${vehicleId}`, 'NOT_FOUND', 404);
+    }
+    if (Array.isArray(driver.authorizedVehicleIds) && driver.authorizedVehicleIds.length > 0 && !driver.authorizedVehicleIds.includes(vehicleId)) {
+      throw new RepositoryError(`Driver is not authorized for vehicle ${vehicle.registrationNumber}.`, 'FORBIDDEN', 403);
+    }
+    const previousVehicleId = driver.assignedVehicleId || null;
+    const previousVehicleReg = driver.assignedVehicleReg || null;
+    const switchedAt = new Date().toISOString();
+    await repos.jobs.recordAudit(tenantId, {
+      actorId: context.userId || null,
+      action: 'DRIVER_VEHICLE_SWITCHED',
+      entityName: 'employees',
+      entityId: driver.id,
+      changes: {
+        driverId: driver.id,
+        previousVehicleId,
+        previousVehicleReg,
+        newVehicleId: vehicle.id,
+        newVehicleReg: vehicle.registrationNumber,
+        switchedAt
+      }
+    });
+    return {
+      driver: { ...driver, assignedVehicleId: vehicle.id, assignedVehicleReg: vehicle.registrationNumber },
+      activeVehicle: vehicle,
+      previousVehicleId,
+      previousVehicleReg,
+      switchedAt
+    };
   }
 
   // --- Vehicles ---
@@ -234,25 +298,63 @@ class SupabaseStorageAdapter {
   }
 
   // --- Jobs & Job Stages ---
+  async _hydrateJobsWithAuditMeta(tenantId, repos, jobs) {
+    const logs = await repos.jobs.listAuditLogs(tenantId, 'jobs').catch(() => []);
+    const priceByJob = new Map();
+    const acceptedByJob = new Map();
+    const loadByJob = new Map();
+    for (const l of logs) {
+      const ch = l.changes || {};
+      if (!l.entityId) continue;
+      if ((l.action === 'JOB_CREATED' || l.action === 'JOB_ASSIGNED') && ch.jobPriceLkr !== undefined && ch.jobPriceLkr !== null && !priceByJob.has(l.entityId)) {
+        priceByJob.set(l.entityId, Number(ch.jobPriceLkr));
+      }
+      if (l.action === 'JOB_ACCEPTED' && !acceptedByJob.has(l.entityId)) {
+        acceptedByJob.set(l.entityId, ch.acceptedAt || l.createdAt);
+      }
+      if (l.action && l.action.startsWith('JOB_STATUS_') && ch.loadFraction !== undefined && !loadByJob.has(l.entityId)) {
+        loadByJob.set(l.entityId, { fraction: ch.loadFraction, label: ch.loadFractionLabel });
+      }
+    }
+    return jobs.map(j => ({
+      ...j,
+      jobPriceLkr: priceByJob.has(j.id) ? priceByJob.get(j.id) : (j.jobPriceLkr ?? null),
+      acceptedAt: acceptedByJob.get(j.id) || null,
+      loadFraction: loadByJob.has(j.id) ? loadByJob.get(j.id).fraction : 1,
+      loadFractionLabel: loadByJob.has(j.id) ? loadByJob.get(j.id).label : 'Full Load'
+    }));
+  }
+
   async getJobs(filters = {}, context = {}) {
     const client = this._getClient(context);
     const tenantId = await this._resolveTenantId(context, client);
-    return this._repos(client).jobs.list(tenantId, filters);
+    const repos = this._repos(client);
+    const jobs = await repos.jobs.list(tenantId, filters);
+    return this._hydrateJobsWithAuditMeta(tenantId, repos, jobs);
   }
 
   async getJobById(id, context = {}) {
     const client = this._getClient(context);
     const tenantId = await this._resolveTenantId(context, client);
-    return this._repos(client).jobs.getById(tenantId, id);
+    const repos = this._repos(client);
+    const job = await repos.jobs.getById(tenantId, id);
+    if (!job) return null;
+    const hydrated = await this._hydrateJobsWithAuditMeta(tenantId, repos, [job]);
+    return hydrated[0];
   }
 
   async getJobsByDriver(driverId, context = {}) {
     const client = this._getClient(context);
     const tenantId = await this._resolveTenantId(context, client);
-    return this._repos(client).jobs.list(tenantId, { driverId });
+    const repos = this._repos(client);
+    const jobs = await repos.jobs.list(tenantId, { driverId });
+    return this._hydrateJobsWithAuditMeta(tenantId, repos, jobs);
   }
 
   async createJob(input, context = {}) {
+    if (context && context.role && ['driver', 'helper'].includes(String(context.role).toLowerCase())) {
+      throw new RepositoryError('Only administrators or dispatchers may create jobs or set job pricing.', 'FORBIDDEN', 403);
+    }
     const client = this._getClient(context);
     const tenantId = await this._resolveTenantId(context, client);
     const repos = this._repos(client);
@@ -273,6 +375,15 @@ class SupabaseStorageAdapter {
       throw new RepositoryError('Driver or vehicle turn salary rate must be configured before creating a job.', 'CONFIGURATION_ERROR', 400);
     }
 
+    const parsedJobPrice =
+      input.jobPriceLkr !== undefined && input.jobPriceLkr !== null && input.jobPriceLkr !== ''
+        ? Number(input.jobPriceLkr)
+        : null;
+    if (parsedJobPrice !== null && (Number.isNaN(parsedJobPrice) || parsedJobPrice < 0)) {
+      throw new RepositoryError('Admin-set Job Price must be a valid non-negative LKR amount.', 'VALIDATION_ERROR', 400);
+    }
+
+    const norm = normalizeLoadFraction(input.loadFraction, null, null);
     const job = await repos.jobs.create(tenantId, {
       ...input,
       customerTurnSalaryRateLkr: configuredRate
@@ -293,11 +404,18 @@ class SupabaseStorageAdapter {
         jobNumber: job.jobNumber,
         driverId: job.driverId,
         vehicleId: job.vehicleId,
-        loadFraction: input.loadFraction || 1
+        loadFraction: norm.fraction,
+        jobPriceLkr: parsedJobPrice
       }
     }).catch(() => {});
 
-    return job;
+    return {
+      ...job,
+      jobPriceLkr: parsedJobPrice,
+      acceptedAt: null,
+      loadFraction: norm.fraction,
+      loadFractionLabel: norm.label
+    };
   }
 
   async assignJob(jobId, input = {}, context = {}) {
@@ -307,10 +425,10 @@ class SupabaseStorageAdapter {
 
     const isDriverRole = Boolean(context.role && ['driver', 'helper'].includes(String(context.role).toLowerCase()));
     if (isDriverRole) {
-      throw new RepositoryError('Only administrators or dispatchers may assign drivers or vehicles.', 'SECURITY_VIOLATION', 403);
+      throw new RepositoryError('Only administrators or dispatchers may assign drivers, vehicles, or job prices.', 'SECURITY_VIOLATION', 403);
     }
 
-    const existing = await repos.jobs.getById(tenantId, jobId);
+    const existing = await this.getJobById(jobId, context);
     if (!existing) {
       throw new RepositoryError(`Job not found: ${jobId}`, 'NOT_FOUND', 404);
     }
@@ -321,7 +439,14 @@ class SupabaseStorageAdapter {
     if (input.disposalSiteId) updates.disposalSiteId = input.disposalSiteId;
     if (input.notes !== undefined) updates.notes = input.notes;
 
-    const updatedJob = await repos.jobs.update(tenantId, jobId, updates, { isDriverRole: false });
+    const updatedJob = Object.keys(updates).length > 0
+      ? await repos.jobs.update(tenantId, jobId, updates, { isDriverRole: false })
+      : existing;
+
+    const parsedJobPrice =
+      input.jobPriceLkr !== undefined && input.jobPriceLkr !== null && input.jobPriceLkr !== ''
+        ? Number(input.jobPriceLkr)
+        : existing.jobPriceLkr ?? null;
 
     await repos.jobs.recordAudit(tenantId, {
       actorId: context.userId || null,
@@ -330,11 +455,32 @@ class SupabaseStorageAdapter {
       entityId: updatedJob.id,
       changes: {
         driverId: updatedJob.driverId,
-        vehicleId: updatedJob.vehicleId
+        vehicleId: updatedJob.vehicleId,
+        jobPriceLkr: parsedJobPrice
       }
     }).catch(() => {});
 
-    return updatedJob;
+    return { ...updatedJob, jobPriceLkr: parsedJobPrice, acceptedAt: existing.acceptedAt || null };
+  }
+
+  async acceptJob(jobId, input = {}, context = {}) {
+    const client = this._getClient(context);
+    const tenantId = await this._resolveTenantId(context, client);
+    const repos = this._repos(client);
+    const job = await this.getJobById(jobId, context);
+    if (!job) throw new RepositoryError(`Job not found: ${jobId}`, 'NOT_FOUND', 404);
+    if (!job.acceptedAt) {
+      const acceptedAt = new Date().toISOString();
+      await repos.jobs.recordAudit(tenantId, {
+        actorId: context.userId || null,
+        action: 'JOB_ACCEPTED',
+        entityName: 'jobs',
+        entityId: job.id,
+        changes: { driverId: input.driverId || context.employeeId || job.driverId, acceptedAt }
+      });
+      return { ...job, acceptedAt };
+    }
+    return job;
   }
 
   async transitionJobStage(input, context = {}) {
@@ -342,7 +488,7 @@ class SupabaseStorageAdapter {
     const tenantId = await this._resolveTenantId(context, client);
     const repos = this._repos(client);
 
-    const existing = await repos.jobs.getById(tenantId, input.jobId);
+    const existing = await this.getJobById(input.jobId, context);
     if (!existing) {
       throw new RepositoryError(`Job not found: ${input.jobId}`, 'NOT_FOUND', 404);
     }
@@ -357,10 +503,12 @@ class SupabaseStorageAdapter {
     if (input.postSuctionPhotoUrl) updates.postSuctionPhotoUrl = input.postSuctionPhotoUrl;
     let loadMeta = null;
     if (input.loadFraction !== undefined && input.loadFraction !== null && input.loadFraction !== '') {
-      loadMeta = normalizeLoadFraction(input.loadFraction, vehicle ? vehicle.tankCapacityLiters : 5000, input.litersPumped);
-      if (loadMeta.volumeLiters > 0) updates.litersPumped = loadMeta.volumeLiters;
+      loadMeta = normalizeLoadFraction(input.loadFraction, null, input.litersPumped);
+      if (loadMeta.volumeLiters && loadMeta.volumeLiters > 0) updates.litersPumped = loadMeta.volumeLiters;
     }
-    if (input.litersPumped !== undefined && Number(input.litersPumped) > 0) updates.litersPumped = Number(input.litersPumped);
+    if (input.litersPumped !== undefined && input.litersPumped !== null && Number(input.litersPumped) > 0) {
+      updates.litersPumped = Number(input.litersPumped);
+    }
     if (input.loadsCompleted !== undefined && Number(input.loadsCompleted) > 0) updates.loadsCompleted = Number(input.loadsCompleted);
     if (input.notes !== undefined && String(input.notes).trim() !== '') updates.notes = String(input.notes).trim();
 
@@ -380,10 +528,6 @@ class SupabaseStorageAdapter {
 
       const loads = (updates.loadsCompleted || existing.loadsCompleted || 1);
       updates.loadsCompleted = loads;
-      if (!updates.litersPumped && (!existing.litersPumped || existing.litersPumped === 0)) {
-        const frac = loadMeta ? loadMeta.fraction : 1;
-        updates.litersPumped = Math.round((vehicle ? vehicle.tankCapacityLiters : 5000) * frac * loads);
-      }
     }
 
     const updatedJob = await repos.jobs.update(tenantId, input.jobId, updates, { isDriverRole });
@@ -468,7 +612,7 @@ class SupabaseStorageAdapter {
     return this._repos(client).invoices.listItems(tenantId, invoiceId);
   }
 
-  async createInvoiceFromJob(jobId, ratePerLoadLkr = 19000.0, context = {}) {
+  async createInvoiceFromJob(jobId, ratePerLoadLkr, context = {}) {
     const client = this._getClient(context);
     const tenantId = await this._resolveTenantId(context, client);
     const repos = this._repos(client);
@@ -476,7 +620,7 @@ class SupabaseStorageAdapter {
     const existing = await repos.invoices.getByJobId(tenantId, jobId);
     if (existing) return existing;
 
-    const job = await repos.jobs.getById(tenantId, jobId);
+    const job = await this.getJobById(jobId, context);
     if (!job) throw new RepositoryError('Job not found', 'NOT_FOUND', 404);
 
     const customer = await repos.customers.getById(tenantId, job.customerId);
@@ -485,7 +629,13 @@ class SupabaseStorageAdapter {
     const dueDate = new Date(Date.now() + terms * 86400000).toISOString().split('T')[0];
 
     const loads = Math.max(1, job.loadsCompleted || 1);
-    const subtotal = loads * Number(ratePerLoadLkr || 19000.0);
+    const hasExplicitRate = ratePerLoadLkr !== undefined && ratePerLoadLkr !== null;
+    const effectiveRate = hasExplicitRate
+      ? Number(ratePerLoadLkr)
+      : (job.jobPriceLkr !== undefined && job.jobPriceLkr !== null ? Number(job.jobPriceLkr) : 19000.0);
+    const subtotal = (!hasExplicitRate && job.jobPriceLkr !== undefined && job.jobPriceLkr !== null)
+      ? Number(job.jobPriceLkr)
+      : loads * effectiveRate;
 
     const invoice = await repos.invoices.create(
       tenantId,
@@ -505,8 +655,8 @@ class SupabaseStorageAdapter {
       [
         {
           itemDescription: `Gully Bowser Wastewater Extraction & Disposal (${job.jobNumber})`,
-          quantity: loads,
-          unitPriceLkr: Number(ratePerLoadLkr || 19000.0),
+          quantity: (!hasExplicitRate && job.jobPriceLkr !== undefined && job.jobPriceLkr !== null) ? 1 : loads,
+          unitPriceLkr: subtotal === loads * effectiveRate ? effectiveRate : subtotal,
           lineTotalLkr: subtotal
         }
       ]
@@ -719,10 +869,13 @@ class SupabaseStorageAdapter {
       driverId: job.driverId,
       jobId: job.id,
       jobNumber: job.jobNumber,
+      customerId: job.customerId || null,
       vehicleId: job.vehicleId,
+      jobDate: job.jobDate || new Date().toISOString().split('T')[0],
       loadsCount,
       loadFraction: loadMeta ? loadMeta.fraction : 1,
       loadFractionLabel: loadMeta ? loadMeta.label : 'Full Load',
+      calculationMethod: 'per_turn',
       ratePerTurnLkr,
       amountLkr: ratePerTurnLkr * loadsCount,
       status: 'pending',
@@ -760,8 +913,13 @@ class SupabaseStorageAdapter {
           driverId: ch.driverId,
           jobId: l.entityId,
           jobNumber: ch.jobNumber,
+          customerId: ch.customerId || null,
           vehicleId: ch.vehicleId,
+          jobDate: ch.jobDate || String(ch.earnedAt || l.createdAt || '').slice(0, 10),
           loadsCount: ch.loadsCount || 1,
+          loadFraction: ch.loadFraction || 1,
+          loadFractionLabel: ch.loadFractionLabel || 'Full Load',
+          calculationMethod: ch.calculationMethod || 'per_turn',
           ratePerTurnLkr: ch.ratePerTurnLkr,
           amountLkr: Number(ch.amountLkr || 0),
           status: paidMap.has(l.entityId) ? 'paid' : (ch.status || 'pending'),
@@ -783,8 +941,13 @@ class SupabaseStorageAdapter {
         driverId: job.driverId,
         jobId: job.id,
         jobNumber: job.jobNumber,
+        customerId: job.customerId || null,
         vehicleId: job.vehicleId,
+        jobDate: job.jobDate || String(job.completionTime || job.createdAt || '').slice(0, 10),
         loadsCount: loads,
+        loadFraction: 1,
+        loadFractionLabel: 'Full Load',
+        calculationMethod: 'per_turn',
         ratePerTurnLkr: rate,
         amountLkr: rate * loads,
         status: paidMap.has(job.id) ? 'paid' : 'pending',
@@ -795,12 +958,14 @@ class SupabaseStorageAdapter {
     let list = Array.from(earnedByJob.values());
     if (filters.driverId) list = list.filter(t => t.driverId === filters.driverId);
     if (filters.status) list = list.filter(t => t.status === filters.status);
+    if (filters.fromDate) list = list.filter(t => String(t.jobDate || t.earnedAt || '').slice(0, 10) >= String(filters.fromDate).slice(0, 10));
+    if (filters.toDate) list = list.filter(t => String(t.jobDate || t.earnedAt || '').slice(0, 10) <= String(filters.toDate).slice(0, 10));
     return list;
   }
 
-  async getDriverSalarySummary(driverId, context = {}) {
+  async getDriverSalarySummary(driverId, filters = {}, context = {}) {
     const txns = await this.listSalaryTransactions({ driverId }, context);
-    return computeDriverSalarySummary(driverId, txns);
+    return computeDriverSalarySummary(driverId, txns, filters);
   }
 
   async markSalaryTransactionPaid(transactionId, context = {}) {
@@ -975,16 +1140,82 @@ class SupabaseStorageAdapter {
     return logs.filter(l => l.action === 'FUEL_CHECK_NO_REFUEL').map(l => ({ id: l.id, ...(l.changes || {}), createdAt: l.createdAt }));
   }
 
-  // --- Disposal / Unloading & Government Plant Balance ---
-  async getGovernmentPlantBalance(siteId, currentUnloadLiters = 0, context = {}) {
+  // --- Disposal / Unloading & Load-Based Vehicle-Specific Government Plant Balance ---
+  async setVehiclePlantAllocation(input = {}, context = {}) {
+    if (context && context.role && ['driver', 'helper'].includes(String(context.role).toLowerCase())) {
+      throw new RepositoryError('Only administrators may configure vehicle Government Plant load allocations.', 'FORBIDDEN', 403);
+    }
+    const { vehicleId, disposalSiteId, allocatedLoads, notes } = input;
+    const loads = Number(allocatedLoads);
+    if (!vehicleId || !disposalSiteId || Number.isNaN(loads) || loads < 0) {
+      throw new RepositoryError('Allocation requires vehicleId, disposalSiteId, and non-negative allocatedLoads.', 'VALIDATION_ERROR', 400);
+    }
     const client = this._getClient(context);
     const tenantId = await this._resolveTenantId(context, client);
     const repos = this._repos(client);
-    const [sites, movements] = await Promise.all([
+    const [sites, vehicle] = await Promise.all([
       repos.fleet.listDisposalSites(tenantId),
-      repos.wasteMovements.list(tenantId, { destinationSiteId: siteId })
+      repos.fleet.getVehicleById(tenantId, vehicleId)
+    ]);
+    const site = sites.find(s => s.id === disposalSiteId);
+    if (!site || site.siteType !== 'municipal_plant') {
+      throw new RepositoryError('Vehicle load allocations apply only to Government Disposal Plants.', 'VALIDATION_ERROR', 400);
+    }
+    if (!vehicle) throw new RepositoryError(`Vehicle not found: ${vehicleId}`, 'NOT_FOUND', 404);
+    const record = {
+      vehicleId,
+      vehicleReg: vehicle.registrationNumber,
+      disposalSiteId,
+      plantName: site.name,
+      allocatedLoads: loads,
+      notes: notes || null,
+      updatedAt: new Date().toISOString()
+    };
+    await repos.jobs.recordAudit(tenantId, {
+      actorId: context.userId || null,
+      action: 'VEHICLE_PLANT_ALLOCATION_SET',
+      entityName: 'disposal_sites',
+      entityId: disposalSiteId,
+      changes: record
+    });
+    return record;
+  }
+
+  async listVehiclePlantAllocations(filters = {}, context = {}) {
+    const client = this._getClient(context);
+    const tenantId = await this._resolveTenantId(context, client);
+    const logs = await this._repos(client).jobs.listAuditLogs(tenantId, 'disposal_sites').catch(() => []);
+    const byKey = new Map();
+    for (const l of logs) {
+      if (l.action !== 'VEHICLE_PLANT_ALLOCATION_SET') continue;
+      const ch = l.changes || {};
+      const key = `${ch.vehicleId}:${ch.disposalSiteId}`;
+      if (!byKey.has(key)) byKey.set(key, { id: l.id, ...ch });
+    }
+    let list = Array.from(byKey.values());
+    if (filters.vehicleId) list = list.filter(a => a.vehicleId === filters.vehicleId);
+    if (filters.disposalSiteId) list = list.filter(a => a.disposalSiteId === filters.disposalSiteId);
+    return list;
+  }
+
+  async getGovernmentPlantBalance(siteId, options = {}, context = {}) {
+    const client = this._getClient(context);
+    const tenantId = await this._resolveTenantId(context, client);
+    const repos = this._repos(client);
+    const opts = typeof options === 'object' && options !== null
+      ? { ...options }
+      : { currentUnloadLiters: Number(options || 0) };
+
+    const [sites, unloadings, allocations, vehicle] = await Promise.all([
+      repos.fleet.listDisposalSites(tenantId),
+      this.listDisposalUnloadings({ destinationSiteId: siteId }, context),
+      this.listVehiclePlantAllocations({ disposalSiteId: siteId }, context).catch(() => []),
+      opts.vehicleId ? repos.fleet.getVehicleById(tenantId, opts.vehicleId).catch(() => null) : Promise.resolve(null)
     ]);
     const site = sites.find(s => s.id === siteId) || null;
+    if (vehicle && !opts.vehicleReg) opts.vehicleReg = vehicle.registrationNumber;
+    opts.vehicleAllocations = allocations;
+
     let credits = [];
     let creditAccessDenied = false;
     try {
@@ -992,7 +1223,14 @@ class SupabaseStorageAdapter {
     } catch {
       creditAccessDenied = true;
     }
-    return computeGovernmentPlantBalance(site, movements, credits, currentUnloadLiters, creditAccessDenied);
+    return computeGovernmentPlantBalance(site, unloadings, credits, opts, creditAccessDenied);
+  }
+
+  async getDriverVehiclePlantBalances(vehicleId, context = {}) {
+    if (!vehicleId) return [];
+    const sites = await this.getDisposalSites(context);
+    const govSites = sites.filter(s => s.siteType === 'municipal_plant');
+    return Promise.all(govSites.map(s => this.getGovernmentPlantBalance(s.id, { vehicleId }, context)));
   }
 
   async recordDisposalUnloading(input = {}, context = {}) {
@@ -1005,7 +1243,7 @@ class SupabaseStorageAdapter {
       input.vehicleId ? repos.fleet.getVehicleById(tenantId, input.vehicleId).catch(() => null) : Promise.resolve(null)
     ]);
 
-    const norm = normalizeLoadFraction(input.loadFraction, vehicle ? vehicle.tankCapacityLiters : 5000, input.volumeLiters);
+    const norm = normalizeLoadFraction(input.loadFraction, null, input.volumeLiters);
     const category = input.destinationCategory || 'government_plant';
     const site = input.destinationSiteId ? sites.find(s => s.id === input.destinationSiteId) : null;
     const tank = input.destinationTankId ? tanks.find(t => t.id === input.destinationTankId) : null;
@@ -1015,12 +1253,22 @@ class SupabaseStorageAdapter {
     }
 
     const govBalanceBefore = (category === 'government_plant' && site)
-      ? await this.getGovernmentPlantBalance(site.id, norm.volumeLiters, context).catch(() => null)
+      ? await this.getGovernmentPlantBalance(site.id, {
+          vehicleId: input.vehicleId,
+          vehicleReg: vehicle ? vehicle.registrationNumber : null,
+          currentLoadFraction: norm.fraction,
+          currentUnloadLiters: norm.volumeLiters || 0
+        }, context).catch(() => null)
       : null;
 
     const movementType = category === 'internal_stock_tank' ? 'bowser_to_yard_tank' : 'bowser_to_site';
     const destinationType = category === 'internal_stock_tank' ? 'stock_tank' : (site && site.siteType === 'agricultural_garden' ? 'garden' : 'disposal_site');
     const destinationName = site ? site.name : (tank ? tank.tankName : (input.destinationName || 'Other Unloading Location'));
+
+    // PostgreSQL waste_movements.volume_liters has CHECK (volume_liters > 0) in Migration 008;
+    // when driver records load fraction without liters, store minimal positive nominal SQL value
+    // while keeping null in audit/UI DTO so no tank volume is invented.
+    const dbVolumeLiters = norm.volumeLiters || Math.max(1, Math.round(norm.fraction * 1000));
 
     const created = await repos.wasteMovements.create(tenantId, {
       movementType,
@@ -1031,7 +1279,7 @@ class SupabaseStorageAdapter {
       destinationTankId: tank ? tank.id : null,
       vehicleId: input.vehicleId,
       driverId: input.driverId || context.employeeId,
-      volumeLiters: norm.volumeLiters,
+      volumeLiters: dbVolumeLiters,
       movementDate: input.movementDate || new Date().toISOString(),
       disposalFeePaidLkr: Number(input.disposalFeePaidLkr || (site ? site.standardFeeLkr : 0) || 0),
       receiptVoucherNumber: input.receiptVoucherNumber || null,
@@ -1040,8 +1288,10 @@ class SupabaseStorageAdapter {
 
     const fullMeta = {
       ...created,
+      volumeLiters: norm.volumeLiters,
       destinationCategory: category,
       destinationName,
+      vehicleReg: vehicle ? vehicle.registrationNumber : null,
       loadFraction: norm.fraction,
       loadFractionLabel: norm.label,
       plantPaymentMethod: input.plantPaymentMethod || 'cash',
@@ -1066,11 +1316,12 @@ class SupabaseStorageAdapter {
     const client = this._getClient(context);
     const tenantId = await this._resolveTenantId(context, client);
     const repos = this._repos(client);
-    const [movements, auditLogs, sites, tanks] = await Promise.all([
+    const [movements, auditLogs, sites, tanks, vehicles] = await Promise.all([
       repos.wasteMovements.list(tenantId, filters),
       repos.jobs.listAuditLogs(tenantId, 'waste_movements').catch(() => []),
       repos.fleet.listDisposalSites(tenantId).catch(() => []),
-      repos.fleet.listStockTanks(tenantId).catch(() => [])
+      repos.fleet.listStockTanks(tenantId).catch(() => []),
+      repos.fleet.listVehicles(tenantId).catch(() => [])
     ]);
     const metaById = new Map();
     for (const l of auditLogs) {
@@ -1078,12 +1329,15 @@ class SupabaseStorageAdapter {
         metaById.set(l.entityId, l.changes || {});
       }
     }
-    return movements.map(m => {
+    let list = movements.map(m => {
       const extra = metaById.get(m.id) || {};
       const site = sites.find(s => s.id === m.destinationSiteId);
       const tank = tanks.find(t => t.id === m.destinationTankId);
+      const veh = vehicles.find(v => v.id === m.vehicleId);
       return {
         ...m,
+        volumeLiters: extra.volumeLiters !== undefined ? extra.volumeLiters : m.volumeLiters,
+        vehicleReg: extra.vehicleReg || (veh ? veh.registrationNumber : null),
         destinationCategory: extra.destinationCategory || (m.destinationType === 'stock_tank' ? 'internal_stock_tank' : (site && site.siteType === 'municipal_plant' ? 'government_plant' : 'private_plant')),
         destinationName: extra.destinationName || (site ? site.name : (tank ? tank.tankName : 'Unloading Location')),
         loadFraction: extra.loadFraction || 1,
@@ -1095,6 +1349,221 @@ class SupabaseStorageAdapter {
         governmentPlantBalanceSnapshot: extra.governmentPlantBalanceSnapshot || null
       };
     });
+    if (filters.vehicleId) list = list.filter(u => u.vehicleId === filters.vehicleId);
+    if (filters.destinationCategory) list = list.filter(u => u.destinationCategory === filters.destinationCategory);
+    return list;
+  }
+
+  // --- Repairing & Service Workflows (stored via audit_logs until dedicated SQL tables are approved) ---
+  async submitRepairRequest(input = {}, context = {}) {
+    if (!input.vehicleId || !input.issueCategory || !input.description || !String(input.description).trim()) {
+      throw new RepositoryError('Repair request requires vehicleId, issueCategory, and issue description.', 'VALIDATION_ERROR', 400);
+    }
+    const client = this._getClient(context);
+    const tenantId = await this._resolveTenantId(context, client);
+    const repos = this._repos(client);
+    const driverId = input.driverId || context.employeeId || null;
+    const [vehicle, driver] = await Promise.all([
+      repos.fleet.getVehicleById(tenantId, input.vehicleId).catch(() => null),
+      driverId ? repos.fleet.getDriverById(tenantId, driverId).catch(() => null) : Promise.resolve(null)
+    ]);
+    const now = new Date().toISOString();
+    const item = {
+      id: `rep-${Date.now()}`,
+      vehicleId: input.vehicleId,
+      vehicleReg: vehicle ? vehicle.registrationNumber : null,
+      driverId,
+      driverName: driver ? (driver.fullName || driver.callingName) : 'Driver',
+      issueCategory: input.issueCategory,
+      urgency: input.urgency || 'medium',
+      odometerKm: input.odometerKm ? Number(input.odometerKm) : null,
+      description: String(input.description).trim(),
+      photoDataUrl: input.photoDataUrl || null,
+      status: 'pending',
+      adminNotes: null,
+      createdAt: now,
+      updatedAt: now
+    };
+    await repos.jobs.recordAudit(tenantId, {
+      actorId: context.userId || null,
+      action: 'REPAIR_REQUEST_SUBMITTED',
+      entityName: 'vehicles',
+      entityId: input.vehicleId,
+      changes: item
+    });
+    return item;
+  }
+
+  async listRepairRequests(filters = {}, context = {}) {
+    const client = this._getClient(context);
+    const tenantId = await this._resolveTenantId(context, client);
+    const logs = await this._repos(client).jobs.listAuditLogs(tenantId, 'vehicles').catch(() => []);
+    const statusMap = new Map();
+    for (const l of logs) {
+      if (l.action === 'REPAIR_REQUEST_STATUS_UPDATED' && l.changes && l.changes.requestId && !statusMap.has(l.changes.requestId)) {
+        statusMap.set(l.changes.requestId, l.changes);
+      }
+    }
+    let list = logs
+      .filter(l => l.action === 'REPAIR_REQUEST_SUBMITTED')
+      .map(l => {
+        const ch = l.changes || {};
+        const upd = statusMap.get(ch.id);
+        return { ...ch, ...(upd ? { status: upd.status, adminNotes: upd.adminNotes, updatedAt: upd.updatedAt } : {}) };
+      });
+    if (filters.driverId) list = list.filter(r => r.driverId === filters.driverId);
+    if (filters.vehicleId) list = list.filter(r => r.vehicleId === filters.vehicleId);
+    if (filters.status) list = list.filter(r => r.status === filters.status);
+    return list;
+  }
+
+  async updateRepairRequestStatus(requestId, input = {}, context = {}) {
+    if (context && context.role && ['driver', 'helper'].includes(String(context.role).toLowerCase())) {
+      throw new RepositoryError('Only administrators may update repair request status.', 'FORBIDDEN', 403);
+    }
+    const allowed = ['pending', 'in_progress', 'completed'];
+    if (!allowed.includes(input.status)) {
+      throw new RepositoryError(`Invalid repair status. Must be one of: ${allowed.join(', ')}`, 'VALIDATION_ERROR', 400);
+    }
+    const client = this._getClient(context);
+    const tenantId = await this._resolveTenantId(context, client);
+    const list = await this.listRepairRequests({}, context);
+    const target = list.find(r => r.id === requestId);
+    if (!target) throw new RepositoryError(`Repair request not found: ${requestId}`, 'NOT_FOUND', 404);
+    const now = new Date().toISOString();
+    const upd = {
+      requestId,
+      status: input.status,
+      adminNotes: input.adminNotes !== undefined ? input.adminNotes : target.adminNotes,
+      updatedAt: now
+    };
+    await this._repos(client).jobs.recordAudit(tenantId, {
+      actorId: context.userId || null,
+      action: 'REPAIR_REQUEST_STATUS_UPDATED',
+      entityName: 'vehicles',
+      entityId: target.vehicleId,
+      changes: upd
+    });
+    return { ...target, ...upd };
+  }
+
+  async submitServiceRequest(input = {}, context = {}) {
+    if (!input.vehicleId || !input.serviceType || !String(input.notes || input.description || '').trim()) {
+      throw new RepositoryError('Service request requires vehicleId, serviceType, and notes.', 'VALIDATION_ERROR', 400);
+    }
+    const client = this._getClient(context);
+    const tenantId = await this._resolveTenantId(context, client);
+    const repos = this._repos(client);
+    const driverId = input.driverId || context.employeeId || null;
+    const [vehicle, driver] = await Promise.all([
+      repos.fleet.getVehicleById(tenantId, input.vehicleId).catch(() => null),
+      driverId ? repos.fleet.getDriverById(tenantId, driverId).catch(() => null) : Promise.resolve(null)
+    ]);
+    const now = new Date().toISOString();
+    const item = {
+      id: `srv-${Date.now()}`,
+      vehicleId: input.vehicleId,
+      vehicleReg: vehicle ? vehicle.registrationNumber : null,
+      driverId,
+      driverName: driver ? (driver.fullName || driver.callingName) : 'Driver',
+      serviceType: input.serviceType,
+      odometerKm: input.odometerKm ? Number(input.odometerKm) : null,
+      notes: String(input.notes || input.description).trim(),
+      status: 'pending',
+      createdAt: now,
+      updatedAt: now
+    };
+    await repos.jobs.recordAudit(tenantId, {
+      actorId: context.userId || null,
+      action: 'SERVICE_REQUEST_SUBMITTED',
+      entityName: 'vehicles',
+      entityId: input.vehicleId,
+      changes: item
+    });
+    return item;
+  }
+
+  async listServiceRequests(filters = {}, context = {}) {
+    const client = this._getClient(context);
+    const tenantId = await this._resolveTenantId(context, client);
+    const logs = await this._repos(client).jobs.listAuditLogs(tenantId, 'vehicles').catch(() => []);
+    let list = logs.filter(l => l.action === 'SERVICE_REQUEST_SUBMITTED').map(l => ({ id: l.id, ...(l.changes || {}) }));
+    if (filters.driverId) list = list.filter(r => r.driverId === filters.driverId);
+    if (filters.vehicleId) list = list.filter(r => r.vehicleId === filters.vehicleId);
+    return list;
+  }
+
+  async listServiceRecords() {
+    // Migrations 001-022 contain no vehicle_service_schedules/records table; never invent synthetic records.
+    return [];
+  }
+
+  async listNotifications(driverId = null, context = {}) {
+    const client = this._getClient(context);
+    const tenantId = await this._resolveTenantId(context, client);
+    const repos = this._repos(client);
+    const [jobs, handovers, repairs, readLogs] = await Promise.all([
+      driverId ? this.getJobsByDriver(driverId, context) : this.getJobs({}, context),
+      repos.handovers.list(tenantId, driverId ? { driverId } : {}),
+      this.listRepairRequests(driverId ? { driverId } : {}, context).catch(() => []),
+      repos.jobs.listAuditLogs(tenantId, 'notifications').catch(() => [])
+    ]);
+    const readSet = new Set(readLogs.filter(l => l.action === 'NOTIFICATION_READ').map(l => (l.changes || {}).notificationId));
+    const items = [];
+    for (const j of jobs) {
+      if (j.serviceStatus === 'scheduled' && !j.acceptedAt) {
+        const id = `notif-job-${j.id}`;
+        items.push({
+          id,
+          type: 'job_assigned',
+          title: `New Job Assigned: ${j.jobNumber}`,
+          body: `Scheduled on ${j.jobDate}${j.notes ? ' — ' + j.notes : ''}`,
+          relatedJobId: j.id,
+          createdAt: j.updatedAt || `${j.jobDate}T08:00:00.000Z`,
+          isRead: readSet.has(id)
+        });
+      }
+    }
+    for (const h of handovers) {
+      if (h.verificationStatus === 'verified') {
+        const id = `notif-hnd-${h.id}`;
+        items.push({
+          id,
+          type: 'handover_verified',
+          title: `Cash Handover Verified: ${h.handoverNumber}`,
+          body: `LKR ${Number(h.netCashHandedOverLkr).toLocaleString()} verified by Admin.`,
+          createdAt: h.verifiedAt || h.createdAt,
+          isRead: readSet.has(id)
+        });
+      }
+    }
+    for (const r of repairs) {
+      const id = `notif-rep-${r.id}-${r.status}`;
+      items.push({
+        id,
+        type: 'repair_update',
+        title: `Repair ${r.status.replace('_', ' ')}: ${r.vehicleReg || 'Vehicle'}`,
+        body: `${r.issueCategory}: ${r.description}`,
+        createdAt: r.updatedAt || r.createdAt,
+        isRead: readSet.has(id)
+      });
+    }
+    items.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+    return items;
+  }
+
+  async markNotificationRead(notificationId, context = {}) {
+    if (!notificationId) return { ok: false };
+    const client = this._getClient(context);
+    const tenantId = await this._resolveTenantId(context, client);
+    await this._repos(client).jobs.recordAudit(tenantId, {
+      actorId: context.userId || null,
+      action: 'NOTIFICATION_READ',
+      entityName: 'notifications',
+      entityId: null,
+      changes: { notificationId }
+    }).catch(() => {});
+    return { ok: true, id: notificationId };
   }
 
   // --- Dashboard Metrics ---

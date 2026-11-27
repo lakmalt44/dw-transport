@@ -51,6 +51,11 @@ class MemoryStorageAdapter {
     this.salaryTransactions = [];
     this.wasteMovements = [];
     this.siteCredits = [];
+    this.vehiclePlantAllocations = [];
+    this.repairRequests = [];
+    this.serviceRequests = [];
+    this.serviceRecords = [];
+    this.readNotificationIds = [];
     this.emergencyMessages = [];
     this.cannotDoReports = [];
     this.pendingPaymentReports = [];
@@ -100,6 +105,11 @@ class MemoryStorageAdapter {
           salaryTransactions: this.salaryTransactions,
           wasteMovements: this.wasteMovements,
           siteCredits: this.siteCredits,
+          vehiclePlantAllocations: this.vehiclePlantAllocations,
+          repairRequests: this.repairRequests,
+          serviceRequests: this.serviceRequests,
+          serviceRecords: this.serviceRecords,
+          readNotificationIds: this.readNotificationIds,
           emergencyMessages: this.emergencyMessages,
           cannotDoReports: this.cannotDoReports,
           pendingPaymentReports: this.pendingPaymentReports,
@@ -133,6 +143,11 @@ class MemoryStorageAdapter {
           if (parsed.salaryTransactions) this.salaryTransactions = parsed.salaryTransactions;
           if (parsed.wasteMovements) this.wasteMovements = parsed.wasteMovements;
           if (parsed.siteCredits) this.siteCredits = parsed.siteCredits;
+          if (parsed.vehiclePlantAllocations) this.vehiclePlantAllocations = parsed.vehiclePlantAllocations;
+          if (parsed.repairRequests) this.repairRequests = parsed.repairRequests;
+          if (parsed.serviceRequests) this.serviceRequests = parsed.serviceRequests;
+          if (parsed.serviceRecords) this.serviceRecords = parsed.serviceRecords;
+          if (parsed.readNotificationIds) this.readNotificationIds = parsed.readNotificationIds;
           if (parsed.emergencyMessages) this.emergencyMessages = parsed.emergencyMessages;
           if (parsed.cannotDoReports) this.cannotDoReports = parsed.cannotDoReports;
           if (parsed.pendingPaymentReports) this.pendingPaymentReports = parsed.pendingPaymentReports;
@@ -185,6 +200,11 @@ class MemoryStorageAdapter {
     this.salaryTransactions = JSON.parse(JSON.stringify(PILOT_SALARY_TRANSACTIONS));
     this.wasteMovements = [];
     this.siteCredits = [];
+    this.vehiclePlantAllocations = [];
+    this.repairRequests = [];
+    this.serviceRequests = [];
+    this.serviceRecords = [];
+    this.readNotificationIds = [];
     this.emergencyMessages = [];
     this.cannotDoReports = [];
     this.pendingPaymentReports = [];
@@ -321,7 +341,12 @@ class MemoryStorageAdapter {
     return this.jobs.filter(j => j.driverId === driverId);
   }
 
-  createJob(input) {
+  createJob(input, context = {}) {
+    if (context && context.role && ['driver', 'helper'].includes(String(context.role).toLowerCase())) {
+      const err = new Error('Only administrators or dispatchers may create jobs or set job pricing.');
+      err.statusCode = 403;
+      throw err;
+    }
     const today = new Date().toISOString().split('T')[0];
     const nextSeq = this.jobs.length + 1;
     const jobNumber = `DW-JOB-2026-${String(nextSeq).padStart(3, '0')}`;
@@ -338,6 +363,17 @@ class MemoryStorageAdapter {
       throw err;
     }
 
+    const parsedJobPrice =
+      input.jobPriceLkr !== undefined && input.jobPriceLkr !== null && input.jobPriceLkr !== ''
+        ? Number(input.jobPriceLkr)
+        : null;
+    if (parsedJobPrice !== null && (Number.isNaN(parsedJobPrice) || parsedJobPrice < 0)) {
+      const err = new Error('Admin-set Job Price must be a valid non-negative LKR amount.');
+      err.statusCode = 400;
+      throw err;
+    }
+
+    const norm = normalizeLoadFraction(input.loadFraction, null, null);
     const newJob = {
       id: `j0000000-0000-0000-0000-${String(nextSeq).padStart(12, '0')}`,
       tenantId: PILOT_TENANT_ID,
@@ -348,14 +384,16 @@ class MemoryStorageAdapter {
       driverId: input.driverId,
       disposalSiteId: input.disposalSiteId || 's0000000-0000-0000-0000-000000000001',
       jobDate: input.jobDate || today,
+      jobPriceLkr: parsedJobPrice,
       loadsCompleted: 0,
       litersPumped: 0,
-      loadFraction: input.loadFraction !== undefined ? Number(input.loadFraction) : 1,
-      loadFractionLabel: input.loadFractionLabel || 'Full Load',
+      loadFraction: norm.fraction,
+      loadFractionLabel: input.loadFractionLabel || norm.label,
       serviceStatus: 'scheduled',
       customerTurnSalaryRateLkr: configuredRate,
       driverSalaryTurnCredited: false,
       canDoConfirmed: false,
+      acceptedAt: null,
       notes: input.notes || null
     };
 
@@ -376,7 +414,12 @@ class MemoryStorageAdapter {
       action: 'JOB_CREATED',
       entityName: 'jobs',
       entityId: newJob.id,
-      changes: { jobNumber: newJob.jobNumber, driverId: newJob.driverId, vehicleId: newJob.vehicleId },
+      changes: {
+        jobNumber: newJob.jobNumber,
+        driverId: newJob.driverId,
+        vehicleId: newJob.vehicleId,
+        jobPriceLkr: newJob.jobPriceLkr
+      },
       createdAt: new Date().toISOString()
     });
 
@@ -386,7 +429,7 @@ class MemoryStorageAdapter {
 
   assignJob(jobId, input = {}, context = {}) {
     if (context && context.role && ['driver', 'helper'].includes(String(context.role).toLowerCase())) {
-      const err = new Error('Only administrators or dispatchers may assign drivers or vehicles.');
+      const err = new Error('Only administrators or dispatchers may assign drivers, vehicles, or job prices.');
       err.statusCode = 403;
       throw err;
     }
@@ -399,6 +442,15 @@ class MemoryStorageAdapter {
     if (input.driverId) job.driverId = input.driverId;
     if (input.vehicleId) job.vehicleId = input.vehicleId;
     if (input.disposalSiteId) job.disposalSiteId = input.disposalSiteId;
+    if (input.jobPriceLkr !== undefined && input.jobPriceLkr !== null && input.jobPriceLkr !== '') {
+      const parsed = Number(input.jobPriceLkr);
+      if (Number.isNaN(parsed) || parsed < 0) {
+        const err = new Error('Job price must be a non-negative number.');
+        err.statusCode = 400;
+        throw err;
+      }
+      job.jobPriceLkr = parsed;
+    }
     if (input.notes !== undefined) job.notes = input.notes;
     job.updatedAt = new Date().toISOString();
 
@@ -408,11 +460,86 @@ class MemoryStorageAdapter {
       action: 'JOB_ASSIGNED',
       entityName: 'jobs',
       entityId: job.id,
-      changes: { driverId: job.driverId, vehicleId: job.vehicleId },
+      changes: { driverId: job.driverId, vehicleId: job.vehicleId, jobPriceLkr: job.jobPriceLkr },
       createdAt: new Date().toISOString()
     });
     this.notify();
     return job;
+  }
+
+  acceptJob(jobId, input = {}, context = {}) {
+    const job = this.jobs.find(j => j.id === jobId);
+    if (!job) {
+      const err = new Error(`Job not found: ${jobId}`);
+      err.statusCode = 404;
+      throw err;
+    }
+    if (!job.acceptedAt) {
+      job.acceptedAt = new Date().toISOString();
+      job.acceptedByDriverId = input.driverId || context.employeeId || job.driverId;
+      this.auditLogs.unshift({
+        id: `aud-${Date.now()}`,
+        tenantId: PILOT_TENANT_ID,
+        action: 'JOB_ACCEPTED',
+        entityName: 'jobs',
+        entityId: job.id,
+        changes: { driverId: job.acceptedByDriverId, acceptedAt: job.acceptedAt },
+        createdAt: job.acceptedAt
+      });
+      this.notify();
+    }
+    return job;
+  }
+
+  switchActiveVehicle(driverId, vehicleId, context = {}) {
+    const driver = this.drivers.find(d => d.id === driverId);
+    if (!driver) {
+      const err = new Error(`Driver not found: ${driverId}`);
+      err.statusCode = 404;
+      throw err;
+    }
+    const vehicle = this.vehicles.find(v => v.id === vehicleId && v.isActive !== false);
+    if (!vehicle) {
+      const err = new Error(`Vehicle not found or inactive: ${vehicleId}`);
+      err.statusCode = 404;
+      throw err;
+    }
+    if (Array.isArray(driver.authorizedVehicleIds) && driver.authorizedVehicleIds.length > 0 && !driver.authorizedVehicleIds.includes(vehicleId)) {
+      const err = new Error(`Driver is not authorized for vehicle ${vehicle.registrationNumber}.`);
+      err.statusCode = 403;
+      throw err;
+    }
+    const previousVehicleId = driver.assignedVehicleId || null;
+    const previousVehicleReg = driver.assignedVehicleReg || null;
+    driver.assignedVehicleId = vehicle.id;
+    driver.assignedVehicleReg = vehicle.registrationNumber;
+
+    const evt = {
+      id: `aud-${Date.now()}`,
+      tenantId: PILOT_TENANT_ID,
+      action: 'DRIVER_VEHICLE_SWITCHED',
+      entityName: 'employees',
+      entityId: driver.id,
+      changes: {
+        driverId: driver.id,
+        previousVehicleId,
+        previousVehicleReg,
+        newVehicleId: vehicle.id,
+        newVehicleReg: vehicle.registrationNumber,
+        switchedAt: new Date().toISOString(),
+        actorId: context.userId || null
+      },
+      createdAt: new Date().toISOString()
+    };
+    this.auditLogs.unshift(evt);
+    this.notify();
+    return {
+      driver,
+      activeVehicle: vehicle,
+      previousVehicleId,
+      previousVehicleReg,
+      switchedAt: evt.createdAt
+    };
   }
 
   _createSalaryTransactionForJob(job) {
@@ -436,15 +563,19 @@ class MemoryStorageAdapter {
       driverId: job.driverId,
       jobId: job.id,
       jobNumber: job.jobNumber,
+      customerId: job.customerId || null,
       vehicleId: job.vehicleId,
+      jobDate: job.jobDate || new Date().toISOString().split('T')[0],
       loadsCount,
       loadFraction: job.loadFraction || 1,
       loadFractionLabel: job.loadFractionLabel || 'Full Load',
+      calculationMethod: 'per_turn',
       ratePerTurnLkr,
       amountLkr: ratePerTurnLkr * loadsCount,
       status: 'pending',
       earnedAt: new Date().toISOString(),
-      paidAt: null
+      paidAt: null,
+      paymentReference: null
     };
     this.salaryTransactions.unshift(txn);
     return txn;
@@ -456,7 +587,6 @@ class MemoryStorageAdapter {
       throw new Error(`Job not found: ${input.jobId}`);
     }
 
-    const vehicle = this.getVehicleById(job.vehicleId);
     job.serviceStatus = input.newStatus;
 
     if (input.preSuctionPhotoUrl) {
@@ -466,12 +596,12 @@ class MemoryStorageAdapter {
       job.postSuctionPhotoUrl = input.postSuctionPhotoUrl;
     }
     if (input.loadFraction !== undefined && input.loadFraction !== null && input.loadFraction !== '') {
-      const norm = normalizeLoadFraction(input.loadFraction, vehicle ? vehicle.tankCapacityLiters : 5000, input.litersPumped);
+      const norm = normalizeLoadFraction(input.loadFraction, null, input.litersPumped);
       job.loadFraction = norm.fraction;
       job.loadFractionLabel = norm.label;
-      if (norm.volumeLiters > 0) job.litersPumped = norm.volumeLiters;
+      if (norm.volumeLiters && norm.volumeLiters > 0) job.litersPumped = norm.volumeLiters;
     }
-    if (input.litersPumped !== undefined && Number(input.litersPumped) > 0) {
+    if (input.litersPumped !== undefined && input.litersPumped !== null && Number(input.litersPumped) > 0) {
       job.litersPumped = Number(input.litersPumped);
     }
     if (input.loadsCompleted !== undefined && Number(input.loadsCompleted) > 0) {
@@ -483,6 +613,7 @@ class MemoryStorageAdapter {
 
     if (input.newStatus === 'en_route' && !job.startTime) {
       job.startTime = new Date().toISOString();
+      if (!job.acceptedAt) job.acceptedAt = job.startTime;
       if (input.odometerKm) job.odometerStartKm = input.odometerKm;
     }
 
@@ -492,10 +623,6 @@ class MemoryStorageAdapter {
       job.driverSalaryTurnCredited = true;
       if (!job.loadsCompleted || job.loadsCompleted === 0) {
         job.loadsCompleted = 1;
-      }
-      if (!job.litersPumped || job.litersPumped === 0) {
-        const fraction = job.loadFraction || 1;
-        job.litersPumped = Math.round((vehicle ? vehicle.tankCapacityLiters : 5000) * fraction * job.loadsCompleted);
       }
       this._createSalaryTransactionForJob(job);
     }
@@ -552,7 +679,7 @@ class MemoryStorageAdapter {
     return this.invoiceItems.filter(it => it.invoiceId === invoiceId);
   }
 
-  createInvoiceFromJob(jobId, ratePerLoadLkr = 19000.0) {
+  createInvoiceFromJob(jobId, ratePerLoadLkr) {
     const job = this.getJobById(jobId);
     if (!job) throw new Error('Job not found');
 
@@ -563,7 +690,13 @@ class MemoryStorageAdapter {
     const today = new Date().toISOString().split('T')[0];
     const dueDate = new Date(Date.now() + (customer && customer.paymentTermsDays ? customer.paymentTermsDays : 7) * 86400000).toISOString().split('T')[0];
     const loads = Math.max(1, job.loadsCompleted || 1);
-    const subtotal = loads * ratePerLoadLkr;
+    const hasExplicitRate = ratePerLoadLkr !== undefined && ratePerLoadLkr !== null;
+    const effectiveUnitRate = hasExplicitRate
+      ? Number(ratePerLoadLkr)
+      : (job.jobPriceLkr !== undefined && job.jobPriceLkr !== null ? Number(job.jobPriceLkr) : 19000.0);
+    const subtotal = (!hasExplicitRate && job.jobPriceLkr !== undefined && job.jobPriceLkr !== null)
+      ? Number(job.jobPriceLkr)
+      : loads * effectiveUnitRate;
 
     const nextSeq = this.invoices.length + 1;
     const invoiceNumber = `INV-2026-${String(nextSeq).padStart(3, '0')}`;
@@ -591,8 +724,8 @@ class MemoryStorageAdapter {
       tenantId: PILOT_TENANT_ID,
       invoiceId: newInvoice.id,
       itemDescription: `Gully Bowser Wastewater Suction & Disposal (${job.jobNumber})`,
-      quantity: loads,
-      unitPriceLkr: ratePerLoadLkr,
+      quantity: (!hasExplicitRate && job.jobPriceLkr !== undefined && job.jobPriceLkr !== null) ? 1 : loads,
+      unitPriceLkr: subtotal === loads * effectiveUnitRate ? effectiveUnitRate : subtotal,
       discountPercentage: 0,
       discountAmountLkr: 0,
       lineTotalLkr: subtotal
@@ -806,14 +939,16 @@ class MemoryStorageAdapter {
     return computeDriverCompanyCashSummary(driverId, this.payments, this.cashHandovers, this.expenses);
   }
 
-  getDriverSalarySummary(driverId) {
-    return computeDriverSalarySummary(driverId, this.salaryTransactions);
+  getDriverSalarySummary(driverId, filters = {}) {
+    return computeDriverSalarySummary(driverId, this.salaryTransactions, filters);
   }
 
   listSalaryTransactions(filters = {}) {
     let list = [...this.salaryTransactions];
     if (filters.driverId) list = list.filter(t => t.driverId === filters.driverId);
     if (filters.status) list = list.filter(t => t.status === filters.status);
+    if (filters.fromDate) list = list.filter(t => String(t.jobDate || t.earnedAt || '').slice(0, 10) >= String(filters.fromDate).slice(0, 10));
+    if (filters.toDate) list = list.filter(t => String(t.jobDate || t.earnedAt || '').slice(0, 10) <= String(filters.toDate).slice(0, 10));
     return list;
   }
 
@@ -831,6 +966,7 @@ class MemoryStorageAdapter {
     }
     txn.status = 'paid';
     txn.paidAt = new Date().toISOString();
+    if (context.paymentReference) txn.paymentReference = context.paymentReference;
     this.notify();
     return txn;
   }
@@ -1002,20 +1138,88 @@ class MemoryStorageAdapter {
     return [...this.fuelChecks];
   }
 
-  getGovernmentPlantBalance(siteId, currentUnloadLiters = 0) {
+  setVehiclePlantAllocation(input = {}, context = {}) {
+    if (context && context.role && ['driver', 'helper'].includes(String(context.role).toLowerCase())) {
+      const err = new Error('Only administrators may configure vehicle Government Plant load allocations.');
+      err.statusCode = 403;
+      throw err;
+    }
+    const { vehicleId, disposalSiteId, allocatedLoads, notes } = input;
+    const loads = Number(allocatedLoads);
+    if (!vehicleId || !disposalSiteId || Number.isNaN(loads) || loads < 0) {
+      const err = new Error('Allocation requires vehicleId, disposalSiteId, and non-negative allocatedLoads.');
+      err.statusCode = 400;
+      throw err;
+    }
+    const site = this.disposalSites.find(s => s.id === disposalSiteId);
+    if (!site || site.siteType !== 'municipal_plant') {
+      const err = new Error('Vehicle load allocations apply only to Government Disposal Plants.');
+      err.statusCode = 400;
+      throw err;
+    }
+    const vehicle = this.getVehicleById(vehicleId);
+    if (!vehicle) {
+      const err = new Error(`Vehicle not found: ${vehicleId}`);
+      err.statusCode = 404;
+      throw err;
+    }
+
+    const existing = this.vehiclePlantAllocations.find(
+      a => a.vehicleId === vehicleId && a.disposalSiteId === disposalSiteId
+    );
+    const now = new Date().toISOString();
+    if (existing) {
+      existing.allocatedLoads = loads;
+      existing.notes = notes || existing.notes || null;
+      existing.updatedAt = now;
+      this.notify();
+      return existing;
+    }
+    const created = {
+      id: `vpa-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      tenantId: PILOT_TENANT_ID,
+      vehicleId,
+      vehicleReg: vehicle.registrationNumber,
+      disposalSiteId,
+      plantName: site.name,
+      allocatedLoads: loads,
+      notes: notes || null,
+      updatedAt: now
+    };
+    this.vehiclePlantAllocations.unshift(created);
+    this.notify();
+    return created;
+  }
+
+  listVehiclePlantAllocations(filters = {}) {
+    let list = [...this.vehiclePlantAllocations];
+    if (filters.vehicleId) list = list.filter(a => a.vehicleId === filters.vehicleId);
+    if (filters.disposalSiteId) list = list.filter(a => a.disposalSiteId === filters.disposalSiteId);
+    return list;
+  }
+
+  getGovernmentPlantBalance(siteId, options = {}) {
     const site = this.disposalSites.find(s => s.id === siteId);
-    return computeGovernmentPlantBalance(site, this.wasteMovements, this.siteCredits, currentUnloadLiters, false);
+    const opts = typeof options === 'object' && options !== null
+      ? { ...options }
+      : { currentUnloadLiters: Number(options || 0) };
+    const vehicle = opts.vehicleId ? this.getVehicleById(opts.vehicleId) : null;
+    if (vehicle && !opts.vehicleReg) opts.vehicleReg = vehicle.registrationNumber;
+    opts.vehicleAllocations = this.vehiclePlantAllocations;
+    return computeGovernmentPlantBalance(site, this.wasteMovements, this.siteCredits, opts, false);
+  }
+
+  getDriverVehiclePlantBalances(vehicleId) {
+    if (!vehicleId) return [];
+    const govSites = this.disposalSites.filter(s => s.siteType === 'municipal_plant');
+    return govSites.map(site => this.getGovernmentPlantBalance(site.id, { vehicleId }));
   }
 
   recordDisposalUnloading(input = {}) {
     const vehicle = input.vehicleId ? this.getVehicleById(input.vehicleId) : null;
-    const norm = normalizeLoadFraction(
-      input.loadFraction,
-      vehicle ? vehicle.tankCapacityLiters : 5000,
-      input.volumeLiters
-    );
-    if (!input.vehicleId || !input.driverId || norm.volumeLiters <= 0) {
-      const err = new Error('Unloading record requires vehicleId, driverId, and positive load/volume.');
+    const norm = normalizeLoadFraction(input.loadFraction, null, input.volumeLiters);
+    if (!input.vehicleId || !input.driverId || norm.fraction <= 0) {
+      const err = new Error('Unloading record requires vehicleId, driverId, and a valid load fraction.');
       err.statusCode = 400;
       throw err;
     }
@@ -1030,9 +1234,14 @@ class MemoryStorageAdapter {
       throw err;
     }
 
-    // Snapshot previous balance BEFORE pushing this unloading record (for Government Plant only)
+    // Snapshot previous load-based vehicle-specific balance BEFORE pushing this unloading record (Government Plant only)
     const govBalanceBefore = (category === 'government_plant' && site)
-      ? computeGovernmentPlantBalance(site, this.wasteMovements, this.siteCredits, norm.volumeLiters, false)
+      ? this.getGovernmentPlantBalance(site.id, {
+          vehicleId: input.vehicleId,
+          vehicleReg: vehicle ? vehicle.registrationNumber : null,
+          currentLoadFraction: norm.fraction,
+          currentUnloadLiters: norm.volumeLiters || 0
+        })
       : null;
 
     const record = {
@@ -1045,6 +1254,7 @@ class MemoryStorageAdapter {
       destinationName: site ? site.name : (tank ? tank.tankName : (input.destinationName || 'Other Unloading Location')),
       sourceJobId: input.sourceJobId || null,
       vehicleId: input.vehicleId,
+      vehicleReg: vehicle ? vehicle.registrationNumber : null,
       driverId: input.driverId,
       loadFraction: norm.fraction,
       loadFractionLabel: norm.label,
@@ -1062,7 +1272,7 @@ class MemoryStorageAdapter {
 
     this.wasteMovements.unshift(record);
 
-    if (category === 'internal_stock_tank' && tank) {
+    if (category === 'internal_stock_tank' && tank && norm.volumeLiters && norm.volumeLiters > 0) {
       tank.currentVolumeLiters = Math.min(tank.maxCapacityLiters, Number(tank.currentVolumeLiters || 0) + norm.volumeLiters);
       tank.lastMeasuredAt = record.movementDate;
     }
@@ -1074,9 +1284,205 @@ class MemoryStorageAdapter {
   listDisposalUnloadings(filters = {}) {
     let list = [...this.wasteMovements];
     if (filters.driverId) list = list.filter(u => u.driverId === filters.driverId);
+    if (filters.vehicleId) list = list.filter(u => u.vehicleId === filters.vehicleId);
     if (filters.destinationSiteId) list = list.filter(u => u.destinationSiteId === filters.destinationSiteId);
     if (filters.destinationCategory) list = list.filter(u => u.destinationCategory === filters.destinationCategory);
     return list;
+  }
+
+  // --- Repairing & Service Workflows ---
+  submitRepairRequest(input = {}) {
+    if (!input.vehicleId || !input.issueCategory || !input.description || !String(input.description).trim()) {
+      const err = new Error('Repair request requires vehicleId, issueCategory, and issue description.');
+      err.statusCode = 400;
+      throw err;
+    }
+    const vehicle = this.getVehicleById(input.vehicleId);
+    const driver = input.driverId ? this.getDriverById(input.driverId) : null;
+    const reqItem = {
+      id: `rep-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      tenantId: PILOT_TENANT_ID,
+      vehicleId: input.vehicleId,
+      vehicleReg: vehicle ? vehicle.registrationNumber : null,
+      driverId: input.driverId || null,
+      driverName: driver ? (driver.fullName || driver.callingName) : 'Driver',
+      issueCategory: input.issueCategory,
+      urgency: input.urgency || 'medium',
+      odometerKm: input.odometerKm ? Number(input.odometerKm) : null,
+      description: String(input.description).trim(),
+      photoDataUrl: input.photoDataUrl || null,
+      status: 'pending',
+      adminNotes: null,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    };
+    this.repairRequests.unshift(reqItem);
+    this.auditLogs.unshift({
+      id: `aud-${Date.now()}`,
+      tenantId: PILOT_TENANT_ID,
+      action: 'REPAIR_REQUEST_SUBMITTED',
+      entityName: 'vehicles',
+      entityId: reqItem.vehicleId,
+      changes: reqItem,
+      createdAt: reqItem.createdAt
+    });
+    this.notify();
+    return reqItem;
+  }
+
+  listRepairRequests(filters = {}) {
+    let list = [...this.repairRequests];
+    if (filters.driverId) list = list.filter(r => r.driverId === filters.driverId);
+    if (filters.vehicleId) list = list.filter(r => r.vehicleId === filters.vehicleId);
+    if (filters.status) list = list.filter(r => r.status === filters.status);
+    return list;
+  }
+
+  updateRepairRequestStatus(requestId, input = {}, context = {}) {
+    if (context && context.role && ['driver', 'helper'].includes(String(context.role).toLowerCase())) {
+      const err = new Error('Only administrators may update repair request status.');
+      err.statusCode = 403;
+      throw err;
+    }
+    const allowed = ['pending', 'in_progress', 'completed'];
+    if (!allowed.includes(input.status)) {
+      const err = new Error(`Invalid repair status. Must be one of: ${allowed.join(', ')}`);
+      err.statusCode = 400;
+      throw err;
+    }
+    const item = this.repairRequests.find(r => r.id === requestId);
+    if (!item) {
+      const err = new Error(`Repair request not found: ${requestId}`);
+      err.statusCode = 404;
+      throw err;
+    }
+    item.status = input.status;
+    if (input.adminNotes !== undefined) item.adminNotes = input.adminNotes;
+    item.updatedAt = new Date().toISOString();
+    this.notify();
+    return item;
+  }
+
+  submitServiceRequest(input = {}) {
+    if (!input.vehicleId || !input.serviceType || !String(input.notes || input.description || '').trim()) {
+      const err = new Error('Service request requires vehicleId, serviceType, and notes.');
+      err.statusCode = 400;
+      throw err;
+    }
+    const vehicle = this.getVehicleById(input.vehicleId);
+    const driver = input.driverId ? this.getDriverById(input.driverId) : null;
+    const item = {
+      id: `srv-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      tenantId: PILOT_TENANT_ID,
+      vehicleId: input.vehicleId,
+      vehicleReg: vehicle ? vehicle.registrationNumber : null,
+      driverId: input.driverId || null,
+      driverName: driver ? (driver.fullName || driver.callingName) : 'Driver',
+      serviceType: input.serviceType,
+      odometerKm: input.odometerKm ? Number(input.odometerKm) : null,
+      notes: String(input.notes || input.description).trim(),
+      status: 'pending',
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    };
+    this.serviceRequests.unshift(item);
+    this.auditLogs.unshift({
+      id: `aud-${Date.now()}`,
+      tenantId: PILOT_TENANT_ID,
+      action: 'SERVICE_REQUEST_SUBMITTED',
+      entityName: 'vehicles',
+      entityId: item.vehicleId,
+      changes: item,
+      createdAt: item.createdAt
+    });
+    this.notify();
+    return item;
+  }
+
+  listServiceRequests(filters = {}) {
+    let list = [...this.serviceRequests];
+    if (filters.driverId) list = list.filter(r => r.driverId === filters.driverId);
+    if (filters.vehicleId) list = list.filter(r => r.vehicleId === filters.vehicleId);
+    return list;
+  }
+
+  listServiceRecords(filters = {}) {
+    let list = [...this.serviceRecords];
+    if (filters.vehicleId) list = list.filter(r => r.vehicleId === filters.vehicleId);
+    return list;
+  }
+
+  // --- Notifications ---
+  listNotifications(driverId = null) {
+    const readSet = new Set(this.readNotificationIds);
+    const items = [];
+    for (const j of this.jobs) {
+      if (driverId && j.driverId !== driverId) continue;
+      if (j.serviceStatus === 'scheduled' && !j.acceptedAt) {
+        const id = `notif-job-${j.id}`;
+        items.push({
+          id,
+          type: 'job_assigned',
+          title: `New Job Assigned: ${j.jobNumber}`,
+          body: `Scheduled on ${j.jobDate}${j.notes ? ' — ' + j.notes : ''}`,
+          relatedJobId: j.id,
+          createdAt: j.updatedAt || `${j.jobDate}T08:00:00.000Z`,
+          isRead: readSet.has(id)
+        });
+      }
+    }
+    for (const s of this.salaryTransactions) {
+      if (driverId && s.driverId !== driverId) continue;
+      if (s.status === 'paid' && s.paidAt) {
+        const id = `notif-sal-${s.id}`;
+        items.push({
+          id,
+          type: 'salary_paid',
+          title: `Salary Paid: LKR ${Number(s.amountLkr).toLocaleString()}`,
+          body: `Job ${s.jobNumber} (${s.loadsCount} turn) marked Paid.`,
+          relatedJobId: s.jobId,
+          createdAt: s.paidAt,
+          isRead: readSet.has(id)
+        });
+      }
+    }
+    for (const h of this.cashHandovers) {
+      if (driverId && h.driverId !== driverId) continue;
+      if (h.verificationStatus === 'verified') {
+        const id = `notif-hnd-${h.id}`;
+        items.push({
+          id,
+          type: 'handover_verified',
+          title: `Cash Handover Verified: ${h.handoverNumber}`,
+          body: `LKR ${Number(h.netCashHandedOverLkr).toLocaleString()} verified by Admin.`,
+          createdAt: h.verifiedAt || h.createdAt,
+          isRead: readSet.has(id)
+        });
+      }
+    }
+    for (const r of this.repairRequests) {
+      if (driverId && r.driverId !== driverId) continue;
+      const id = `notif-rep-${r.id}-${r.status}`;
+      items.push({
+        id,
+        type: 'repair_update',
+        title: `Repair ${r.status.replace('_', ' ')}: ${r.vehicleReg || 'Vehicle'}`,
+        body: `${r.issueCategory}: ${r.description}`,
+        createdAt: r.updatedAt || r.createdAt,
+        isRead: readSet.has(id)
+      });
+    }
+    items.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+    return items;
+  }
+
+  markNotificationRead(notificationId) {
+    if (!notificationId) return { ok: false };
+    if (!this.readNotificationIds.includes(notificationId)) {
+      this.readNotificationIds.push(notificationId);
+      this.notify();
+    }
+    return { ok: true, id: notificationId };
   }
 
   getDashboardMetrics() {

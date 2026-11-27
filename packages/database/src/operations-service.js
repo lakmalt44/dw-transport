@@ -177,7 +177,7 @@ class DWOperationsService {
     return this.adapter.getInvoiceItems(invoiceId, context);
   }
 
-  createInvoiceFromJob(jobId, ratePerLoadLkr = 19000.0, context) {
+  createInvoiceFromJob(jobId, ratePerLoadLkr, context) {
     return this.adapter.createInvoiceFromJob(jobId, ratePerLoadLkr, context);
   }
 
@@ -221,6 +221,58 @@ class DWOperationsService {
     return this.adapter.confirmJobFeasibility(jobId, input, context);
   }
 
+  acceptJob(jobId, input, context) {
+    return this.adapter.acceptJob(jobId, input, context);
+  }
+
+  switchActiveVehicle(driverId, vehicleId, context) {
+    return this.adapter.switchActiveVehicle(driverId, vehicleId, context);
+  }
+
+  setVehiclePlantAllocation(input, context) {
+    return this.adapter.setVehiclePlantAllocation(input, context);
+  }
+
+  listVehiclePlantAllocations(filters, context) {
+    return this.adapter.listVehiclePlantAllocations(filters, context);
+  }
+
+  getDriverVehiclePlantBalances(vehicleId, context) {
+    return this.adapter.getDriverVehiclePlantBalances(vehicleId, context);
+  }
+
+  submitRepairRequest(input, context) {
+    return this.adapter.submitRepairRequest(input, context);
+  }
+
+  listRepairRequests(filters, context) {
+    return this.adapter.listRepairRequests(filters, context);
+  }
+
+  updateRepairRequestStatus(requestId, status, context) {
+    return this.adapter.updateRepairRequestStatus(requestId, status, context);
+  }
+
+  submitServiceRequest(input, context) {
+    return this.adapter.submitServiceRequest(input, context);
+  }
+
+  listServiceRequests(filters, context) {
+    return this.adapter.listServiceRequests(filters, context);
+  }
+
+  listServiceRecords(filters, context) {
+    return this.adapter.listServiceRecords(filters, context);
+  }
+
+  listNotifications(driverId, context) {
+    return this.adapter.listNotifications(driverId, context);
+  }
+
+  markNotificationRead(notificationId, driverId, context) {
+    return this.adapter.markNotificationRead(notificationId, driverId, context);
+  }
+
   submitCannotDoReport(input, context) {
     return this.adapter.submitCannotDoReport(input, context);
   }
@@ -237,8 +289,11 @@ class DWOperationsService {
     return this.adapter.getEmergencyMessages(context);
   }
 
-  getDriverSalarySummary(driverId, context) {
-    return this.adapter.getDriverSalarySummary(driverId, context);
+  getDriverSalarySummary(driverId, filtersOrContext, maybeContext) {
+    const hasCtx = filtersOrContext && (filtersOrContext.client || filtersOrContext.accessToken || filtersOrContext.tenantId || filtersOrContext.role);
+    const filters = hasCtx ? {} : (filtersOrContext || {});
+    const ctx = hasCtx ? filtersOrContext : (maybeContext || {});
+    return this.adapter.getDriverSalarySummary(driverId, filters, ctx);
   }
 
   listSalaryTransactions(filters, context) {

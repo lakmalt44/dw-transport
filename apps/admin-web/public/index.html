@@ -541,6 +541,49 @@
         </div>
       </div>
 
+      <div class="card" style="margin-bottom: 16px;">
+        <div class="card-header">
+          <h2>🏛️ Vehicle × Government Disposal Plant Load Allocations</h2>
+        </div>
+        <div class="card-body">
+          <form id="form-gov-allocation" onsubmit="app.handleSetGovAllocation(event)" style="display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end; margin-bottom:12px;">
+            <div>
+              <label style="font-size:12px;font-weight:600;display:block;">Bowser Vehicle *</label>
+              <select class="form-control" name="vehicleId" id="alloc-vehicle-select" required></select>
+            </div>
+            <div>
+              <label style="font-size:12px;font-weight:600;display:block;">Government Disposal Plant *</label>
+              <select class="form-control" name="disposalSiteId" id="alloc-site-select" required></select>
+            </div>
+            <div>
+              <label style="font-size:12px;font-weight:600;display:block;">Allocated Loads *</label>
+              <input type="number" step="0.25" min="0" class="form-control" name="allocatedLoads" required placeholder="e.g. 20" style="width:120px;">
+            </div>
+            <div>
+              <label style="font-size:12px;font-weight:600;display:block;">Notes</label>
+              <input type="text" class="form-control" name="notes" placeholder="e.g. Monthly municipal quota">
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm">Save Vehicle Load Allocation</button>
+          </form>
+          <div id="admin-gov-allocations-list" style="font-size:12px;"></div>
+        </div>
+      </div>
+
+      <div class="grid-2col" style="margin-bottom: 16px;">
+        <div class="card">
+          <div class="card-header">
+            <h2>🔧 Vehicle Repair Requests</h2>
+          </div>
+          <div class="card-body" id="admin-repair-requests"></div>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <h2>🛠️ Vehicle Service Requests</h2>
+          </div>
+          <div class="card-body" id="admin-service-requests"></div>
+        </div>
+      </div>
+
       <div class="card">
         <div class="card-header">
           <h2>💼 Driver Salary Transactions (Separate Ledger)</h2>
@@ -675,9 +718,15 @@
               <input type="date" class="form-control" name="jobDate" id="dispatch-job-date">
             </div>
           </div>
-          <div class="form-group">
-            <label>Driver Turn Salary Credit (LKR per completed turn)</label>
-            <input type="number" class="form-control" name="customerTurnSalaryRateLkr" value="1000" step="100">
+          <div class="form-row">
+            <div class="form-group">
+              <label>Admin-Set Job Price (LKR) *</label>
+              <input type="number" class="form-control" name="jobPriceLkr" step="100" min="0" placeholder="e.g. 19000" required>
+            </div>
+            <div class="form-group">
+              <label>Driver Turn Salary Credit (LKR per turn)</label>
+              <input type="number" class="form-control" name="customerTurnSalaryRateLkr" value="1000" step="100">
+            </div>
           </div>
           <div class="form-group">
             <label>Job Notes / Site Instructions</label>
@@ -877,6 +926,10 @@
           <div class="form-group">
             <label>Assigned Driver *</label>
             <select class="form-control" name="driverId" id="assign-driver-select" required></select>
+          </div>
+          <div class="form-group">
+            <label>Admin-Set Job Price (LKR)</label>
+            <input type="number" class="form-control" name="jobPriceLkr" id="assign-job-price" step="100" min="0" placeholder="Optional LKR price">
           </div>
           <div class="form-group">
             <label>Dispatch Notes</label>

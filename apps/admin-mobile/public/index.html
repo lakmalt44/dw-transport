@@ -244,6 +244,10 @@
           <select class="form-control" id="modal-driver-select"></select>
         </div>
         <div class="form-group">
+          <label>Admin-Set Job Price (LKR):</label>
+          <input type="number" class="form-control" id="modal-job-price" step="100" min="0" placeholder="e.g. 19000">
+        </div>
+        <div class="form-group">
           <label>Notes (Optional):</label>
           <input type="text" class="form-control" id="modal-job-notes" placeholder="Site instructions">
         </div>
@@ -552,7 +556,7 @@
                   <span>Bowser: ${v.registrationNumber}</span>
                   <span>Driver: ${d.callingName}</span>
                 </div>
-                <div style="font-size:11px; color:#475569; margin-top:2px;">Load: ${j.loadFractionLabel || 'Full Load'} (${Number(j.litersPumped||0).toLocaleString()} L)</div>
+                <div style="font-size:11px; color:#475569; margin-top:2px;">Load: ${j.loadFractionLabel || 'Full Load'}${j.litersPumped ? ' (' + Number(j.litersPumped).toLocaleString() + ' L)' : ''} | Job Price: <strong>${j.jobPriceLkr !== null && j.jobPriceLkr !== undefined ? 'LKR ' + Number(j.jobPriceLkr).toLocaleString() : 'Unset'}</strong></div>
                 ${j.hasCannotDoReport ? `<div style="font-size:10px; color:#d97706; font-weight:700; margin-top:2px;">⚠ Cannot Do Report Pending Admin Review</div>` : ''}
                 ${j.notes ? `<div style="font-size:11px; color:#475569; margin-top:4px;">📝 ${j.notes}</div>` : ''}
                 ${j.serviceStatus !== 'completed' ? `
@@ -679,6 +683,7 @@
       const custSelect = document.getElementById('modal-cust-select');
       const vehSelect = document.getElementById('modal-veh-select');
       const driverSelect = document.getElementById('modal-driver-select');
+      const priceInput = document.getElementById('modal-job-price');
       const notesInput = document.getElementById('modal-job-notes');
       const titleEl = document.getElementById('dispatch-modal-title');
       document.getElementById('modal-job-id').value = jobId || '';
@@ -694,11 +699,13 @@
         if (job) {
           vehSelect.value = job.vehicleId;
           driverSelect.value = job.driverId;
+          if (priceInput) priceInput.value = job.jobPriceLkr !== null && job.jobPriceLkr !== undefined ? job.jobPriceLkr : '';
           notesInput.value = job.notes || '';
         }
       } else {
         titleEl.innerText = 'Quick Bowser Dispatch';
         custGroup.style.display = 'block';
+        if (priceInput) priceInput.value = '';
         notesInput.value = '';
       }
 
@@ -714,12 +721,14 @@
       const cust = document.getElementById('modal-cust-select').value;
       const veh = document.getElementById('modal-veh-select').value;
       const driver = document.getElementById('modal-driver-select').value;
+      const priceVal = document.getElementById('modal-job-price') ? document.getElementById('modal-job-price').value : '';
+      const jobPriceLkr = priceVal !== '' ? Number(priceVal) : undefined;
       const notes = document.getElementById('modal-job-notes').value;
 
       const endpoint = jobId ? `${API_BASE}/jobs/assign` : `${API_BASE}/jobs`;
       const payload = jobId
-        ? { jobId, vehicleId: veh, driverId: driver, notes }
-        : { customerId: cust, vehicleId: veh, driverId: driver, notes };
+        ? { jobId, vehicleId: veh, driverId: driver, jobPriceLkr, notes }
+        : { customerId: cust, vehicleId: veh, driverId: driver, jobPriceLkr, notes };
 
       const res = await fetch(endpoint, {
         method: 'POST',

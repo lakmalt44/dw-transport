@@ -15,7 +15,14 @@ const PILOT_DRIVERS = [
     phone: '+94772345678',
     nicNumber: '198512345678',
     drivingLicenseNumber: 'B-8765432',
+    drivingLicenseExpiry: '2029-05-20',
+    branchName: 'Ja-Ela Main Depot',
+    assignedVehicleId: 'v0000000-0000-0000-0000-000000000001',
     assignedVehicleReg: 'WP-DAF-7821',
+    authorizedVehicleIds: [
+      'v0000000-0000-0000-0000-000000000001',
+      'v0000000-0000-0000-0000-000000000002'
+    ],
     status: 'active'
   },
   {
@@ -27,7 +34,13 @@ const PILOT_DRIVERS = [
     phone: '+94773456789',
     nicNumber: '199023456789',
     drivingLicenseNumber: 'B-9876543',
+    drivingLicenseExpiry: '2028-11-12',
+    branchName: 'Ja-Ela Main Depot',
+    assignedVehicleId: 'v0000000-0000-0000-0000-000000000002',
     assignedVehicleReg: 'WP-LY-4490',
+    authorizedVehicleIds: [
+      'v0000000-0000-0000-0000-000000000002'
+    ],
     status: 'active'
   }
 ];
@@ -231,6 +244,7 @@ const PILOT_JOBS = [
     jobDate: '2026-11-24',
     loadsCompleted: 2,
     litersPumped: 10000,
+    jobPriceLkr: 38000.0,
     serviceStatus: 'completed',
     customerTurnSalaryRateLkr: 1000.0,
     driverSalaryTurnCredited: true,
@@ -248,6 +262,7 @@ const PILOT_JOBS = [
     jobDate: '2026-11-24',
     loadsCompleted: 1,
     litersPumped: 6000,
+    jobPriceLkr: 19000.0,
     serviceStatus: 'pumping',
     customerTurnSalaryRateLkr: 1000.0,
     driverSalaryTurnCredited: false,
@@ -263,6 +278,7 @@ const PILOT_JOBS = [
     jobDate: '2026-11-24',
     loadsCompleted: 0,
     litersPumped: 0,
+    jobPriceLkr: 19000.0,
     serviceStatus: 'scheduled',
     customerTurnSalaryRateLkr: 1000.0,
     driverSalaryTurnCredited: false
@@ -405,13 +421,19 @@ const PILOT_SALARY_TRANSACTIONS = [
     driverId: 'e0000000-0000-0000-0000-000000000001',
     jobId: 'j0000000-0000-0000-0000-000000000001',
     jobNumber: 'DW-JOB-2026-001',
+    customerId: 'c0000000-0000-0000-0000-000000000001',
     vehicleId: 'v0000000-0000-0000-0000-000000000001',
+    jobDate: '2026-11-24',
     loadsCount: 2,
+    loadFraction: 1,
+    loadFractionLabel: 'Full Load',
+    calculationMethod: 'per_turn',
     ratePerTurnLkr: 1000.0,
     amountLkr: 2000.0,
     status: 'paid',
     earnedAt: '2026-11-24T10:45:00Z',
-    paidAt: '2026-11-24T18:00:00Z'
+    paidAt: '2026-11-24T18:00:00Z',
+    paymentReference: 'PAYROLL-2026-1124'
   }
 ];
 
